@@ -1,0 +1,66 @@
+diff --git a/src/app/useDesktop.ts b/src/app/useDesktop.ts
+index 471eb3a..910517e 100644
+--- a/src/app/useDesktop.ts
++++ b/src/app/useDesktop.ts
+@@ -16,6 +16,31 @@ import {
+ import { keys, type Module } from "./registry";
+ 
+ type Positions = Partial<Record<Module, Rect>>;
++// Uniquement la géométrie des modules connus. Aucune ligne d’achat.
++const storageKey = "pp.desktop.v1";
++function readPositions(): Positions {
++  const result: Positions = {};
++  if (typeof window === "undefined") return result;
++  try {
++    const saved = JSON.parse(localStorage.getItem(storageKey) ?? "{}");
++    for (const key of keys) {
++      const rect = saved?.[key];
++      if (!rect) continue;
++      const { left, top, width, height } = rect;
++      if (
++        [left, top, width, height].every(Number.isFinite) &&
++        width > 0 &&
++        height > 0
++      ) {
++        result[key] = { left, top, width, height };
++      }
++    }
++  } catch {
++    // Stockage inaccessible ou préférence corrompue.
++  }
++  return result;
++}
++
+ type Drag = {
+   pointer: number;
+   key: Module;
+@@ -28,11 +53,28 @@ type Drag = {
+ export function useDesktop(active: boolean) {
+   const main = useRef<HTMLElement>(null);
+   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
+-  const [positions, setPositions] = useState<Positions>({});
++  const [positions, setPositions] = useState<Positions>(readPositions);
+   const [stack, setStack] = useState(keys);
+   const [full, setFull] = useState<Module | null>(null);
+   const drag = useRef<Drag | null>(null);
+ 
++  useEffect(() => {
++    // Éviter les écritures synchrones à chaque mouvement.
++    function save() {
++      try {
++        localStorage.setItem(storageKey, JSON.stringify(positions));
++      } catch {
++        // Le bureau reste utilisable si le navigateur refuse le stockage.
++      }
++    }
++    const timer = window.setTimeout(save, 180);
++    window.addEventListener("pagehide", save);
++    return () => {
++      window.clearTimeout(timer);
++      window.removeEventListener("pagehide", save);
++    };
++  }, [positions]);
++
+   useEffect(() => {
+     const element = main.current;
+     if (!element) return;

@@ -1,0 +1,389 @@
+diff --git a/src/app/desktop.scss b/src/app/desktop.scss
+new file mode 100644
+index 0000000..67ddc61
+--- /dev/null
++++ b/src/app/desktop.scss
+@@ -0,0 +1,80 @@
++// Le mode grille de style.scss reste disponible sur petit écran.
++main.floating {
++  position: relative;
++  display: block;
++  padding: 0;
++  overflow: hidden;
++
++  article {
++    position: absolute;
++    max-width: none;
++    display: flex;
++    flex-direction: column;
++    box-shadow: 0 8px 18px #0002;
++    &:focus-within {
++      border-color: var(--orange);
++    }
++  }
++  .content {
++    min-height: 0;
++    overflow: auto;
++    flex: 1;
++    padding-bottom: 30px;
++    container-type: inline-size;
++  }
++  .bar,
++  .grip {
++    touch-action: none;
++    user-select: none;
++    &:focus-visible {
++      outline: 2px solid var(--orange);
++      outline-offset: -3px;
++    }
++  }
++  .bar {
++    cursor: grab;
++    flex-shrink: 0;
++    &:active {
++      cursor: grabbing;
++    }
++    button {
++      width: 30px;
++      height: 30px;
++    }
++    button svg {
++      width: 18px;
++    }
++  }
++  .grip {
++    position: absolute;
++    bottom: 1px;
++    right: 12px;
++    width: 30px;
++    height: 26px;
++    color: var(--muted);
++    background: var(--card);
++    cursor: nwse-resize;
++    border-radius: 8px;
++    &:hover {
++      color: var(--orange);
++    }
++  }
++  article {
++    container-type: inline-size;
++  }
++  @container (max-width: 410px) {
++    .bar {
++      padding: 8px;
++      gap: 5px;
++    }
++    .bar small {
++      display: none;
++    }
++    .headline {
++      flex-wrap: wrap;
++    }
++    .breakdown {
++      grid-template-columns: 1fr;
++    }
++  }
++}
+diff --git a/src/app/en.json b/src/app/en.json
+index 8f0110d..6ae2b48 100644
+--- a/src/app/en.json
++++ b/src/app/en.json
+@@ -52,5 +52,10 @@
+   "how": "Use the shortcuts to open modules. The year filters amounts and breakdowns. The annual chart always shows all years. Each import creates a separate dataset.",
+   "detail": "Details",
+   "next": "Next",
+-  "prev": "Previous"
++  "prev": "Previous",
++  "maximize": "Maximize",
++  "restore": "Restore",
++  "move": "Move using the title bar or arrow keys",
++  "resize": "Resize by dragging or using the arrow keys",
++  "arrange": "Reset workspace"
+ }
+diff --git a/src/app/fr.json b/src/app/fr.json
+index e7559ec..ce54afd 100644
+--- a/src/app/fr.json
++++ b/src/app/fr.json
+@@ -52,5 +52,10 @@
+   "how": "Utilisez les raccourcis pour ouvrir les modules. Le choix de l’année filtre les montants et la répartition. Le graphique annuel conserve toutes les années. Chaque import crée un jeu distinct.",
+   "detail": "Détail",
+   "next": "Suivant",
+-  "prev": "Précédent"
++  "prev": "Précédent",
++  "maximize": "Agrandir",
++  "restore": "Restaurer",
++  "move": "Déplacer avec la barre ou les flèches",
++  "resize": "Redimensionner par glissement ou avec les flèches",
++  "arrange": "Réinitialiser le bureau"
+ }
+diff --git a/src/app/layout.tsx b/src/app/layout.tsx
+index db5252e..adc8e6b 100644
+--- a/src/app/layout.tsx
++++ b/src/app/layout.tsx
+@@ -1,6 +1,7 @@
+ import "@fontsource-variable/roboto-condensed";
+ import "@fontsource-variable/manrope";
+ import "./style.scss";
++import "./desktop.scss";
+ export const metadata = {
+   title: "Peran Purchasing",
+   description: "Espace de démonstration achats • Purchasing workspace",
+diff --git a/src/app/page.tsx b/src/app/page.tsx
+index 6778042..ba65673 100644
+--- a/src/app/page.tsx
++++ b/src/app/page.tsx
+@@ -12,6 +12,9 @@ import {
+   Wrench,
+   X,
+   Minus,
++  Maximize2,
++  Minimize2,
++  Grip,
+   ArrowRight,
+   Download,
+   Languages,
+@@ -20,6 +23,7 @@ import { demo, total, type Data } from "./spend";
+ import { ingest, sample } from "./import";
+ import { keys, modules, type Module } from "./registry";
+ import { useMoney } from "./analytics";
++import { useDesktop } from "./useDesktop";
+ type Dataset = { data: Data; name: string };
+ export default function Page() {
+   return (
+@@ -35,6 +39,7 @@ function App() {
+     [active, A] = useState(false),
+     [popup, D] = useState(""),
+     [drag, G] = useState(false);
++  const desk = useDesktop(active);
+   const [sets, S] = useState<Dataset[]>([]),
+     [index, I] = useState(0),
+     [year, Y] = useState(""),
+@@ -110,6 +115,7 @@ function App() {
+     }
+   }
+   function open(key: Module) {
++    desk.focus(key);
+     M(mini.filter((x) => x !== key));
+     W([key, ...windows.filter((x) => x !== key)]);
+     document.querySelector("main")?.scrollTo(0, 0);
+@@ -222,17 +228,42 @@ function App() {
+               {t("tools")}
+             </button>
+           </nav>
+-          <main>
++          <main ref={desk.main} className={desk.floating ? "floating" : ""}>
+             {windows
+               .filter((k) => !mini.includes(k))
+               .map((k) => {
+                 const { Panel, Icon } = modules[k];
++                const win = desk.frame(k);
++                const toggleLabel = t(win.maximized ? "restore" : "maximize");
+                 return (
+-                  <article key={k} className={k}>
+-                    <div className="bar">
++                  <article
++                    key={k}
++                    className={k}
++                    style={win.style}
++                    onPointerDown={() => desk.focus(k)}
++                    onFocus={() => desk.focus(k)}
++                  >
++                    <div
++                      className="bar"
++                      {...win.handle("move")}
++                      tabIndex={desk.floating ? 0 : undefined}
++                      aria-label={t("move")}
++                      onDoubleClick={(e) => {
++                        if (
++                          desk.floating &&
++                          !(e.target as Element).closest("button")
++                        )
++                          win.toggle();
++                      }}
++                    >
+                       <Icon size={20} />
+                       <h2>{t(k)}</h2>
+                       <small>{year || t("all")}</small>
++                      {desk.floating && (
++                        <button title={toggleLabel} onClick={win.toggle}>
++                          {win.maximized ? <Minimize2 /> : <Maximize2 />}
++                        </button>
++                      )}
+                       <button title={t("min")} onClick={() => M([...mini, k])}>
+                         <Minus />
+                       </button>
+@@ -252,6 +283,15 @@ function App() {
+                         select={Y}
+                       />
+                     </div>
++                    {desk.floating && !win.maximized && (
++                      <button
++                        className="grip"
++                        title={t("resize")}
++                        {...win.handle("resize")}
++                      >
++                        <Grip size={16} />
++                      </button>
++                    )}
+                   </article>
+                 );
+               })}
+@@ -290,6 +330,19 @@ function App() {
+         <h2>{popup ? t(popup) : ""}</h2>
+         {popup === "settings" ? (
+           <>
++            {active && (
++              <button
++                className="primary"
++                onClick={() => {
++                  desk.reset();
++                  W(["spend", "supplier"]);
++                  M([]);
++                  cancel();
++                }}
++              >
++                {t("arrange")}
++              </button>
++            )}
+             <p>{t("language")}</p>
+             {languageSelect}
+             <p>{t("theme")}</p>
+diff --git a/src/app/useDesktop.ts b/src/app/useDesktop.ts
+new file mode 100644
+index 0000000..471eb3a
+--- /dev/null
++++ b/src/app/useDesktop.ts
+@@ -0,0 +1,133 @@
++import {
++  useEffect,
++  useRef,
++  useState,
++  type KeyboardEvent,
++  type PointerEvent,
++} from "react";
++import {
++  change,
++  fit,
++  initialRect,
++  type Gesture,
++  type Rect,
++  type Size,
++} from "./geometry";
++import { keys, type Module } from "./registry";
++
++type Positions = Partial<Record<Module, Rect>>;
++type Drag = {
++  pointer: number;
++  key: Module;
++  action: Gesture;
++  x: number;
++  y: number;
++  rect: Rect;
++};
++
++export function useDesktop(active: boolean) {
++  const main = useRef<HTMLElement>(null);
++  const [area, setArea] = useState<Size>({ width: 0, height: 0 });
++  const [positions, setPositions] = useState<Positions>({});
++  const [stack, setStack] = useState(keys);
++  const [full, setFull] = useState<Module | null>(null);
++  const drag = useRef<Drag | null>(null);
++
++  useEffect(() => {
++    const element = main.current;
++    if (!element) return;
++    const observer = new ResizeObserver(() => {
++      drag.current = null;
++      setArea({ width: element.clientWidth, height: element.clientHeight });
++    });
++    observer.observe(element);
++    return () => observer.disconnect();
++  }, [active]);
++  const floating = area.width >= 680 && area.height >= 330;
++
++  function focus(key: Module) {
++    setStack((old) =>
++      old[0] === key ? old : [key, ...old.filter((k) => k !== key)],
++    );
++    setFull((current) => (current === key ? current : null));
++  }
++  function reset() {
++    setPositions({});
++    setFull(null);
++    setStack(keys);
++  }
++  function frame(key: Module) {
++    const saved = positions[key];
++    const rect = saved
++      ? fit(saved, area)
++      : initialRect(keys.indexOf(key), area);
++    const maximized = full === key;
++    const bounds = maximized ? { left: 0, top: 0, ...area } : rect;
++    const style = floating
++      ? { ...bounds, zIndex: keys.length - stack.indexOf(key) }
++      : undefined;
++    function apply(next: Rect) {
++      setPositions((current) => ({ ...current, [key]: next }));
++    }
++    function toggle() {
++      focus(key);
++      setFull(maximized ? null : key);
++    }
++    // Souris, stylet et toucher utilisent la même suite d’événements.
++    function handle(action: Gesture) {
++      return {
++        onPointerDown(e: PointerEvent<HTMLElement>) {
++          if (
++            !floating ||
++            maximized ||
++            !e.isPrimary ||
++            e.button !== 0 ||
++            drag.current
++          )
++            return;
++          if (action === "move" && (e.target as HTMLElement).closest("button"))
++            return;
++          e.currentTarget.setPointerCapture(e.pointerId);
++          drag.current = {
++            pointer: e.pointerId,
++            key,
++            action,
++            x: e.clientX,
++            y: e.clientY,
++            rect,
++          };
++        },
++        onPointerMove(e: PointerEvent<HTMLElement>) {
++          const start = drag.current;
++          if (!start || start.pointer !== e.pointerId || start.key !== key)
++            return;
++          apply(
++            change(
++              start.rect,
++              area,
++              start.action,
++              e.clientX - start.x,
++              e.clientY - start.y,
++            ),
++          );
++        },
++        onLostPointerCapture(e: PointerEvent<HTMLElement>) {
++          if (drag.current?.pointer === e.pointerId) drag.current = null;
++        },
++        onKeyDown(e: KeyboardEvent<HTMLElement>) {
++          if (!floating || maximized || e.target !== e.currentTarget) return;
++          const step = e.shiftKey ? 1 : 12;
++          const dx =
++            e.key === "ArrowLeft" ? -step : e.key === "ArrowRight" ? step : 0;
++          const dy =
++            e.key === "ArrowUp" ? -step : e.key === "ArrowDown" ? step : 0;
++          if (!dx && !dy) return;
++          e.preventDefault();
++          apply(change(rect, area, action, dx, dy));
++        },
++      };
++    }
++    return { style, maximized, toggle, handle };
++  }
++  return { main, frame, floating, focus, reset };
++}
