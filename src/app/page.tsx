@@ -1,103 +1,377 @@
-import Image from "next/image";
-
-export default function Home() {
+"use client";
+import { useState, useEffect, useRef } from "react";
+import { I18nextProvider, useTranslation } from "react-i18next";
+import { i18n, languages } from "./i18n";
+import {
+  Settings,
+  Power,
+  CircleHelp,
+  Sun,
+  Moon,
+  UploadCloud,
+  Wrench,
+  X,
+  Minus,
+  ArrowRight,
+  Download,
+  Languages,
+} from "lucide-react";
+import { demo, total, type Data } from "./spend";
+import { ingest, sample } from "./import";
+import { keys, modules, type Module } from "./registry";
+import { useMoney } from "./analytics";
+type Dataset = { data: Data; name: string };
+export default function Page() {
   return (
-    <div className="grid grid-rows-[20px_1fr_20px] items-center justify-items-center min-h-screen p-8 pb-20 gap-16 sm:p-20 font-[family-name:var(--font-geist-sans)]">
-      <main className="flex flex-col gap-[32px] row-start-2 items-center sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={180}
-          height={38}
-          priority
-        />
-        <ol className="list-inside list-decimal text-sm/6 text-center sm:text-left font-[family-name:var(--font-geist-mono)]">
-          <li className="mb-2 tracking-[-.01em]">
-            Get started by editing{" "}
-            <code className="bg-black/[.05] dark:bg-white/[.06] px-1 py-0.5 rounded font-[family-name:var(--font-geist-mono)] font-semibold">
-              src/app/page.tsx
-            </code>
-            .
-          </li>
-          <li className="tracking-[-.01em]">
-            Save and see your changes instantly.
-          </li>
-        </ol>
-
-        <div className="flex gap-4 items-center flex-col sm:flex-row">
-          <a
-            className="rounded-full border border-solid border-transparent transition-colors flex items-center justify-center bg-foreground text-background gap-2 hover:bg-[#383838] dark:hover:bg-[#ccc] font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 sm:w-auto"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={20}
-              height={20}
-            />
-            Deploy now
-          </a>
-          <a
-            className="rounded-full border border-solid border-black/[.08] dark:border-white/[.145] transition-colors flex items-center justify-center hover:bg-[#f2f2f2] dark:hover:bg-[#1a1a1a] hover:border-transparent font-medium text-sm sm:text-base h-10 sm:h-12 px-4 sm:px-5 w-full sm:w-auto md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Read our docs
-          </a>
-        </div>
-      </main>
-      <footer className="row-start-3 flex gap-[24px] flex-wrap items-center justify-center">
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/file.svg"
-            alt="File icon"
-            width={16}
-            height={16}
-          />
-          Learn
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/window.svg"
-            alt="Window icon"
-            width={16}
-            height={16}
-          />
-          Examples
-        </a>
-        <a
-          className="flex items-center gap-2 hover:underline hover:underline-offset-4"
-          href="https://nextjs.org?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <Image
-            aria-hidden
-            src="/globe.svg"
-            alt="Globe icon"
-            width={16}
-            height={16}
-          />
-          Go to nextjs.org →
-        </a>
-      </footer>
+    <I18nextProvider i18n={i18n}>
+      <App />
+    </I18nextProvider>
+  );
+}
+function App() {
+  const { t } = useTranslation(),
+    money = useMoney();
+  const [light, L] = useState(false),
+    [active, A] = useState(false),
+    [popup, D] = useState(""),
+    [drag, G] = useState(false);
+  const [sets, S] = useState<Dataset[]>([]),
+    [index, I] = useState(0),
+    [year, Y] = useState(""),
+    [pending, B] = useState<Dataset>(),
+    [error, E] = useState("");
+  const [windows, W] = useState<Module[]>(["spend", "supplier"]),
+    [mini, M] = useState<Module[]>([]);
+  const dialog = useRef<HTMLDialogElement>(null),
+    file = useRef<HTMLInputElement>(null),
+    sequence = useRef(0);
+  const data = sets[index - 1]?.data ?? demo,
+    filtered = year ? data.filter((row) => String(row.year) === year) : data;
+  useEffect(() => {
+    try {
+      L(localStorage.getItem("pp.light") === "true");
+      const lang = localStorage.getItem("pp.lang");
+      if (lang && Object.hasOwn(languages, lang)) language(lang);
+    } catch {}
+  }, []);
+  function language(lang: string) {
+    void i18n.changeLanguage(lang);
+    document.documentElement.lang = lang;
+    try {
+      localStorage.setItem("pp.lang", lang);
+    } catch {}
+  }
+  function theme() {
+    L(!light);
+    try {
+      localStorage.setItem("pp.light", String(!light));
+    } catch {}
+  }
+  useEffect(() => {
+    if (popup) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [popup]);
+  function cancel() {
+    sequence.current++;
+    D("");
+    B(undefined);
+    E("");
+  }
+  function reset(i: number) {
+    I(i);
+    Y("");
+    W(["spend", "supplier"]);
+    M([]);
+  }
+  function start() {
+    cancel();
+    A(true);
+  }
+  async function load(f?: File) {
+    if (!f) return;
+    if (sets.length >= 5) {
+      E("max");
+      D("tools");
+      return;
+    }
+    const ticket = ++sequence.current;
+    D("busy");
+    E("");
+    try {
+      const rows = await ingest(f);
+      if (ticket !== sequence.current) return;
+      B({ name: f.name, data: rows });
+      D("preview");
+    } catch (e) {
+      if (ticket !== sequence.current) return;
+      const m = e instanceof Error ? e.message : "";
+      E(["headers", "size"].includes(m) || /^\d+$/.test(m) ? m : "error");
+      D("tools");
+    }
+  }
+  function open(key: Module) {
+    M(mini.filter((x) => x !== key));
+    W([key, ...windows.filter((x) => x !== key)]);
+    document.querySelector("main")?.scrollTo(0, 0);
+  }
+  const languageSelect = (
+    <label className="lang">
+      <Languages size={18} />
+      <select
+        aria-label={t("language")}
+        value={i18n.language}
+        onChange={(e) => language(e.target.value)}
+      >
+        {Object.keys(languages).map((x) => (
+          <option key={x} value={x}>
+            {x.toUpperCase()}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  return (
+    <div
+      className={"shell " + (light ? "light " : "") + (drag ? "drag" : "")}
+      onDragOver={(e) => {
+        e.preventDefault();
+        if (active && !popup) G(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.relatedTarget) G(false);
+      }}
+      onDrop={(e) => {
+        e.preventDefault();
+        G(false);
+        if (active && !popup) {
+          if (e.dataTransfer.files.length === 1) load(e.dataTransfer.files[0]);
+          else {
+            E("format");
+            D("tools");
+          }
+        }
+      }}
+    >
+      <header>
+        <b className="brand">
+          PERAN <span>PURCHASING</span>
+        </b>
+        {active && (
+          <>
+            <small className="badge">{t("demo")}</small>
+            <select
+              className="source"
+              aria-label={t("source")}
+              onChange={(e) => reset(+e.target.value)}
+              value={index}
+            >
+              <option value={0}>{t("reset")}</option>
+              {sets.map(({ name }, i) => (
+                <option key={i} value={i + 1}>
+                  {i + 1} · {name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        {languageSelect}
+        <button title={t("help")} onClick={() => D("help")}>
+          <CircleHelp />
+        </button>
+        <button title={t("settings")} onClick={() => D("settings")}>
+          <Settings />
+        </button>
+        {active && (
+          <button title={t("exit")} onClick={() => D("exit")}>
+            <Power />
+          </button>
+        )}
+      </header>
+      {!active ? (
+        <section className="welcome">
+          <div className="login">
+            <h1>{t("title")}</h1>
+            <button className="tour" onClick={start}>
+              <small>{t("no")}</small>
+              {t("tour")} <ArrowRight />
+            </button>
+            <div className="pair">
+              <button onClick={() => D("register")}>{t("register")}</button>
+              <button onClick={() => D("sign")}>{t("sign")}</button>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <>
+          <nav>
+            {keys.map((key) => {
+              const { Icon } = modules[key];
+              return (
+                <button
+                  key={key}
+                  aria-pressed={windows.includes(key) && !mini.includes(key)}
+                  onClick={() => open(key)}
+                >
+                  <Icon />
+                  {t(key)}
+                </button>
+              );
+            })}
+            <button onClick={() => D("tools")}>
+              <Wrench />
+              {t("tools")}
+            </button>
+          </nav>
+          <main>
+            {windows
+              .filter((k) => !mini.includes(k))
+              .map((k) => {
+                const { Panel, Icon } = modules[k];
+                return (
+                  <article key={k} className={k}>
+                    <div className="bar">
+                      <Icon size={20} />
+                      <h2>{t(k)}</h2>
+                      <small>{year || t("all")}</small>
+                      <button title={t("min")} onClick={() => M([...mini, k])}>
+                        <Minus />
+                      </button>
+                      <button
+                        title={t("close")}
+                        onClick={() => W(windows.filter((x) => x !== k))}
+                      >
+                        <X />
+                      </button>
+                    </div>
+                    <div className="content">
+                      <Panel
+                        key={index + "-" + (k === "spend" ? "" : year)}
+                        data={data}
+                        filtered={filtered}
+                        year={year}
+                        select={Y}
+                      />
+                    </div>
+                  </article>
+                );
+              })}
+          </main>
+          <footer>
+            {mini.map((k) => (
+              <button key={k} onClick={() => open(k)}>
+                {t(k)}
+              </button>
+            ))}
+            <button className="drop" onClick={() => file.current?.click()}>
+              <UploadCloud />
+              {t("drop")} <small>CSV · XLSX</small>
+            </button>
+          </footer>
+        </>
+      )}
+      <button className="switch" title={t("theme")} onClick={theme}>
+        <Sun />
+        <Moon />
+      </button>
+      <input
+        hidden
+        ref={file}
+        type="file"
+        accept=".csv,.xlsx"
+        onChange={(e) => {
+          load(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      <dialog ref={dialog} onCancel={cancel}>
+        <button className="close" title={t("close")} onClick={cancel}>
+          <X />
+        </button>
+        <h2>{popup ? t(popup) : ""}</h2>
+        {popup === "settings" ? (
+          <>
+            <p>{t("language")}</p>
+            {languageSelect}
+            <p>{t("theme")}</p>
+            <button className="primary" onClick={theme}>
+              {t(light ? "dark" : "light")}
+            </button>
+          </>
+        ) : popup === "exit" ? (
+          <>
+            <p>{t("local")}</p>
+            <button
+              className="primary"
+              onClick={() => {
+                cancel();
+                S([]);
+                reset(0);
+                A(false);
+              }}
+            >
+              {t("exit")}
+            </button>
+          </>
+        ) : popup === "help" || popup === "tools" ? (
+          <>
+            {error && (
+              <p role="alert">
+                {/^\d+$/.test(error)
+                  ? t("line") + " " + error
+                  : t(error === "format" ? "error" : error)}
+              </p>
+            )}
+            {popup === "help" && <p>{t("how")}</p>}
+            <p>{t("info")}</p>
+            <b>{t("columns")}</b>
+            <p>{t("local")}</p>
+            <a
+              download="peran.csv"
+              href={"data:text/csv;charset=utf-8," + encodeURIComponent(sample)}
+            >
+              <Download size={18} />
+              {t("sample")}
+            </a>
+            <button
+              className="primary"
+              onClick={() => (active ? file.current?.click() : start())}
+            >
+              {t(active ? "load" : "tour")}
+            </button>
+          </>
+        ) : popup === "preview" && pending ? (
+          <>
+            <p>{pending.name}</p>
+            <h3>
+              {pending.data.length} {t("rows")} · {money(total(pending.data))}
+            </h3>
+            {pending.data.slice(0, 3).map((r, i) => (
+              <p key={i}>
+                {r.year} · {r.supplier} · {r.item} · {money(r.cents)}
+              </p>
+            ))}
+            <p>{t("local")}</p>
+            <button
+              className="primary"
+              onClick={() => {
+                S([...sets, pending]);
+                reset(sets.length + 1);
+                cancel();
+              }}
+            >
+              {t("apply")}
+            </button>{" "}
+            <button onClick={cancel}>{t("cancel")}</button>
+          </>
+        ) : popup === "sign" || popup === "register" ? (
+          <>
+            <p>{t("soon")}</p>
+            <button className="primary" onClick={start}>
+              {t("tour")}
+            </button>
+          </>
+        ) : null}
+      </dialog>
     </div>
   );
 }
