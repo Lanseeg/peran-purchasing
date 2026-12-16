@@ -1,36 +1,33 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Peran Purchasing — démo 0.3
 
-## Getting Started
+Ouvrir la racine dans VS Code. Utiliser Node.js 24 et Yarn Classic 1.22.22. Aucun secret ni compte requis.
 
-First, run the development server:
-
-```bash
-npm run dev
-# or
+~~~sh
+yarn install --frozen-lockfile
+yarn test
+yarn check
 yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+~~~
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Ouvrir http://localhost:3000 et choisir « Explorer la démo ». Pour vérifier la compilation de production, lancer `yarn build` puis `yarn start`. Le projet emploie TypeScript strict et SCSS. Le lint du modèle Next 15 reste à reconfigurer.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Parcours de lecture dans src/app
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. layout.tsx charge les polices et style.scss définit les thèmes via les variables CSS.
+2. page.tsx pilote le bureau, les fenêtres, les préférences et la liste des jeux de données. Le composant React ne communique avec aucune base.
+3. import.ts lit le CSV UTF-8 ou la première feuille XLSX. spend.ts valide toutes les lignes avant ajout, stocke les centimes entiers et regroupe les montants. Les en-têtes sont reconnus en anglais ou en français, indépendamment de la langue de l’interface.
+4. registry.ts associe chaque module à une icône et à une vue. analytics.tsx contient les panneaux et leur contrat View. Les tableaux et les lignes importés sont figés. Une vue peut changer le filtre d’année sans écrire dans les lignes.
+5. i18n.ts charge fr.json et en.json. Pour une langue supplémentaire, copier un dictionnaire, le traduire, l’enregistrer et ajouter le format monétaire dans useMoney.
+6. Pour ajouter un module, écrire un composant recevant View, ajouter son entrée dans modules, traduire sa clé et vérifier les tests. Les modules installés font partie du code de confiance. Ils ne sont pas isolés dans un bac à sable.
 
-## Learn More
+## Import
 
-To learn more about Next.js, take a look at the following resources:
+Dans Outils, télécharger le modèle. Déposer un fichier à la fois sur le bureau. Vérifier le total et confirmer. Choisir ensuite le jeu dans le bandeau. Les fichiers ne fusionnent jamais. Limites de démonstration par onglet de cinq imports, 2 Mo et 20 000 lignes par fichier. EUR uniquement, sans avoirs. Utiliser des données fictives et des classeurs fiables, sans formules, avec les codes articles au format texte. Les montants ne sont pas dédoublonnés. Quitter ou recharger détruit les imports. Seules la langue et l’apparence sont mémorisées.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Déploiement
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+Vercel, projet Next.js à la racine, build yarn build, sortie automatique. Vérifier la prévisualisation de branche avant fusion. Conserver Render jusqu’à validation de la cible. Aucun lien public ajouté au portfolio.
 
-## Deploy on Vercel
+## Avant des données réelles
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Prévoir une authentification, des politiques d’accès par entreprise sur les lignes et fichiers, des migrations additives versionnées, des tests de non-régression entre entreprises, des sauvegardes et un essai de restauration. Isoler les traitements lourds dans un worker. Aucune garantie de conservation dans cette démo.

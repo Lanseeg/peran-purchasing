@@ -1,0 +1,207 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { group, total, type Data } from "./spend";
+import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+export function useMoney() {
+  const { i18n } = useTranslation();
+  const formatter = new Intl.NumberFormat(
+    i18n.language === "fr" ? "fr-FR" : "en-IE",
+    {
+      style: "currency",
+      currency: "EUR",
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    },
+  );
+  return (n: number) => formatter.format(n / 100);
+}
+const palette = [
+  "#f58036",
+  "#40b6b4",
+  "#8d91ec",
+  "#edbd5b",
+  "#cc6998",
+  "#92979b",
+];
+export type View = {
+  data: Data;
+  filtered: Data;
+  year: string;
+  select: (s: string) => void;
+};
+export function Spend({ data, filtered, year, select }: View) {
+  const { t } = useTranslation(),
+    money = useMoney();
+  const [key, K] = useState<"supplier" | "category">("category");
+  const years = group(data, "year"),
+    max = Math.max(1, ...years.map((a) => a[1]));
+  const sum = total(filtered),
+    parts = group(filtered, key);
+  if (parts.length > 6)
+    parts.splice(5, Infinity, [
+      t("other"),
+      parts.slice(5).reduce((a, b) => a + b[1], 0),
+    ]);
+  let start = 0;
+  const stops = parts
+    .map(([, n], i) => {
+      const a = start;
+      start += (100 * n) / (sum || 1);
+      return palette[i] + " " + a + "% " + start + "%";
+    })
+    .join(",");
+  return (
+    <>
+      <div className="headline">
+        <div>
+          <small>{t("portfolio")}</small>
+          <h1>{money(sum)}</h1>
+        </div>
+        <select
+          aria-label={t("year")}
+          value={year}
+          onChange={(e) => select(e.target.value)}
+        >
+          <option value="">{t("all")}</option>
+          {years.map(([x]) => (
+            <option key={x}>{x}</option>
+          ))}
+        </select>
+      </div>
+      <h3>{t("trend")}</h3>
+      <div className="bars">
+        {years.map(([x, v]) => (
+          <button
+            key={x}
+            aria-pressed={x === year}
+            onClick={() => select(year === x ? "" : x)}
+          >
+            <small>{money(v)}</small>
+            <i style={{ height: Math.max(1, (v / max) * 94) }} />
+            <span>{x}</span>
+          </button>
+        ))}
+      </div>
+      <div className="headline">
+        <h3>{t("split")}</h3>
+        <select
+          aria-label={t("split")}
+          value={key}
+          onChange={(e) => K(e.target.value as typeof key)}
+        >
+          <option value="category">{t("category")}</option>
+          <option value="supplier">{t("supplier")}</option>
+        </select>
+      </div>
+      <div className="breakdown">
+        <div
+          className="ring"
+          style={{
+            background: sum ? "conic-gradient(" + stops + ")" : "var(--border)",
+          }}
+        >
+          <b>
+            {filtered.length}
+            <small>{t("rows")}</small>
+          </b>
+        </div>
+        <div>
+          {parts.map(([x, v], i) => (
+            <div className="legend" key={i}>
+              <i style={{ background: palette[i] }} />
+              <span>{x}</span>
+              <b>{sum ? ((v * 100) / sum).toFixed(1) : 0}%</b>
+            </div>
+          ))}
+        </div>
+      </div>
+    </>
+  );
+}
+function Directory({
+  filtered,
+  by,
+}: {
+  filtered: Data;
+  by: "item" | "supplier";
+}) {
+  const { t } = useTranslation(),
+    money = useMoney();
+  const [query, Q] = useState(""),
+    [page, P] = useState(0),
+    [choice, C] = useState("");
+  const rows = group(filtered, by).filter(([x]) =>
+    x.toLowerCase().includes(query.toLowerCase()),
+  );
+  const selected = rows.find(([x]) => x === choice) ?? rows[0];
+  const subset = filtered.filter((r) => r[by] === selected?.[0]);
+  const other = by === "item" ? "supplier" : "item";
+  return (
+    <>
+      <label className="search">
+        <Search size={17} />
+        <input
+          aria-label={t("search")}
+          placeholder={t("search")}
+          value={query}
+          onChange={(e) => {
+            Q(e.target.value);
+            P(0);
+            C("");
+          }}
+        />
+      </label>
+      {selected ? (
+        <>
+          <div className="summary">
+            <h3>{selected[0]}</h3>
+            <b>{money(selected[1])}</b>
+            <small>
+              {t("share")} ·{" "}
+              {((100 * selected[1]) / (total(filtered) || 1)).toFixed(1)}%
+              &nbsp; / &nbsp; {group(subset, other).length} {t(other)}
+            </small>
+          </div>
+          {rows.slice(page * 6, page * 6 + 6).map(([x, v]) => (
+            <button
+              className="entry"
+              key={x}
+              aria-pressed={x === selected[0]}
+              onClick={() => C(x)}
+            >
+              <span>{x}</span>
+              <b>{money(v)}</b>
+            </button>
+          ))}
+          {rows.length > 6 && (
+            <div className="headline">
+              <button
+                disabled={!page}
+                aria-label={t("prev")}
+                onClick={() => P(page - 1)}
+              >
+                <ChevronLeft />
+              </button>
+              {page + 1} / {Math.ceil(rows.length / 6)}
+              <button
+                disabled={(page + 1) * 6 >= rows.length}
+                aria-label={t("next")}
+                onClick={() => P(page + 1)}
+              >
+                <ChevronRight />
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <p>{t("empty")}</p>
+      )}
+    </>
+  );
+}
+export const Suppliers = ({ filtered }: View) => (
+  <Directory filtered={filtered} by="supplier" />
+);
+export const Items = ({ filtered }: View) => (
+  <Directory filtered={filtered} by="item" />
+);
