@@ -52,5 +52,10 @@
   "how": "Utilisez les raccourcis pour ouvrir les modules. Le choix de l’année filtre les montants et la répartition. Le graphique annuel conserve toutes les années. Chaque import crée un jeu distinct.",
   "detail": "Détail",
   "next": "Suivant",
-  "prev": "Précédent"
+  "prev": "Précédent",
+  "maximize": "Agrandir",
+  "restore": "Restaurer",
+  "move": "Déplacer avec la barre ou les flèches",
+  "resize": "Redimensionner par glissement ou avec les flèches",
+  "arrange": "Réinitialiser le bureau"
 }

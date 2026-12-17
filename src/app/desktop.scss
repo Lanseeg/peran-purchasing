@@ -1,0 +1,80 @@
+// Le mode grille de style.scss reste disponible sur petit écran.
+main.floating {
+  position: relative;
+  display: block;
+  padding: 0;
+  overflow: hidden;
+
+  article {
+    position: absolute;
+    max-width: none;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 8px 18px #0002;
+    &:focus-within {
+      border-color: var(--orange);
+    }
+  }
+  .content {
+    min-height: 0;
+    overflow: auto;
+    flex: 1;
+    padding-bottom: 30px;
+    container-type: inline-size;
+  }
+  .bar,
+  .grip {
+    touch-action: none;
+    user-select: none;
+    &:focus-visible {
+      outline: 2px solid var(--orange);
+      outline-offset: -3px;
+    }
+  }
+  .bar {
+    cursor: grab;
+    flex-shrink: 0;
+    &:active {
+      cursor: grabbing;
+    }
+    button {
+      width: 30px;
+      height: 30px;
+    }
+    button svg {
+      width: 18px;
+    }
+  }
+  .grip {
+    position: absolute;
+    bottom: 1px;
+    right: 12px;
+    width: 30px;
+    height: 26px;
+    color: var(--muted);
+    background: var(--card);
+    cursor: nwse-resize;
+    border-radius: 8px;
+    &:hover {
+      color: var(--orange);
+    }
+  }
+  article {
+    container-type: inline-size;
+  }
+  @container (max-width: 410px) {
+    .bar {
+      padding: 8px;
+      gap: 5px;
+    }
+    .bar small {
+      display: none;
+    }
+    .headline {
+      flex-wrap: wrap;
+    }
+    .breakdown {
+      grid-template-columns: 1fr;
+    }
+  }
+}

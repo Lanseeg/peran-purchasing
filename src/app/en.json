@@ -52,5 +52,10 @@
   "how": "Use the shortcuts to open modules. The year filters amounts and breakdowns. The annual chart always shows all years. Each import creates a separate dataset.",
   "detail": "Details",
   "next": "Next",
-  "prev": "Previous"
+  "prev": "Previous",
+  "maximize": "Maximize",
+  "restore": "Restore",
+  "move": "Move using the title bar or arrow keys",
+  "resize": "Resize by dragging or using the arrow keys",
+  "arrange": "Reset workspace"
 }

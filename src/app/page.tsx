@@ -12,6 +12,9 @@ import {
   Wrench,
   X,
   Minus,
+  Maximize2,
+  Minimize2,
+  Grip,
   ArrowRight,
   Download,
   Languages,
@@ -20,6 +23,7 @@ import { demo, total, type Data } from "./spend";
 import { ingest, sample } from "./import";
 import { keys, modules, type Module } from "./registry";
 import { useMoney } from "./analytics";
+import { useDesktop } from "./useDesktop";
 type Dataset = { data: Data; name: string };
 export default function Page() {
   return (
@@ -35,6 +39,7 @@ function App() {
     [active, A] = useState(false),
     [popup, D] = useState(""),
     [drag, G] = useState(false);
+  const desk = useDesktop(active);
   const [sets, S] = useState<Dataset[]>([]),
     [index, I] = useState(0),
     [year, Y] = useState(""),
@@ -110,6 +115,7 @@ function App() {
     }
   }
   function open(key: Module) {
+    desk.focus(key);
     M(mini.filter((x) => x !== key));
     W([key, ...windows.filter((x) => x !== key)]);
     document.querySelector("main")?.scrollTo(0, 0);
@@ -222,17 +228,42 @@ function App() {
               {t("tools")}
             </button>
           </nav>
-          <main>
+          <main ref={desk.main} className={desk.floating ? "floating" : ""}>
             {windows
               .filter((k) => !mini.includes(k))
               .map((k) => {
                 const { Panel, Icon } = modules[k];
+                const win = desk.frame(k);
+                const toggleLabel = t(win.maximized ? "restore" : "maximize");
                 return (
-                  <article key={k} className={k}>
-                    <div className="bar">
+                  <article
+                    key={k}
+                    className={k}
+                    style={win.style}
+                    onPointerDown={() => desk.focus(k)}
+                    onFocus={() => desk.focus(k)}
+                  >
+                    <div
+                      className="bar"
+                      {...win.handle("move")}
+                      tabIndex={desk.floating ? 0 : undefined}
+                      aria-label={t("move")}
+                      onDoubleClick={(e) => {
+                        if (
+                          desk.floating &&
+                          !(e.target as Element).closest("button")
+                        )
+                          win.toggle();
+                      }}
+                    >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
                       <small>{year || t("all")}</small>
+                      {desk.floating && (
+                        <button title={toggleLabel} onClick={win.toggle}>
+                          {win.maximized ? <Minimize2 /> : <Maximize2 />}
+                        </button>
+                      )}
                       <button title={t("min")} onClick={() => M([...mini, k])}>
                         <Minus />
                       </button>
@@ -252,6 +283,15 @@ function App() {
                         select={Y}
                       />
                     </div>
+                    {desk.floating && !win.maximized && (
+                      <button
+                        className="grip"
+                        title={t("resize")}
+                        {...win.handle("resize")}
+                      >
+                        <Grip size={16} />
+                      </button>
+                    )}
                   </article>
                 );
               })}
@@ -290,6 +330,19 @@ function App() {
         <h2>{popup ? t(popup) : ""}</h2>
         {popup === "settings" ? (
           <>
+            {active && (
+              <button
+                className="primary"
+                onClick={() => {
+                  desk.reset();
+                  W(["spend", "supplier"]);
+                  M([]);
+                  cancel();
+                }}
+              >
+                {t("arrange")}
+              </button>
+            )}
             <p>{t("language")}</p>
             {languageSelect}
             <p>{t("theme")}</p>
