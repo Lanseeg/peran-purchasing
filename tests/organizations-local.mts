@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
+import { mergeLine } from "../src/db/order-lines.mts";
 
 const sql = postgres({
   host: "127.0.0.1", port: 57127, database: "postgres", user: "localuser",
@@ -75,8 +76,49 @@ try {
       (organization_id,source_profile,source_label,subcategory_id)
       values (${a.id},'P1','L',${sub.id})`), { code: "23505" });
     await tx`insert into peran.supplier_contacts(organization_id,supplier_id,name) values (${a.id},${x.id},'Demo')`;
+    await tx.unsafe(readFileSync("supabase/migrations/20261217232652_peran_purchase_orders.sql", "utf8")).simple();
+    const [order] = await tx`insert into peran.purchase_orders
+      (organization_id,source_key,order_number,supplier_id,ordered_on,currency)
+      values (${a.id},'ERP:100','0045000012',${x.id},'2026-01-01','EUR') returning id`;
+    const base = {
+      organizationId:a.id, sourceKey:"ERP:100", orderId:order.id, lineNo:Number("00010"),
+      siteId:s1.id, sourceItem:null, description:"Operation A", quantity:"100",
+      orderUnit:"PC", price:{ value:"1000", per:100, unit:"PC" }, netAmount:"1000",
+      isDeleted:false, sourceAsOf:"2026-01-02T00:00:00Z",
+    };
+    assert.equal(await mergeLine(tx, base), "applied");
+    assert.equal(await mergeLine(tx, {...base,lineNo:10}), "unchanged");
+    await assert.rejects(tx.savepoint(t => mergeLine(t, {...base,netAmount:"900"})), /REVIEW_REQUIRED/);
+    const correction = {...base, netAmount:"1100", price:{...base.price,value:"1100"},
+      sourceAsOf:"2026-01-03T00:00:00Z"};
+    assert.equal(await mergeLine(tx, correction), "applied");
+    assert.equal(await mergeLine(tx, base), "stale");
+    await assert.rejects(tx.savepoint(t => mergeLine(t, {...base,lineNo:20,organizationId:b.id})), {code:"23503"});
+    await assert.rejects(tx.savepoint(t => mergeLine(t, {...base,lineNo:20,price:{...base.price,per:0}})), {code:"23514"});
+    await assert.rejects(tx.savepoint(t => mergeLine(t, {...correction,sourceItem:"X",sourceAsOf:"2026-01-04T00:00:00Z"})), /REVIEW_REQUIRED/);
+    const [line] = await tx`select * from peran.purchase_order_lines`;
+    assert.equal(line.item_id, null);
+    assert.equal(line.description, "Operation A");
+    await tx`update peran.purchase_order_lines set item_id=${item.id} where id=${line.id}`;
+    const receive = (t: typeof tx, doc:string, qty:string) => t`
+      insert into peran.goods_receipts (organization_id,source_key,line_id,document_year,
+        document_number,document_line,posted_on,quantity,unit)
+      values (${a.id},'ERP:100',${line.id},2026,${doc},1,'2026-01-10',${qty},'PC')`;
+    await receive(tx,"01","30");
+    await receive(tx,"02","50");
+    await receive(tx,"03","20");
+    await assert.rejects(tx.savepoint(t => receive(t,"03","20")), {code:"23505"});
+    const spend = async () => (await tx`select coalesce(sum(net_amount),0)::int as n
+      from peran.purchase_order_lines where not is_deleted`)[0].n;
+    assert.equal(await spend(), 1100);
+    await receive(tx,"04","-10");
+    assert.equal((await tx`select sum(quantity)::int as qty from peran.goods_receipts`)[0].qty,90);
+    await mergeLine(tx,{...correction,isDeleted:true,sourceAsOf:"2026-01-05T00:00:00Z"});
+    assert.equal(await spend(),0);
+    assert.equal((await tx`select item_id from peran.purchase_order_lines`)[0].item_id,item.id);
+    console.log("OK · reimport, stale snapshot, correction, missing article, receipts, reversal, deletion");
     const tables = await tx`select tablename from pg_tables where schemaname='peran' and rowsecurity`;
-    assert.equal(tables.length, 12);
+    assert.equal(tables.length, 15);
     await tx`set local role authenticated`;
     await tx`select set_config('request.jwt.claim.sub', ${u.id}, true)`;
     assert.equal((await tx`select * from peran.supplier_items`).length, 2);

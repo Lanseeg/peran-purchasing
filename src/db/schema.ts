@@ -1,4 +1,4 @@
-import { boolean, foreignKey, index, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, integer, numeric, foreignKey, index, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 // Supabase migrations own the DDL, checks and policies. Never migrate auth.users.
 const peran = pgSchema("peran");
@@ -157,4 +157,67 @@ export const classificationRules = peran.table("classification_rules", {
     columns: [t.organizationId, t.subcategoryId],
     foreignColumns: [subcategories.organizationId, subcategories.id],
   }),
+]).enableRLS();
+
+// 07B.3. Keep PostgreSQL decimals as strings to preserve precision.
+const sourceKey = () => text("source_key").notNull();
+const quantity = () => numeric("quantity", { precision: 24, scale: 6 }).notNull();
+
+export const purchaseOrders = peran.table("purchase_orders", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: organizationId(),
+  sourceKey: sourceKey(),
+  orderNumber: text("order_number").notNull(),
+  supplierId: uuid("supplier_id").notNull(),
+  orderedOn: date("ordered_on").notNull(),
+  currency: text("currency").notNull(),
+}, t => [
+  unique().on(t.organizationId, t.sourceKey, t.orderNumber),
+  unique().on(t.organizationId, t.sourceKey, t.id),
+  foreignKey({ columns: [t.organizationId, t.supplierId],
+    foreignColumns: [suppliers.organizationId, suppliers.id] }),
+]).enableRLS();
+
+export const purchaseOrderLines = peran.table("purchase_order_lines", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull(),
+  sourceKey: sourceKey(),
+  orderId: uuid("order_id").notNull(),
+  lineNo: integer("line_no").notNull(),
+  siteId: uuid("site_id").notNull(),
+  sourceItem: text("source_item"),
+  description: text("description"),
+  itemId: uuid("item_id"),
+  quantity: quantity(),
+  orderUnit: text("order_unit").notNull(),
+  netPrice: numeric("net_price", { precision: 24, scale: 8 }),
+  priceUnit: integer("price_unit"),
+  priceUom: text("price_uom"),
+  netAmount: numeric("net_amount", { precision: 24, scale: 6 }).notNull(),
+  isDeleted: boolean("is_deleted").default(false).notNull(),
+  sourceAsOf: timestamp("source_as_of", { withTimezone: true, mode: "string" }).notNull(),
+}, t => [
+  unique().on(t.organizationId, t.orderId, t.lineNo),
+  unique().on(t.organizationId, t.sourceKey, t.id),
+  foreignKey({ columns: [t.organizationId, t.sourceKey, t.orderId],
+    foreignColumns: [purchaseOrders.organizationId, purchaseOrders.sourceKey, purchaseOrders.id] }),
+  foreignKey({ columns: [t.organizationId, t.siteId], foreignColumns: [sites.organizationId, sites.id] }),
+  foreignKey({ columns: [t.organizationId, t.itemId], foreignColumns: [items.organizationId, items.id] }),
+]).enableRLS();
+
+export const goodsReceipts = peran.table("goods_receipts", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: uuid("organization_id").notNull(),
+  sourceKey: sourceKey(),
+  lineId: uuid("line_id").notNull(),
+  documentYear: integer("document_year").notNull(),
+  documentNumber: text("document_number").notNull(),
+  documentLine: integer("document_line").notNull(),
+  postedOn: date("posted_on").notNull(),
+  quantity: quantity(),
+  unit: text("unit").notNull(),
+}, t => [
+  unique().on(t.organizationId, t.sourceKey, t.documentYear, t.documentNumber, t.documentLine),
+  foreignKey({ columns: [t.organizationId, t.sourceKey, t.lineId],
+    foreignColumns: [purchaseOrderLines.organizationId, purchaseOrderLines.sourceKey, purchaseOrderLines.id] }),
 ]).enableRLS();

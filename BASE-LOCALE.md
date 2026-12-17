@@ -37,3 +37,32 @@ Les fournisseurs et les articles sont uniques par code et par organisation, ind�
 - Les membres actifs de l’organisation peuvent lire le référentiel, contacts compris, sur tous les sites. Pas d’écriture via le rôle authenticated. Les comptes privilégiés ne doivent pas servir les requêtes des utilisateurs.
 
 Le script inspect-db compte les tables et celles avec RLS activée. Attendu avant migration 3/3 puis après 12/12. Ces compteurs ne testent pas les politiques. La démo fonctionne toujours sur des données en mémoire.
+
+## 07B.3 — commandes et réceptions
+
+Cette migration ajoute trois tables vides. Les tables du catalogue 07B.2 doivent déjà exister. Vérifier 12 tables et 12 protections RLS avant déploiement, puis 15 et 15 après. Les trois tables restent en lecture seule pour les membres actifs de l’organisation. Le script de test local simule Supabase Auth et n’est pas à exécuter sur Supabase.
+
+### Identité et mise à jour
+
+- Définir une clé source stable par système ERP et mandant (exemple fictif ERP:100). ME2N et ME80FN ne constituent pas deux sources distinctes si les deux rapports viennent du même mandant. Préserver les zéros initiaux des numéros de commande et de document. Les postes numériques 00010 et 10 ont la même identité.
+- Résoudre d’abord la commande dans son organisation et sa source. Un conflit sur le fournisseur ou la devise de l’en-tête doit être examiné avant toute mise à jour.
+- Le serveur pourra appeler mergeLine dans une transaction autorisée après validation d’un poste complet. La date source_as_of est celle de l’extraction avec fuseau explicite, jamais celle du dépôt du fichier. Un export sans date fiable ou incomplet devra passer en revue manuelle. Valider notamment les décimales avant stockage (6 décimales pour les montants et quantités, 8 pour le prix).
+- Même clé et même version identique : inchangé. Version plus ancienne : ignorée. Même version contradictoire ou changement de site, de référence source ou de désignation : revue requise. Une version récente compatible remplace les chiffres et conserve le rattachement interne. Un poste absent de l’export ne doit pas être supprimé. Seul un indicateur explicite le marque supprimé.
+- L’import de fichiers n’est pas encore connecté à ce module. Le traitement par lots, les profils d’extraction, le contrôle des conflits, le journal et les droits d’écriture seront développés séparément.
+
+### Exemples de contrôle
+
+Pour 250 pièces à 40 EUR les 100 pièces, le montant théorique est de 100 EUR. Le montant net du poste fourni par l’ERP reste la référence. Vérifier les conversions si les unités diffèrent. Aucune conversion monétaire dans ce patch.
+
+Pour le montant engagé, sommer une seule fois les postes actifs et séparer les devises. Ne jamais joindre directement chaque mouvement à un poste avant de sommer les montants. Pour les réceptions, agréger les mouvements signés par poste et par unité. Une contre-passation a son propre document. La clé des mouvements rejette les doublons. Le traitement d’un rejet dans le rapport d’import reste à implémenter.
+
+Exemple à utiliser dans une session déjà autorisée, avec filtrage de l’organisation et de la période dans la future application :
+
+```sql
+select o.organization_id, o.currency, sum(l.net_amount) as committed
+from peran.purchase_orders o
+join peran.purchase_order_lines l
+  on l.organization_id = o.organization_id and l.order_id = o.id
+where not l.is_deleted
+group by o.organization_id, o.currency;
+```
