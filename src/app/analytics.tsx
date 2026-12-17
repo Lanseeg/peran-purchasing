@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { group, total, type Data } from "./spend";
-import { Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { useFavorites } from "./useFavorites";
+import { demo, group, total, type Data } from "./spend";
+import { Star, Search, ChevronLeft, ChevronRight } from "lucide-react";
 export function useMoney() {
   const { i18n } = useTranslation();
   const formatter = new Intl.NumberFormat(
@@ -144,9 +145,11 @@ function Breakdown({ title, rows }: {
 }
 
 function Directory({
+  data,
   filtered,
   by,
 }: {
+  data: Data;
   filtered: Data;
   by: "item" | "supplier";
 }) {
@@ -155,12 +158,19 @@ function Directory({
   const [query, Q] = useState(""),
     [page, P] = useState(0),
     [choice, C] = useState("");
+  const { favorites, toggle } = useFavorites(data, by);
+  const [onlyFavorites, setOnlyFavorites] = useState(false);
   // Search narrows the directory, never the portfolio used for ranking.
   const portfolio = group(filtered, by);
-  const rows = portfolio.filter(([x]) =>
+  const starred = portfolio.filter(([name]) => favorites.has(name));
+  const rows = (onlyFavorites ? starred : portfolio).filter(([x]) =>
     x.toLowerCase().includes(query.toLowerCase()),
   );
-  const selected = rows.find(([x]) => x === choice) ?? rows[0];
+  const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / 6) - 1));
+  const visible = rows.slice(currentPage * 6, currentPage * 6 + 6);
+  const selected = visible.find(([x]) => x === choice) ?? visible[0];
+  const saved = selected && favorites.has(selected[0]);
+  const action = t(saved ? "removeFavorite" : "addFavorite");
   const rank = portfolio.findIndex(([, amount]) => amount === selected?.[1]) + 1;
   const subset = filtered.filter((r) => r[by] === selected?.[0]);
   const other = by === "item" ? "supplier" : "item";
@@ -180,10 +190,32 @@ function Directory({
           }}
         />
       </label>
+      <div className="favorites-tools">
+        <button
+          aria-pressed={onlyFavorites}
+          onClick={() => {
+            setOnlyFavorites(!onlyFavorites);
+            P(0);
+          }}
+        >
+          <Star size={16} aria-hidden="true" />
+          {t("favorites")} ({starred.length})
+        </button>
+        {data !== demo && <small>{t("temporaryFavorites")}</small>}
+      </div>
       {selected ? (
         <>
           <div className="summary">
-            <h3>{selected[0]}</h3>
+            <div className="favorite-title">
+              <h3>{selected[0]}</h3>
+              <button
+                title={action}
+                aria-label={action + " · " + selected[0]}
+                onClick={() => toggle(selected[0])}
+              >
+                <Star size={21} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
+              </button>
+            </div>
             <b>{money(selected[1])}</b>
             <small>
               {t("share")} ·{" "}
@@ -195,31 +227,34 @@ function Directory({
             <Breakdown title={t(by === "item" ? "bySupplier" : "byItem")} rows={partners} />
             <Breakdown title={t("byYear")} rows={group(subset, "year")} />
           </div>
-          {rows.slice(page * 6, page * 6 + 6).map(([x, v]) => (
+          {visible.map(([x, v]) => (
             <button
               className="entry"
               key={x}
               aria-pressed={x === selected[0]}
               onClick={() => C(x)}
             >
-              <span>{x}</span>
+              <span>
+                {favorites.has(x) && <span className="favorite-mark" aria-label={t("favorites")} role="img">★ </span>}
+                {x}
+              </span>
               <b>{money(v)}</b>
             </button>
           ))}
           {rows.length > 6 && (
             <div className="headline">
               <button
-                disabled={!page}
+                disabled={!currentPage}
                 aria-label={t("prev")}
-                onClick={() => P(page - 1)}
+                onClick={() => P(currentPage - 1)}
               >
                 <ChevronLeft />
               </button>
-              {page + 1} / {Math.ceil(rows.length / 6)}
+              {currentPage + 1} / {Math.ceil(rows.length / 6)}
               <button
-                disabled={(page + 1) * 6 >= rows.length}
+                disabled={(currentPage + 1) * 6 >= rows.length}
                 aria-label={t("next")}
-                onClick={() => P(page + 1)}
+                onClick={() => P(currentPage + 1)}
               >
                 <ChevronRight />
               </button>
@@ -227,14 +262,14 @@ function Directory({
           )}
         </>
       ) : (
-        <p>{t("empty")}</p>
+        <p>{t(onlyFavorites ? "noFavorites" : "empty")}</p>
       )}
     </>
   );
 }
-export const Suppliers = ({ filtered }: View) => (
-  <Directory filtered={filtered} by="supplier" />
+export const Suppliers = ({ data, filtered }: View) => (
+  <Directory data={data} filtered={filtered} by="supplier" />
 );
-export const Items = ({ filtered }: View) => (
-  <Directory filtered={filtered} by="item" />
+export const Items = ({ data, filtered }: View) => (
+  <Directory data={data} filtered={filtered} by="item" />
 );

@@ -620,3 +620,35 @@ dialog::backdrop {
     border-radius: 2px;
   }
 }
+
+.favorites-tools,
+.favorite-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  button {
+    min-height: 36px;
+    min-width: 36px;
+    border-radius: 9px;
+    &:hover { background: var(--border); }
+  }
+}
+.favorites-tools {
+  margin-top: 10px;
+  flex-wrap: wrap;
+  font-size: 13px;
+  button {
+    padding: 0 10px;
+    border: 1px solid var(--border);
+    &[aria-pressed="true"] {
+      border-color: var(--orange);
+      svg { fill: var(--orange); color: var(--orange); }
+    }
+  }
+}
+.favorite-title {
+  justify-content: space-between;
+  h3 { min-width: 0; }
+}
+.favorite-title button,
+.favorite-mark { color: var(--orange); }

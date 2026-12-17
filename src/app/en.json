@@ -1,4 +1,9 @@
 {
+  "favorites": "Favorites",
+  "addFavorite": "Add to favorites",
+  "removeFavorite": "Remove from favorites",
+  "noFavorites": "No favorites for this selection.",
+  "temporaryFavorites": "Favorites for this import are temporary.",
   "spendRank": "Spend rank",
   "byCategory": "Spend by category",
   "bySupplier": "Spend by supplier",
