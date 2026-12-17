@@ -10,6 +10,8 @@ try {
         to_regclass('auth.users') is not null as auth_users,
         to_regprocedure('auth.uid()') is not null as auth_uid,
         to_regnamespace('peran') is not null as peran_exists,
+        (select count(*)::int from pg_tables where schemaname = 'peran') as peran_tables,
+        (select count(*)::int from pg_tables where schemaname = 'peran' and rowsecurity) as peran_rls,
         (select count(*)::int from pg_tables where schemaname = 'public') as public_tables,
         (select count(*)::int from pg_tables where schemaname not in
           ('auth','storage','public','extensions','graphql','graphql_public','vault',

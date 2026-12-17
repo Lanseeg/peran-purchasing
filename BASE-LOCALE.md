@@ -25,3 +25,15 @@ Depuis la racine, le connecteur charge automatiquement le certificat PEM officie
 - Les politiques s’appliquent au rôle authenticated avec identité vérifiée. Le compte PostgreSQL privilégié du diagnostic peut contourner la RLS. Ne pas l’utiliser pour servir des données utilisateur. La connexion Auth et la propagation sécurisée de l’identité aux requêtes restent à implémenter.
 - Le test tests/organizations-local.mts suppose une instance locale jetable sans Supabase, port 57127, base postgres, utilisateur localuser. Il simule Auth dans une transaction annulée. Ne jamais le lancer sur le projet hébergé.
 - Avant tout envoi, comparer les migrations distantes et locales. En présence de tables existantes, examiner leur origine avant de préparer une migration de référence. Attendre la validation explicite avant db pull, db push ou toute modification hébergée.
+
+## 07B.2 — référentiel achats
+
+Les fournisseurs et les articles sont uniques par code et par organisation, indépendamment du site. Les codes sont du texte sensible à la casse. Garder les zéros initiaux. Pour plusieurs ERP dont les codes se recouvrent, créer une correspondance vers le code interne avant import.
+
+- Un fournisseur peut avoir plusieurs contacts et desservir plusieurs sites via supplier_sites.
+- supplier_items décrit un référencement par site. Il exige un lien supplier_sites préalable. Aucun montant de commande ne doit être calculé à partir du nombre de référencements.
+- Un article peut rester à classer. Une fois sa sous-catégorie définie, on retrouve la catégorie puis la famille par les clés étrangères. Conserver les lignes de commande sans article dans le futur modèle de commandes.
+- classification_rules associe un libellé exact à une sous-catégorie pour un profil source donné. L’historique, la validation humaine et le raccordement des imports sont prévus ultérieurement.
+- Les membres actifs de l’organisation peuvent lire le référentiel, contacts compris, sur tous les sites. Pas d’écriture via le rôle authenticated. Les comptes privilégiés ne doivent pas servir les requêtes des utilisateurs.
+
+Le script inspect-db compte les tables et celles avec RLS activée. Attendu avant migration 3/3 puis après 12/12. Ces compteurs ne testent pas les politiques. La démo fonctionne toujours sur des données en mémoire.

@@ -43,6 +43,53 @@ try {
       await assert.rejects(tx.savepoint(t => t`update peran.memberships set role='admin'`), { code: "42501" });
     }
     await tx`reset role`;
+    // 07B.2: shared suppliers, multiple sources and tenant boundaries.
+    await tx.unsafe(readFileSync("supabase/migrations/20261217225823_peran_catalog.sql", "utf8")).simple();
+    const [s1, s2] = await tx`select id from peran.sites where organization_id=${a.id}
+      union all select gen_random_uuid()`;
+    await tx`insert into peran.sites(id,organization_id,code,name) values (${s2.id},${a.id},'S02','A2')`;
+    const [x,y,z] = await tx`insert into peran.suppliers(organization_id,code,name) values
+      (${a.id},'0001','X'), (${a.id},'0002','Y'), (${b.id},'0001','Z') returning id`;
+    await tx`insert into peran.supplier_sites values
+      (${a.id},${x.id},${s1.id}), (${a.id},${x.id},${s2.id}), (${a.id},${y.id},${s1.id})`;
+    const [f] = await tx`insert into peran.families(organization_id,name) values (${a.id},'F') returning id`;
+    const [c] = await tx`insert into peran.categories(organization_id,family_id,name)
+      values (${a.id},${f.id},'C') returning id`;
+    const [sub] = await tx`insert into peran.subcategories(organization_id,category_id,name)
+      values (${a.id},${c.id},'SC') returning id`;
+    const [item] = await tx`insert into peran.items(organization_id,code,name,subcategory_id)
+      values (${a.id},'0001','Item',${sub.id}) returning id`;
+    await tx`insert into peran.supplier_items(organization_id,supplier_id,site_id,item_id) values
+      (${a.id},${x.id},${s1.id},${item.id}), (${a.id},${y.id},${s1.id},${item.id})`;
+    await assert.rejects(tx.savepoint(t => t`insert into peran.supplier_items(organization_id,supplier_id,site_id,item_id)
+      values (${a.id},${y.id},${s2.id},${item.id})`), { code: "23503" });
+    await assert.rejects(tx.savepoint(t => t`insert into peran.supplier_sites values
+      (${a.id},${z.id},${s1.id})`), { code: "23503" });
+    await assert.rejects(tx.savepoint(t => t`insert into peran.items(organization_id,code,name,subcategory_id)
+      values (${b.id},'0001','Foreign',${sub.id})`), { code: "23503" });
+    await assert.rejects(tx.savepoint(t => t`insert into peran.suppliers(organization_id,code,name)
+      values (${a.id},'0001','Copy')`), { code: "23505" });
+    await tx`insert into peran.classification_rules(organization_id,source_profile,source_label,subcategory_id)
+      values (${a.id},'P1','L',${sub.id}), (${a.id},'P2','L',${sub.id})`;
+    await assert.rejects(tx.savepoint(t => t`insert into peran.classification_rules
+      (organization_id,source_profile,source_label,subcategory_id)
+      values (${a.id},'P1','L',${sub.id})`), { code: "23505" });
+    await tx`insert into peran.supplier_contacts(organization_id,supplier_id,name) values (${a.id},${x.id},'Demo')`;
+    const tables = await tx`select tablename from pg_tables where schemaname='peran' and rowsecurity`;
+    assert.equal(tables.length, 12);
+    await tx`set local role authenticated`;
+    await tx`select set_config('request.jwt.claim.sub', ${u.id}, true)`;
+    assert.equal((await tx`select * from peran.supplier_items`).length, 2);
+    assert.equal((await tx`select * from peran.suppliers`).length, 2);
+    await assert.rejects(tx.savepoint(t => t`delete from peran.items`), { code: "42501" });
+    await tx`select set_config('request.jwt.claim.sub', ${v.id}, true)`;
+    assert.deepEqual((await tx`select code from peran.suppliers`).map(r => r.code), ['0001']);
+    for (const table of tables) {
+      if (['organizations','memberships','sites','suppliers'].includes(table.tablename)) continue;
+      assert.equal((await tx`select * from peran.${tx(table.tablename)}`).length, 0);
+    }
+    await tx`reset role`;
+    console.log("OK · catalog, multi-site, multi-sourcing, rules and RLS");
     await tx`update peran.memberships set active=false where user_id=${v.id}`;
     await tx`set local role authenticated`;
     assert.equal((await tx`select * from peran.sites`).length, 0);
