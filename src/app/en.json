@@ -1,4 +1,9 @@
 {
+  "spendRank": "Spend rank",
+  "byCategory": "Spend by category",
+  "bySupplier": "Spend by supplier",
+  "byItem": "Spend by item",
+  "byYear": "Annual spend",
   "title": "Your purchasing workspace",
   "tour": "Take a tour",
   "no": "Don’t have an account yet?",

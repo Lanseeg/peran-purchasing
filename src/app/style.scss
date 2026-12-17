@@ -586,3 +586,37 @@ dialog::backdrop {
     justify-content: start;
   }
 }
+
+.breakdown {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+  font-size: 13px;
+  summary {
+    cursor: pointer;
+    padding-top: 9px;
+  }
+  summary::marker { color: var(--orange); }
+  ul {
+    list-style: none;
+    padding: 0;
+    max-height: 180px;
+    overflow: auto;
+    margin: 0;
+  }
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 5px;
+    margin-top: 10px;
+    position: relative;
+    padding-bottom: 7px;
+  }
+  i {
+    position: absolute;
+    bottom: 0;
+    left: 0;
+    height: 3px;
+    border-radius: 2px;
+  }
+}

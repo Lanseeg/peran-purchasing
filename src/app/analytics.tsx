@@ -118,6 +118,31 @@ export function Spend({ data, filtered, year, select }: View) {
     </>
   );
 }
+function Breakdown({ title, rows }: {
+  title: string;
+  rows: [string, number][];
+}) {
+  const money = useMoney();
+  const max = rows.reduce((m, [, value]) => Math.max(m, Math.abs(value)), 1);
+  return (
+    <details className="breakdown">
+      <summary>{title} ({rows.length})</summary>
+      <ul>
+        {rows.map(([name, value]) => (
+          <li key={name}>
+            <span>{name}</span>
+            <strong>{money(value)}</strong>
+            <i aria-hidden="true" style={{
+              width: Math.abs(value) / max * 100 + "%",
+              background: value < 0 ? "currentColor" : "var(--orange)",
+            }} />
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 function Directory({
   filtered,
   by,
@@ -130,12 +155,16 @@ function Directory({
   const [query, Q] = useState(""),
     [page, P] = useState(0),
     [choice, C] = useState("");
-  const rows = group(filtered, by).filter(([x]) =>
+  // Search narrows the directory, never the portfolio used for ranking.
+  const portfolio = group(filtered, by);
+  const rows = portfolio.filter(([x]) =>
     x.toLowerCase().includes(query.toLowerCase()),
   );
   const selected = rows.find(([x]) => x === choice) ?? rows[0];
+  const rank = portfolio.findIndex(([, amount]) => amount === selected?.[1]) + 1;
   const subset = filtered.filter((r) => r[by] === selected?.[0]);
   const other = by === "item" ? "supplier" : "item";
+  const partners = group(subset, other);
   return (
     <>
       <label className="search">
@@ -159,8 +188,12 @@ function Directory({
             <small>
               {t("share")} ·{" "}
               {((100 * selected[1]) / (total(filtered) || 1)).toFixed(1)}%
-              &nbsp; / &nbsp; {group(subset, other).length} {t(other)}
+              &nbsp; / &nbsp; {partners.length} {t(other)}
             </small>
+            <small>{t("spendRank")} · {rank} / {portfolio.length}</small>
+            <Breakdown title={t("byCategory")} rows={group(subset, "category")} />
+            <Breakdown title={t(by === "item" ? "bySupplier" : "byItem")} rows={partners} />
+            <Breakdown title={t("byYear")} rows={group(subset, "year")} />
           </div>
           {rows.slice(page * 6, page * 6 + 6).map(([x, v]) => (
             <button

@@ -1,4 +1,9 @@
 {
+  "spendRank": "Rang dans les achats",
+  "byCategory": "Achats par catégorie",
+  "bySupplier": "Achats par fournisseur",
+  "byItem": "Achats par article",
+  "byYear": "Évolution annuelle des achats",
   "title": "Votre espace achats",
   "tour": "Explorer la démo",
   "no": "Pas encore de compte ?",
