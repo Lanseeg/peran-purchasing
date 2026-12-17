@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { demo, total, type Data } from "./spend";
 import { ingest, sample } from "./import";
+import { CatalogProvider } from "./Families";
 import { keys, modules, type Module } from "./registry";
 import { useMoney } from "./analytics";
 import { useDesktop } from "./useDesktop";
@@ -39,6 +40,7 @@ function App() {
     [active, A] = useState(false),
     [popup, D] = useState(""),
     [drag, G] = useState(false);
+  const [links, setLinks] = useState<Partial<Record<"item" | "supplier", { name: string; id: number }>>>({});
   const desk = useDesktop(active);
   const [sets, S] = useState<Dataset[]>([]),
     [index, I] = useState(0),
@@ -83,6 +85,7 @@ function App() {
     E("");
   }
   function reset(i: number) {
+    setLinks({});
     I(i);
     Y("");
     W(["spend", "supplier"]);
@@ -119,6 +122,15 @@ function App() {
     M(mini.filter((x) => x !== key));
     W([key, ...windows.filter((x) => x !== key)]);
     document.querySelector("main")?.scrollTo(0, 0);
+  }
+  function visit(kind: "item" | "supplier", name: string) {
+    setLinks(old => ({ ...old, [kind]: { name, id: (old[kind]?.id ?? 0) + 1 } }));
+    open(kind);
+    requestAnimationFrame(() => {
+      const panel = document.querySelector<HTMLElement>("main article." + kind);
+      panel?.querySelector(".content")?.scrollTo(0, 0);
+      panel?.querySelector<HTMLElement>(".summary h3")?.focus({ preventScroll: true });
+    });
   }
   const languageSelect = (
     <label className="lang">
@@ -228,11 +240,13 @@ function App() {
               {t("tools")}
             </button>
           </nav>
+          <CatalogProvider>
           <main ref={desk.main} className={desk.floating ? "floating" : ""}>
             {windows
               .filter((k) => !mini.includes(k))
               .map((k) => {
                 const { Panel, Icon } = modules[k];
+                const target = k === "supplier" || k === "item" ? links[k] : undefined;
                 const win = desk.frame(k);
                 const toggleLabel = t(win.maximized ? "restore" : "maximize");
                 return (
@@ -276,11 +290,13 @@ function App() {
                     </div>
                     <div className="content">
                       <Panel
-                        key={index + "-" + (k === "spend" ? "" : year)}
+                        key={index + "-" + (k === "spend" ? "" : year) + "-" + target?.id}
+                        visit={visit}
+                        target={target?.name}
                         data={data}
                         filtered={filtered}
                         year={year}
-                        select={Y}
+                        select={(value) => { setLinks({}); Y(value); }}
                       />
                     </div>
                     {desk.floating && !win.maximized && (
@@ -296,6 +312,7 @@ function App() {
                 );
               })}
           </main>
+          </CatalogProvider>
           <footer>
             {mini.map((k) => (
               <button key={k} onClick={() => open(k)}>

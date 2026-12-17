@@ -1,3 +1,4 @@
+import { Amount } from "./Indicators";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFavorites } from "./useFavorites";
@@ -25,6 +26,8 @@ const palette = [
   "#92979b",
 ];
 export type View = {
+  visit: (kind: "item" | "supplier", name: string) => void;
+  target?: string;
   data: Data;
   filtered: Data;
   year: string;
@@ -56,7 +59,7 @@ export function Spend({ data, filtered, year, select }: View) {
       <div className="headline">
         <div>
           <small>{t("portfolio")}</small>
-          <h1>{money(sum)}</h1>
+          <h1><Amount cents={sum} format={money} /></h1>
         </div>
         <select
           aria-label={t("year")}
@@ -119,7 +122,8 @@ export function Spend({ data, filtered, year, select }: View) {
     </>
   );
 }
-function Breakdown({ title, rows }: {
+export function Breakdown({ title, rows, onOpen }: {
+  onOpen?: (name: string) => void;
   title: string;
   rows: [string, number][];
 }) {
@@ -131,7 +135,7 @@ function Breakdown({ title, rows }: {
       <ul>
         {rows.map(([name, value]) => (
           <li key={name}>
-            <span>{name}</span>
+            {onOpen ? <button className="record-link" onClick={() => onOpen(name)}>{name} ↗</button> : <span>{name}</span>}
             <strong>{money(value)}</strong>
             <i aria-hidden="true" style={{
               width: Math.abs(value) / max * 100 + "%",
@@ -145,6 +149,7 @@ function Breakdown({ title, rows }: {
 }
 
 function Directory({
+  target, visit,
   data,
   filtered,
   by,
@@ -152,16 +157,18 @@ function Directory({
   data: Data;
   filtered: Data;
   by: "item" | "supplier";
+  visit: View["visit"];
+  target?: string;
 }) {
   const { t } = useTranslation(),
     money = useMoney();
+  const portfolio = group(filtered, by);
   const [query, Q] = useState(""),
-    [page, P] = useState(0),
-    [choice, C] = useState("");
+    [page, P] = useState(() => Math.floor(Math.max(0, portfolio.findIndex(([x]) => x === target)) / 6)),
+    [choice, C] = useState(target ?? "");
   const { favorites, toggle } = useFavorites(data, by);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   // Search narrows the directory, never the portfolio used for ranking.
-  const portfolio = group(filtered, by);
   const starred = portfolio.filter(([name]) => favorites.has(name));
   const rows = (onlyFavorites ? starred : portfolio).filter(([x]) =>
     x.toLowerCase().includes(query.toLowerCase()),
@@ -207,7 +214,7 @@ function Directory({
         <>
           <div className="summary">
             <div className="favorite-title">
-              <h3>{selected[0]}</h3>
+              <h3 tabIndex={-1}>{selected[0]}</h3>
               <button
                 title={action}
                 aria-label={action + " · " + selected[0]}
@@ -216,7 +223,7 @@ function Directory({
                 <Star size={21} fill={saved ? "currentColor" : "none"} aria-hidden="true" />
               </button>
             </div>
-            <b>{money(selected[1])}</b>
+            <b><Amount cents={selected[1]} format={money} /></b>
             <small>
               {t("share")} ·{" "}
               {((100 * selected[1]) / (total(filtered) || 1)).toFixed(1)}%
@@ -224,7 +231,7 @@ function Directory({
             </small>
             <small>{t("spendRank")} · {rank} / {portfolio.length}</small>
             <Breakdown title={t("byCategory")} rows={group(subset, "category")} />
-            <Breakdown title={t(by === "item" ? "bySupplier" : "byItem")} rows={partners} />
+            <Breakdown title={t(by === "item" ? "bySupplier" : "byItem")} rows={partners} onOpen={name => visit(other, name)} />
             <Breakdown title={t("byYear")} rows={group(subset, "year")} />
           </div>
           {visible.map(([x, v]) => (
@@ -267,9 +274,9 @@ function Directory({
     </>
   );
 }
-export const Suppliers = ({ data, filtered }: View) => (
-  <Directory data={data} filtered={filtered} by="supplier" />
+export const Suppliers = ({ data, filtered, target, visit }: View) => (
+  <Directory target={target} visit={visit} data={data} filtered={filtered} by="supplier" />
 );
-export const Items = ({ data, filtered }: View) => (
-  <Directory data={data} filtered={filtered} by="item" />
+export const Items = ({ data, filtered, target, visit }: View) => (
+  <Directory target={target} visit={visit} data={data} filtered={filtered} by="item" />
 );
