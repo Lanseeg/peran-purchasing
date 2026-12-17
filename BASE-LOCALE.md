@@ -14,3 +14,14 @@ PERAN_DATABASE_URL="postgresql://UTILISATEUR:MOT_DE_PASSE_ENCODE@HOTE:5432/postg
 5. Lance `yarn db:check`. Le résultat attendu est « PostgreSQL OK via Drizzle · SELECT 1 ». Ne partage ni URI ni capture contenant le mot de passe. Ne préfixe jamais cette variable par NEXT_PUBLIC_.
 
 Le connecteur accepte aussi PostgreSQL en local sur 127.0.0.1 ou localhost sans TLS. Les connexions distantes vérifient le certificat. Le mode transaction sur 6543 utilise lui aussi prepare: false. Le test vérifie la connexion, pas les droits futurs des utilisateurs. Aucun déploiement ni changement de configuration Vercel à ce stade.
+
+## 07B.1 — vérification avant migration
+
+Depuis la racine, le connecteur charge automatiquement le certificat PEM officiel dans `certs/supabase.crt` si présent. La vérification TLS reste active pour Supabase. Ce fichier est propre à l’environnement et ne fait pas partie du patch. Si le certificat change, récupère sa nouvelle version dans le tableau de bord.
+
+- Lance `yarn db:check`, puis `node --env-file=.env.local scripts/inspect-db.mts`. Le second contrôle renvoie seulement des compteurs et des booléens. Certaines extensions peuvent être comptées. Un inventaire des tables ne décrit pas tout le schéma.
+- La migration SQL sous supabase/migrations est la référence pour les contraintes et politiques. Ne pas appliquer une seconde migration depuis Drizzle Kit. Le fichier schema.ts décrit les types pour les requêtes.
+- Organisation = espace client. Un utilisateur Auth peut appartenir à plusieurs organisations. Un établissement appartient à une seule organisation. Son code est unique dans cette organisation. Tous les établissements sont visibles par les membres actifs de leur organisation. Les trois rôles ont pour le moment les mêmes droits de lecture. Aucune inscription automatique ni écriture utilisateur.
+- Les politiques s’appliquent au rôle authenticated avec identité vérifiée. Le compte PostgreSQL privilégié du diagnostic peut contourner la RLS. Ne pas l’utiliser pour servir des données utilisateur. La connexion Auth et la propagation sécurisée de l’identité aux requêtes restent à implémenter.
+- Le test tests/organizations-local.mts suppose une instance locale jetable sans Supabase, port 57127, base postgres, utilisateur localuser. Il simule Auth dans une transaction annulée. Ne jamais le lancer sur le projet hébergé.
+- Avant tout envoi, comparer les migrations distantes et locales. En présence de tables existantes, examiner leur origine avant de préparer une migration de référence. Attendre la validation explicite avant db pull, db push ou toute modification hébergée.

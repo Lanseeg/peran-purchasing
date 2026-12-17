@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import postgres from "postgres";
 import { drizzle } from "drizzle-orm/postgres-js";
 
@@ -10,8 +12,11 @@ export function connect() {
   if (!["postgres:", "postgresql:"].includes(parsed.protocol) ||
       !parsed.username || !parsed.pathname.slice(1) || parsed.search || parsed.hash ||
       (!local && !parsed.password)) throw new Error("INVALID_URI");
+  // Scope the optional CA to this connection. The project root is the working directory.
+  const path = resolve("certs", "supabase.crt");
+  const ca = !local && existsSync(path) ? readFileSync(path, "utf8") : undefined;
   const client = postgres(uri, {
-    ssl: local ? false : { rejectUnauthorized: true },
+    ssl: local ? false : { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
     prepare: false,
     max: 1,
     connect_timeout: 8,
