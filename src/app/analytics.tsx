@@ -2,7 +2,8 @@ import { Amount } from "./Indicators";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFavorites } from "./useFavorites";
-import { demo, group, total, type Data } from "./spend";
+import { useDemoSource } from "./DemoSource";
+import { group, total, type Data } from "./spend";
 import { Star, Search, ChevronLeft, ChevronRight } from "lucide-react";
 export function useMoney() {
   const { i18n } = useTranslation();
@@ -166,6 +167,7 @@ function Directory({
   const [query, Q] = useState(""),
     [page, P] = useState(() => Math.floor(Math.max(0, portfolio.findIndex(([x]) => x === target)) / 6)),
     [choice, C] = useState(target ?? "");
+  const base = useDemoSource();
   const { favorites, toggle } = useFavorites(data, by);
   const [onlyFavorites, setOnlyFavorites] = useState(false);
   // Search narrows the directory, never the portfolio used for ranking.
@@ -208,7 +210,7 @@ function Directory({
           <Star size={16} aria-hidden="true" />
           {t("favorites")} ({starred.length})
         </button>
-        {data !== demo && <small>{t("temporaryFavorites")}</small>}
+        {data !== base && <small>{t("temporaryFavorites")}</small>}
       </div>
       {selected ? (
         <>

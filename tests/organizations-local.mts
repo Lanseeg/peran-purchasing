@@ -1,6 +1,8 @@
 // Executed exclusively in a disposable local PostgreSQL cluster.
 // The Auth stub and fixture data are rolled back, including on failure.
-import { demoReport } from "../src/db/demo-report.mts";
+import { workspace, firstAdmin } from "../scripts/first-admin.mts";
+import { checkedDemo } from "../src/db/demo-spend.ts";
+import { demoReport, demoSpend } from "../src/db/demo-report.mts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
@@ -278,6 +280,13 @@ try {
     for (let run = 1; run <= 2; run++) {
       await tx.unsafe(seed).simple();
       const [report] = await tx.unsafe(demoReport);
+      const groups = await tx.unsafe(demoSpend);
+      assert.equal(checkedDemo(groups).length, 40);
+      assert.deepEqual(checkedDemo(groups).find(g => g.item === "PP-100")?.path, ["Achats indirects","Logistics","Transport"]);
+      assert.throws(() => checkedDemo(groups.map((g,i) => i ? g : {...g,family:null})), /DEMO_PATH/);
+      assert.throws(() => checkedDemo(groups.map((g,i) => i ? g : {...g,cents:null})), /DEMO_MISMATCH/);
+      assert.throws(() => checkedDemo(groups.slice(1)), /DEMO_SIZE/);
+      assert.throws(() => checkedDemo([groups[1], ...groups.slice(1)]), /DEMO_MISMATCH/);
       assert.deepEqual({...report}, {orders:80, lines:160, missing_source_codes:16, total_eur:"10620000.00"});
       console.log("OK · demo", run, JSON.stringify(report));
     }
@@ -303,6 +312,31 @@ try {
     await tx`update peran.memberships set active=false where user_id=${v.id}`;
     await tx`set local role authenticated`;
     assert.equal((await tx`select * from peran.sites`).length, 0);
+    await tx`reset role`;
+    await tx`alter table auth.users add column email text, add column email_confirmed_at timestamptz,
+      add column deleted_at timestamptz, add column banned_until timestamptz, add column is_anonymous boolean`;
+    const address = "owner@example.invalid";
+    const [owner] = await tx`insert into auth.users(id,email) values(gen_random_uuid(),${address}) returning id`;
+    await assert.rejects(firstAdmin(tx,owner.id,address), /ACCOUNT_MISMATCH/);
+    await tx`update auth.users set email_confirmed_at=now() where id=${owner.id}`;
+    assert.equal(await firstAdmin(tx,owner.id,address),"WAITING_FOR_MIGRATION");
+    await tx.unsafe(readFileSync("supabase/migrations/20261218010849_peran_workspace.sql","utf8")).simple();
+    await assert.rejects(firstAdmin(tx,owner.id,"wrong@example.invalid",true), /ACCOUNT_MISMATCH/);
+    assert.equal(await firstAdmin(tx,owner.id,address),"READY");
+    assert.equal(await firstAdmin(tx,owner.id,address,true),"ADMIN_CREATED");
+    assert.equal(await firstAdmin(tx,owner.id,address,true),"ALREADY_ADMIN");
+    await tx`update auth.users set email='second@example.invalid',email_confirmed_at=now() where id=${u.id}`;
+    await assert.rejects(firstAdmin(tx,u.id,"second@example.invalid",true), /WORKSPACE_NOT_EMPTY/);
+    await tx`set local role authenticated`;
+    await identify(owner.id);
+    assert.deepEqual((await tx`select id from peran.organizations`).map(r=>r.id),[workspace]);
+    assert.equal((await tx`select * from peran.purchase_orders`).length,0);
+    await identify(u.id);
+    assert.equal((await tx`select * from peran.organizations where id=${workspace}`).length,0);
+    await tx`reset role`;
+    await tx`update peran.memberships set active=false where organization_id=${workspace}`;
+    await assert.rejects(firstAdmin(tx,owner.id,address,true), /WORKSPACE_NOT_EMPTY/);
+    console.log("OK · first admin, account match, preview, replay, suspension and isolation");
     throw rollback;
   });
 } catch (e) {

@@ -2,6 +2,7 @@ import { Amount, Shares } from "./Indicators";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronRight, FolderTree } from "lucide-react";
+import { useDemoSource } from "./DemoSource";
 import { demo, group, total, type Data } from "./spend";
 import { Breakdown, useMoney, type View } from "./analytics";
 import { explore, type Path, type Rules } from "./classification";
@@ -22,7 +23,8 @@ const Catalog = createContext<{
 
 // Mounted inside the active desktop. Leaving the demo clears all imported labels.
 export function CatalogProvider({ children }: { children: ReactNode }) {
-  const [books, setBooks] = useState<Books>(() => new Map([[demo, initial]]));
+  const base = useDemoSource();
+  const [books, setBooks] = useState<Books>(() => new Map([[base, base === demo ? initial : new Map<string, Path>(base.map(row => [row.category, row.path!]))]]));
   function save(data: Data, rules: Rules) {
     setBooks(previous => new Map(previous).set(data, rules));
   }
@@ -34,6 +36,7 @@ const levels = ["familyLevel", "categoryLevel", "subLevel"] as const;
 export function Families({ data, filtered, year, visit }: View) {
   const { t, i18n } = useTranslation();
   const money = useMoney();
+  const base = useDemoSource();
   const { books, save } = useContext(Catalog)!;
   const rules = books.get(data) ?? new Map<string, Path>();
   const [path, setPath] = useState<(string | null)[]>([]);
@@ -50,9 +53,9 @@ export function Families({ data, filtered, year, visit }: View) {
   const matches = new Map<string, Path>();
   for (const [other, book] of books) {
     const match = book.get(active);
-    if (other !== demo && other !== data && match) matches.set(JSON.stringify(match), match);
+    if (other !== base && other !== data && match) matches.set(JSON.stringify(match), match);
   }
-  const suggestion = !existing && data !== demo && matches.size === 1
+  const suggestion = !existing && data !== base && matches.size === 1
     ? [...matches.values()][0] : undefined;
 
   function update(route?: Path) {
@@ -105,7 +108,7 @@ export function Families({ data, filtered, year, visit }: View) {
           </select>
         </label>
         {suggestion && <p>{t("suggested")}</p>}
-        {!existing && data !== demo && matches.size > 1 && <p>{t("ambiguous")}</p>}
+        {!existing && data !== base && matches.size > 1 && <p>{t("ambiguous")}</p>}
         <form key={JSON.stringify([active, existing, suggestion])} onSubmit={event => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);

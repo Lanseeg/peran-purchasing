@@ -19,6 +19,8 @@ import {
   Download,
   Languages,
 } from "lucide-react";
+import { AuthPanel } from "./AuthPanel";
+import { useDemoSource } from "./DemoSource";
 import { demo, total, type Data } from "./spend";
 import { ingest, sample } from "./import";
 import { CatalogProvider } from "./Families";
@@ -34,6 +36,10 @@ export default function Page() {
   );
 }
 function App() {
+  const [identity, identify] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const base = useDemoSource();
+  const database = base !== demo;
   const { t } = useTranslation(),
     money = useMoney();
   const [light, L] = useState(false),
@@ -52,15 +58,16 @@ function App() {
   const dialog = useRef<HTMLDialogElement>(null),
     file = useRef<HTMLInputElement>(null),
     sequence = useRef(0);
-  const data = sets[index - 1]?.data ?? demo,
+  const data = sets[index - 1]?.data ?? base,
     filtered = year ? data.filter((row) => String(row.year) === year) : data;
   useEffect(() => {
+    if (database) A(true);
     try {
       L(localStorage.getItem("pp.light") === "true");
       const lang = localStorage.getItem("pp.lang");
       if (lang && Object.hasOwn(languages, lang)) language(lang);
     } catch {}
-  }, []);
+  }, [database]);
   function language(lang: string) {
     void i18n.changeLanguage(lang);
     document.documentElement.lang = lang;
@@ -176,14 +183,14 @@ function App() {
         </b>
         {active && (
           <>
-            <small className="badge">{t("demo")}</small>
+            <small className="badge">{index ? t("localFile") : database ? "PostgreSQL" : t("demo")}</small>
             <select
               className="source"
               aria-label={t("source")}
               onChange={(e) => reset(+e.target.value)}
               value={index}
             >
-              <option value={0}>{t("reset")}</option>
+              <option value={0}>{database ? "Hermin Co. · PostgreSQL" : t("reset")}</option>
               {sets.map(({ name }, i) => (
                 <option key={i} value={i + 1}>
                   {i + 1} · {name}
@@ -213,9 +220,14 @@ function App() {
               <small>{t("no")}</small>
               {t("tour")} <ArrowRight />
             </button>
+            {process.env.NODE_ENV === "development" && (
+              <a className="db-link" href={database ? "/" : "/demo-db"}>
+                {t(database ? "localDesk" : "dbDesk")} <ArrowRight size={16} />
+              </a>
+            )}
             <div className="pair">
               <button onClick={() => D("register")}>{t("register")}</button>
-              <button onClick={() => D("sign")}>{t("sign")}</button>
+              <button onClick={() => D("sign")}>{t(identity ? "account" : "sign")}</button>
             </div>
           </div>
         </section>
@@ -340,13 +352,14 @@ function App() {
           e.target.value = "";
         }}
       />
-      <dialog ref={dialog} onCancel={cancel}>
-        <button className="close" title={t("close")} onClick={cancel}>
+      <dialog ref={dialog} onCancel={e => authBusy ? e.preventDefault() : cancel()}>
+        <button className="close" disabled={authBusy} title={t("close")} onClick={cancel}>
           <X />
         </button>
-        <h2>{popup ? t(popup) : ""}</h2>
+        <h2>{popup ? t(popup === "sign" && identity ? "account" : popup) : ""}</h2>
         {popup === "settings" ? (
           <>
+            {identity && <button className="primary" onClick={() => D("sign")}>{t("account")}</button>}
             {active && (
               <button
                 className="primary"
@@ -376,7 +389,8 @@ function App() {
                 cancel();
                 S([]);
                 reset(0);
-                A(false);
+                if (database) window.location.assign("/");
+                else A(false);
               }}
             >
               {t("exit")}
@@ -433,6 +447,8 @@ function App() {
             </button>{" "}
             <button onClick={cancel}>{t("cancel")}</button>
           </>
+        ) : popup === "sign" && process.env.NODE_ENV === "development" ? (
+          <AuthPanel email={identity} identify={identify} busy={authBusy} setBusy={setAuthBusy} />
         ) : popup === "sign" || popup === "register" ? (
           <>
             <p>{t("soon")}</p>

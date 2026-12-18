@@ -2,6 +2,7 @@ export type Line = Readonly<{
   supplier: string;
   item: string;
   category: string;
+  path?: [string, string, string];
   year: number;
   cents: number;
 }>;

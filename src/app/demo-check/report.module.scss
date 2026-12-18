@@ -1,0 +1,25 @@
+.report {
+  min-height: 100dvh;
+  background: #222224;
+  color: #fafafa;
+  font: 500 1rem/1.6 "Manrope Variable", sans-serif;
+  padding: clamp(16px, 5vw, 64px);
+  section { max-width: 860px; margin: auto; }
+  header { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 3rem; }
+  strong, h1, h2 { font-family: "Roboto Condensed Variable", sans-serif; }
+  span, a, h2 { color: #ff994d; }
+  p { color: #85dec0; }
+  p[role="alert"] { color: #ffc499; }
+  h2 { font-size: clamp(2rem, 5vw, 3rem); margin: 1.6rem 0; }
+  small, footer { font: 500 0.94rem/1.5 "Manrope Variable", sans-serif; color: #ceced3; }
+  small { display: inline-block; }
+  details { background: #333336; margin: 10px 0; border-radius: 10px; }
+  summary { padding: 16px; cursor: pointer; }
+  summary:hover, details[open] summary { color: #ffb078; }
+  b { float: right; }
+  div { overflow-x: auto; }
+  table { width: 100%; text-align: left; border-collapse: collapse; white-space: nowrap; font-size: 0.9rem; }
+  td, th { padding: 10px 16px; border-top: 1px solid #ffffff20; }
+  th:last-child, td:last-child { text-align: right; font-variant-numeric: tabular-nums; }
+  footer { margin-top: 24px; }
+}

@@ -117,3 +117,55 @@ Les montants des cinq fournisseurs fictifs reprennent la démo du navigateur de 
 Les seize postes PP-121 ont une désignation d’opération et un code source absent. Le lien avec l’article est fourni par le jeu de test pour contrôler le futur rapprochement automatique.
 
 Après application autorisée, exécuter `node --env-file=.env.local scripts/check-demo.mts`. Résultat attendu, 80 commandes, 160 postes, 16 codes source absents et 10 620 000,00 EUR. Ce contrôle en lecture seule utilise la connexion de diagnostic. Ne pas exposer cette connexion à une route publique. Le navigateur conserve sa démo locale pour cette étape.
+
+## 07C.2 — Contrôle local des achats depuis Next.js
+
+Lancer `yarn dev --hostname 127.0.0.1` puis ouvrir http://127.0.0.1:3000/demo-check (adapter le port si besoin). Garder le serveur de développement sur son ordinateur. La page est désactivée en production. Aucune migration à appliquer.
+
+Le composant serveur lit uniquement les agrégats de la démo dans une transaction en lecture seule. La requête utilise la base configurée dans .env.local, éventuellement distante. Aucun identifiant d’organisation ne vient du navigateur. La connexion de diagnostic reste privilégiée et ne doit pas servir de modèle aux futures routes utilisateur.
+
+Les postes non supprimés sont convertis en euros au taux budgétaire annuel puis regroupés par exercice, fournisseur, article et catégorie. Les montants sont comparés en centimes aux 40 groupes de la démo initiale. Un écart, un groupe absent, un doublon ou un taux manquant interrompt l’affichage. La page ne remplace jamais les résultats manquants par la démo locale. Ce test contrôle les agrégats et le nombre de postes par groupe, pas chaque poste individuel.
+
+Le bureau principal reste inchangé. Pour vérifier séparément les nombres de commandes et de postes, utiliser `node --env-file=.env.local scripts/check-demo.mts`.
+
+## 07C.3 — Bureau connecté en développement
+
+Lancer `yarn dev --hostname 127.0.0.1` et ouvrir http://127.0.0.1:3000/demo-db ou suivre le lien depuis /demo-check. Le bouton de visite habituel sur / conserve le jeu local. Aucune migration à effectuer.
+
+Le serveur lit les 40 groupes et leurs chemins de classement à l’ouverture de la page. Pour relire PostgreSQL, actualiser la page, ce qui efface aussi les imports temporaires. Une erreur de lecture ou un écart avec le jeu fictif bloque ce bureau. Le contrôle strict des cinq chemins est réservé à la démo v1, qui comporte une seule sous-catégorie par catégorie.
+
+Vérifier 3 360 000 € en 2026 puis revenir à toutes les années. Dans Familles, suivre Achats indirects → Logistics → Transport. Dans Fournisseurs, ouvrir PP-100 depuis Splann Logistics. Le sélecteur de source permet de revenir à Hermin Co. après un import local.
+
+Les deux démos partagent les mêmes favoris fictifs dans ce navigateur. Les classements manuels et les fichiers restent en mémoire. Aucun changement de l’interface n’est enregistré dans Supabase. Garder la connexion de diagnostic côté serveur et le serveur de développement sur la boucle locale.
+
+## 07D.1 — Test de Supabase Auth en développement
+
+Installer le SDK avec `yarn add --exact @supabase/supabase-js@2.120.1` et versionner package.json avec yarn.lock. Cette version nécessite Node 22 ou supérieur. Le paquet supabase déjà installé est la CLI.
+
+Configurer NEXT_PUBLIC_SUPABASE_URL et NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY dans .env.local en conservant la configuration PostgreSQL. Seules l’URL publique du projet et sa clé publiable sb_publishable_ sont attendues. Aucune clé secrète dans les variables NEXT_PUBLIC_. Vérifier avec `git check-ignore .env.local` et ne jamais versionner ce fichier.
+
+Redémarrer avec `yarn dev --hostname 127.0.0.1`. À la racine /, ouvrir Connexion. Utiliser uniquement un compte de test Supabase Auth existant et confirmé dans ce projet. Une connexion réelle ouvre une session sur Supabase et peut générer un événement dans le journal Auth. Le mot de passe PostgreSQL, le compte du tableau de bord Supabase et le compte de l’application sont distincts.
+
+1. Tester une saisie incorrecte. Vérifier le message générique et l’effacement du mot de passe.
+2. Tester une connexion valide. Vérifier l’adresse affichée et le bouton de vérification. La démo reste indépendante.
+3. Fermer le dialogue, rouvrir Mon compte, puis choisir Se déconnecter. Le formulaire doit réapparaître. En cas d’erreur de déconnexion, réessayer avant de fermer l’onglet.
+4. Le formulaire Auth est limité au développement. L’inscription et les droits d’organisation restent à développer.
+
+Le SDK appelle signInWithPassword puis getUser. Aucun jeton n’est déposé par ce module dans le stockage persistant. Une actualisation perd la session locale, sans la révoquer à distance. Utiliser la déconnexion explicite avant d’actualiser. Le bouton de sortie du bureau ferme seulement la démo. L’adresse affichée décrit la dernière vérification, jamais une autorisation côté serveur. Les futures routes devront valider la session et les appartenances indépendamment.
+
+## 07D.2 — Premier administrateur de Peran Purchasing
+
+La migration crée uniquement une organisation vide, distincte de la démo. Elle s’arrête en cas de collision de nom ou d’identifiant. Aucun identifiant personnel dans Git. Les 25 tables et leurs politiques restent inchangées.
+
+Depuis Git Bash, lancer `node --env-file=.env.local scripts/check-admin.mts`. Copier le User UID du compte de test depuis Authentication → Users puis saisir son adresse localement. Aucun mot de passe demandé. Le script contrôle le projet et la correspondance avec un compte confirmé. La vérification utilise une transaction en lecture seule.
+
+- WAITING_FOR_MIGRATION signifie que le compte correspond et que l’organisation reste à créer.
+- READY signifie que l’organisation existe sans membre.
+- ALREADY_ADMIN signifie que le compte est déjà le seul membre et administrateur actif.
+- ACCOUNT_MISMATCH indique un compte non éligible ou une paire UID et e-mail incorrecte.
+- WORKSPACE_NOT_EMPTY et WORKSPACE_MISMATCH bloquent les conflits. Ne pas supprimer de membre pour contourner ce contrôle.
+- WRONG_PROJECT ou CHECK_FAILED demandent de vérifier la connexion, la cible et les droits. Ne jamais communiquer l’URI PostgreSQL.
+
+Après simulation et accord, appliquer la migration via la CLI Supabase puis relancer le contrôle. Seulement après accord pour attribuer le rôle et statut READY, utiliser le même script avec --apply. Il redemande le compte et une confirmation locale ADMIN, vérifie les conditions dans la transaction et ajoute une seule ligne dans peran.memberships. Il prend brièvement un verrou sur les écritures des appartenances. ADMIN_CREATED confirme l’insertion. Le contrôle sans option doit ensuite renvoyer ALREADY_ADMIN.
+
+Ce script ponctuel utilise la connexion privilégiée du poste de développement. Ne pas l’exposer à une route Web. Les droits concernent uniquement cette organisation. Aucun rôle Supabase, aucune appartenance à Hermin Co. et aucun accès depuis l’interface ne sont ajoutés.
