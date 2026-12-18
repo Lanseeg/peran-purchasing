@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connect } from "../../../db/connection.mts";
+import { overview, type Overview } from "../../../db/workspace";
 import { savePersonal } from "../../../db/personal";
 import { myOrganizations } from "../../../db/my-organizations.ts";
 
@@ -46,7 +47,7 @@ export async function POST(request: Request) {
           !body.email.trim() || !body.password) return reply({ issue: "authFailed" }, 400);
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "check" && body.action !== "personal") return reply({}, 400);
+    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (error || !user?.email || user.is_anonymous) {
@@ -59,15 +60,21 @@ export async function POST(request: Request) {
       const { db, close } = connect();
       try {
         const write = body.action === "personal";
-        const organizations = await db.$client.begin(write ? "read write" : "read only", async tx => {
+        let workspace: Overview | undefined;
+        const organizations = await db.$client.begin(write ? "read write" : "isolation level repeatable read read only", async tx => {
           const visible = await myOrganizations(tx, user.id);
+          if (body.action === "workspace") {
+            if (body.expectedUser !== user.id || !visible.some(row => row.id === body.organization))
+              throw Error("DENIED");
+            workspace = await overview(tx, body.organization);
+          }
           if (!write) return visible;
           const org = visible.find(row => row.id === body.organization);
           if (!org || body.expectedUser !== user.id) throw Error("DENIED");
           await savePersonal(tx, org.id, body.change);
           return myOrganizations(tx, user.id);
         });
-        return reply({account:{ id:user.id, email:user.email, organizations }});
+        return reply({account:{ id:user.id, email:user.email, organizations }, workspace});
       } finally { await close(); }
     } catch (error) {
       if (error instanceof Error && error.message === "NO_RECORD")

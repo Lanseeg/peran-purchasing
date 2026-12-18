@@ -192,3 +192,14 @@ Aucune nouvelle dépendance ni migration. Depuis le serveur de développement su
 - La route locale vérifie le compte, l’appartenance active et le rôle SQL authenticated. Elle accepte uniquement les réglages prévus ou un seul ajout/retrait par requête. En cas de coupure pendant une écriture, actualiser pour contrôler le résultat.
 
 En développement avec .env.local pointant vers le projet hébergé, les sauvegardes sont réelles. Tester uniquement après validation de ces écritures. Essai proposé : choisir le thème clair, la langue anglaise, les montants en euros et les animations désactivées. Enregistrer, recharger et contrôler les légendes du bureau de démo. Rétablir les réglages souhaités et enregistrer à nouveau.
+
+## 07D.5 — Mon bureau
+
+Aucune migration et aucune dépendance supplémentaire. En développement, depuis /, fermer Mon compte après connexion et ouvrir Mon bureau. Le bouton Accueil permet de revenir aux choix sans se déconnecter. Le rechargement complet revient aussi à l’accueil. Les démonstrations restent accessibles séparément.
+
+- La route locale vérifie l’appartenance active à l’organisation. Le bureau charge ses indicateurs en lecture seule avec un instantané cohérent. Le bouton Actualiser relit les données. Un changement d’organisation ferme le bureau en cours.
+- Dépenses indique le nombre de commandes ayant au moins un poste actif, le nombre de postes actifs et les montants nets par devise d’origine sur toutes les périodes. Aucune réception ni conversion implicite. Les compteurs des répertoires sont cliquables.
+- Fournisseurs, Articles et Familles affichent les 50 premières fiches par répertoire et leur nombre total. Un répertoire vide propose un modèle CSV (UTF-8, séparateur point-virgule). Les en-têtes sont indicatifs pour préparer le catalogue. Le dépôt de fichiers et la création de fiches ne sont pas activés ici.
+- Test : vérifier les zéros dans une organisation vide, ouvrir Articles et télécharger le modèle. Réduire puis restaurer la fenêtre. Revenir à l’accueil puis ouvrir la démo pour comparer les deux espaces.
+
+La consultation ne modifie aucune donnée d’achat. Les réglages de Mon compte restent enregistrables comme dans le patch précédent.

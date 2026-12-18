@@ -781,3 +781,38 @@ dialog::backdrop {
   details form { grid-template-columns: 1fr 1fr; gap: 6px; }
   form button { grid-column: 1 / -1; color: var(--orange); }
 }
+.workspace-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--orange);
+}
+.demo-choice { margin: 18px 12px 0; }
+.refresh-workspace, .workspace .template {
+  color: var(--orange);
+  padding: 10px 14px;
+  background: var(--panel);
+  border-radius: 10px;
+}
+.workspace {
+  padding: 6px 0;
+  small, p { color: var(--muted); line-height: 1.65; }
+  h1 { margin-top: 8px; overflow-wrap: anywhere; }
+  .directory-links { display: grid; gap: 8px; margin: 22px 0; }
+  .directory-links button {
+    background: var(--panel);
+    padding: 15px;
+    border-radius: 10px;
+    justify-content: flex-start;
+    b { margin-left: auto; font-size: 19px; }
+    svg { color: var(--orange); }
+  }
+  .empty-directory { padding: 18px 0; }
+  .empty-directory svg { color: var(--orange); margin-bottom: 12px; }
+  .directory-row { display: flex; padding: 12px 0; gap: 14px; border-bottom: 1px solid var(--border); overflow-wrap: anywhere; }
+  .template { text-decoration: none; margin-top: 12px; }
+}
+@media (max-width: 640px) {
+  header:has(.workspace-name) .brand { display: none; }
+  .workspace-name { margin-right: auto; }
+}

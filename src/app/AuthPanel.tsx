@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { Overview } from "../db/workspace";
 import { PersonalPanel, type Change, type Personal } from "./Personal";
 
 type Membership = Personal & { id: string; name: string; role: "admin" | "buyer" | "viewer" };
@@ -13,11 +14,18 @@ export function useAccount() {
   const [busy, setBusy] = useState(false);
   const [issue, report] = useState("");
   const [saved, markSaved] = useState(false);
+  const [workspace, setWorkspace] = useState<Overview | null>(null);
+  const target = useRef<{user:string; org:string} | null>(null);
+  function leave() { target.current = null; setWorkspace(null); }
   const running = useRef(false);
   const selected = account?.organizations.find(o => o.id === chosen) ?? account?.organizations[0];
 
-  async function request(action: "login" | "check" | "logout" | "personal", fields?: FormData, change?: Change) {
+  async function request(action: "login" | "check" | "logout" | "personal" | "workspace", fields?: FormData, change?: Change) {
     if (running.current || process.env.NODE_ENV !== "development") return;
+    if (action === "workspace" && selected && account)
+      target.current = {user:account.id,org:selected.id};
+    const scope = target.current;
+    if (action === "check" && scope) action = "workspace";
     running.current = true;
     setBusy(true);
     report("");
@@ -25,18 +33,24 @@ export function useAccount() {
     try {
       const response = await fetch("/api/account", {
         method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, change, organization:selected?.id, expectedUser:account?.id, email: fields?.get("email"), password: fields?.get("password") }),
+        body: JSON.stringify({ action, change, organization:scope?.org ?? selected?.id, expectedUser:scope?.user ?? account?.id, email: fields?.get("email"), password: fields?.get("password") }),
         signal: AbortSignal.timeout(20000),
       });
       const result = await response.json();
       if (action === "logout" && !response.ok) return report("logoutError");
       if (action === "personal" && result.issue === "noRecord") return report("noRecord");
       if (action === "personal" && response.ok) markSaved(true);
+      if (action === "workspace" && scope && target.current === scope &&
+          result.workspace?.id === scope.org && result.account?.id === scope.user) {
+        setWorkspace(result.workspace);
+      } else if (action !== "personal" || !result.account?.organizations?.some((o: Membership) => o.id === scope?.org)) {
+        leave();
+      }
       setAccount(result.account ?? null);
       if (!result.account || action === "login") choose("");
       if (result.issue || !response.ok) report(result.issue || "authUnverified");
     } catch {
-      if (action !== "logout") setAccount(null);
+      if (action !== "logout") { leave(); setAccount(null); }
       report(action === "logout" ? "logoutError" : "authUnverified");
     } finally {
       running.current = false;
@@ -52,7 +66,7 @@ export function useAccount() {
     return () => window.removeEventListener("focus", restore);
   }, []);
 
-  return { account, selected, choose: (id:string) => { markSaved(false); report(""); choose(id); }, request, issue, busy, saved };
+  return { account, selected, workspace, leave, choose: (id:string) => { leave(); markSaved(false); report(""); choose(id); }, request, issue, busy, saved };
 }
 
 export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>}) {

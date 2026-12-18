@@ -1,5 +1,6 @@
 // Executed exclusively in a disposable local PostgreSQL cluster.
 // The Auth stub and fixture data are rolled back, including on failure.
+import { overview } from "../src/db/workspace.ts";
 import { savePersonal } from "../src/db/personal.ts";
 import { myOrganizations } from "../src/db/my-organizations.ts";
 import { workspace, firstAdmin } from "../scripts/first-admin.mts";
@@ -331,6 +332,10 @@ try {
     await assert.rejects(firstAdmin(tx,u.id,"second@example.invalid",true), /WORKSPACE_NOT_EMPTY/);
     await tx`set local role authenticated`;
     await identify(owner.id);
+    const empty = await overview(tx,workspace);
+    assert.deepEqual(empty.counts,{supplier:0,item:0,families:0,orders:0,lines:0});
+    assert.equal(empty.totals.length,0);
+    await assert.rejects(overview(tx,"dd08d32b-78fb-4666-a68d-5b63a633c701"),/DENIED/);
     assert.deepEqual((await tx`select id from peran.organizations`).map(r=>r.id),[workspace]);
     assert.equal((await tx`select * from peran.purchase_orders`).length,0);
     await identify(u.id);
@@ -339,8 +344,14 @@ try {
     await tx`update peran.memberships set active=false where organization_id=${workspace}`;
     await assert.rejects(firstAdmin(tx,owner.id,address,true), /WORKSPACE_NOT_EMPTY/);
     assert.equal((await myOrganizations(tx,owner.id)).length,0);
+    await assert.rejects(overview(tx,workspace),/DENIED/);
     await tx`reset role`;
     const visible = await myOrganizations(tx,u.id);
+    const summary = await overview(tx,a.id);
+    assert.equal(summary.counts.supplier,2);
+    assert.deepEqual(summary.totals.map(t=>t.currency),["EUR","GBP","USD"]);
+    await assert.rejects(overview(tx,b.id), /DENIED/);
+    console.log("OK · workspace isolation, empty catalog and distinct currency totals");
     assert.deepEqual(visible.map(o=>[o.id,o.role]),[[a.id,"buyer"]]);
     const options = {kind:"preferences",language:"fr",theme:"dark",animations:false,chart:"amount"};
     await savePersonal(tx,a.id,options);

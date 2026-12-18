@@ -4,7 +4,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { i18n, languages } from "./i18n";
 import {
   Settings,
-  Power,
+  Power, RefreshCw, Home,
   CircleHelp,
   Sun,
   Moon,
@@ -19,6 +19,7 @@ import {
   Download,
   Languages,
 } from "lucide-react";
+import { Workspace } from "./Workspace";
 import { Display } from "./Personal";
 import { AuthPanel, useAccount } from "./AuthPanel";
 import { useDemoSource } from "./DemoSource";
@@ -43,11 +44,13 @@ function App() {
   const database = base !== demo;
   const { t } = useTranslation(),
     money = useMoney();
+  const workspace = session.workspace;
   const [light, L] = useState(false),
-    [active, A] = useState(false),
+    [demoOpen, A] = useState(false),
     [popup, D] = useState(""),
     [drag, G] = useState(false);
   const [links, setLinks] = useState<Partial<Record<"item" | "supplier", { name: string; id: number }>>>({});
+  const active = demoOpen || Boolean(workspace);
   const desk = useDesktop(active);
   const [sets, S] = useState<Dataset[]>([]),
     [index, I] = useState(0),
@@ -114,7 +117,7 @@ function App() {
     A(true);
   }
   async function load(f?: File) {
-    if (!f) return;
+    if (!f || workspace || !demoOpen) return;
     if (sets.length >= 5) {
       E("max");
       D("tools");
@@ -172,7 +175,7 @@ function App() {
       className={"shell " + (light ? "light " : "") + (drag ? "drag" : "")}
       onDragOver={(e) => {
         e.preventDefault();
-        if (active && !popup) G(true);
+        if (demoOpen && !workspace && !popup) G(true);
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget) G(false);
@@ -180,7 +183,7 @@ function App() {
       onDrop={(e) => {
         e.preventDefault();
         G(false);
-        if (active && !popup) {
+        if (demoOpen && !workspace && !popup) {
           if (e.dataTransfer.files.length === 1) load(e.dataTransfer.files[0]);
           else {
             E("format");
@@ -193,7 +196,7 @@ function App() {
         <b className="brand">
           PERAN <span>PURCHASING</span>
         </b>
-        {active && (
+        {workspace ? <b className="workspace-name">{selected?.name}</b> : active && (
           <>
             <small className="badge">{index ? t("localFile") : database ? "PostgreSQL" : t("demo")}</small>
             <select
@@ -218,7 +221,9 @@ function App() {
         <button title={t("settings")} onClick={() => D("settings")}>
           <Settings />
         </button>
-        {active && (
+        {workspace ? (
+          <button title={t("backHome")} onClick={() => { session.leave(); reset(0); }}><Home /></button>
+        ) : active && (
           <button title={t("exit")} onClick={() => D("exit")}>
             <Power />
           </button>
@@ -229,8 +234,14 @@ function App() {
           <div className="login">
             <h1>{selected?.name ?? t("title")}</h1>
             {selected && <p className="account-role">{t("role_" + selected.role)}</p>}
-            <button className="tour" onClick={start}>
-              <small>{t(identity ? "demo" : "no")}</small>
+            {selected && !database && (
+              <button className="tour open-workspace" disabled={authBusy}
+                onClick={() => { reset(0); void session.request("workspace"); }}>
+                {t("openWorkspace")} <ArrowRight />
+              </button>
+            )}
+            <button className={selected ? "demo-choice" : "tour"} disabled={authBusy} onClick={start}>
+              {!selected && <small>{t(identity ? "demo" : "no")}</small>}
               {t("tour")} <ArrowRight />
             </button>
             {process.env.NODE_ENV === "development" && (
@@ -248,7 +259,7 @@ function App() {
                   }}>{t("logout")}</button>
                 : <button disabled={authBusy} onClick={() => D("sign")}>{t("sign")}</button>}
             </div>
-            {session.issue === "logoutError" && <p role="alert">{t("logoutError")}</p>}
+            {session.issue && !popup && <p role="alert">{t(session.issue)}</p>}
           </div>
         </section>
       ) : (
@@ -267,10 +278,11 @@ function App() {
                 </button>
               );
             })}
+            {workspace ? <button onClick={() => D("sign")}><Settings />{t("account")}</button> :
             <button onClick={() => D("tools")}>
               <Wrench />
               {t("tools")}
-            </button>
+            </button>}
           </nav>
           <CatalogProvider>
           <main ref={desk.main} className={desk.floating ? "floating" : ""}>
@@ -304,7 +316,7 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
-                      <small>{year || t("all")}</small>
+                      <small>{workspace ? t("readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}
@@ -321,6 +333,7 @@ function App() {
                       </button>
                     </div>
                     <div className="content">
+                      {workspace ? <Workspace data={workspace} panel={k} open={open}/> :
                       <Panel
                         key={index + "-" + (k === "spend" ? "" : year) + "-" + target?.id}
                         visit={visit}
@@ -329,7 +342,7 @@ function App() {
                         filtered={filtered}
                         year={year}
                         select={(value) => { setLinks({}); Y(value); }}
-                      />
+                      />}
                     </div>
                     {desk.floating && !win.maximized && (
                       <button
@@ -351,10 +364,12 @@ function App() {
                 {t(k)}
               </button>
             ))}
+            {workspace ? <button className="refresh-workspace" disabled={authBusy}
+              onClick={() => session.request("workspace")}><RefreshCw size={17}/>{t(authBusy ? "authWait" : "refreshData")}</button> :
             <button className="drop" onClick={() => file.current?.click()}>
               <UploadCloud />
               {t("drop")} <small>CSV · XLSX</small>
-            </button>
+            </button>}
           </footer>
         </>
       )}
@@ -416,6 +431,8 @@ function App() {
               {t("exit")}
             </button>
           </>
+        ) : popup === "help" && workspace ? (
+          <p>{t("workspaceHelp")}</p>
         ) : popup === "help" || popup === "tools" ? (
           <>
             {error && (
