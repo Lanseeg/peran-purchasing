@@ -234,8 +234,47 @@ try {
     await assert.rejects(tx.savepoint(t=>t`delete from peran.import_runs`), {code:"42501"});
     await tx`reset role`;
     console.log("OK · import replay, audit, precision, permissions");
+    await tx.unsafe(readFileSync("supabase/migrations/20261218001954_peran_preferences.sql", "utf8")).simple();
+    await tx`set local role authenticated`;
+    await identify(u.id);
+    await tx`insert into peran.user_preferences (organization_id,user_id) values (${a.id},${u.id})`;
+    await tx`update peran.user_preferences set language='en', display_currency='EUR',
+      chart_mode='amount', animations=false,
+      layout='{"spend":{"left":10,"top":5,"width":450,"height":300,"state":"minimized"}}'`;
+    const [prefs] = await tx`select * from peran.user_preferences`;
+    assert.equal(prefs.layout.spend.state,"minimized");
+    assert.equal(prefs.display_currency,"EUR");
+    assert.equal(prefs.language,"en");
+    for (const invalid of [[], {item:{}}, {item:{...prefs.layout.spend,width:0}},
+      {item:{...prefs.layout.spend,data:"unexpected"}}]) {
+      await assert.rejects(tx.savepoint(t=>t`update peran.user_preferences set layout=${t.json(invalid)}`), {code:"23514"});
+    }
+    await tx`insert into peran.favorite_suppliers values (${a.id},${u.id},${x.id})`;
+    await tx`insert into peran.favorite_items values (${a.id},${u.id},${item.id})`;
+    await assert.rejects(tx.savepoint(t=>t`insert into peran.favorite_items
+      values (${a.id},${u.id},${item.id})`), {code:"23505"});
+    await assert.rejects(tx.savepoint(t=>t`insert into peran.favorite_suppliers
+      values (${a.id},${u.id},${z.id})`), {code:"23503"});
+    await assert.rejects(tx.savepoint(t=>t`insert into peran.favorite_suppliers
+      values (${b.id},${u.id},${z.id})`), {code:"42501"});
+    await identify(admin.id);
+    assert.equal((await tx`select * from peran.user_preferences`).length,0);
+    assert.equal((await tx`delete from peran.favorite_items returning *`).length,0);
+    assert.equal((await tx`select * from peran.favorite_suppliers`).length,0);
+    await assert.rejects(tx.savepoint(t=>t`insert into peran.favorite_suppliers
+      values (${a.id},${u.id},${x.id})`), {code:"42501"});
+    await identify(viewer.id);
+    await tx`insert into peran.favorite_items values (${a.id},${viewer.id},${item.id})`;
+    assert.equal((await tx`select * from peran.favorite_items`).length,1);
+    await identify(u.id);
+    assert.equal((await tx`delete from peran.user_preferences returning *`).length,1);
+    assert.equal((await tx`select * from peran.favorite_items`).length,1);
+    assert.equal((await tx`delete from peran.favorite_suppliers returning *`).length,1);
+    assert.equal((await tx`select * from peran.suppliers where id=${x.id}`).length,1);
+    await tx`reset role`;
+    console.log("OK · preferences, layout validation, private favorites and reset");
     const tables = await tx`select tablename from pg_tables where schemaname='peran' and rowsecurity`;
-    assert.equal(tables.length, 22);
+    assert.equal(tables.length, 25);
     await tx`set local role authenticated`;
     await tx`select set_config('request.jwt.claim.sub', ${u.id}, true)`;
     assert.equal((await tx`select * from peran.supplier_items`).length, 2);

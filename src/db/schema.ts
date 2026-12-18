@@ -306,3 +306,64 @@ export const importChanges = peran.table("import_changes", {
   foreignKey({columns:[t.organizationId,t.sourceKey,t.lineId],
     foreignColumns:[purchaseOrderLines.organizationId,purchaseOrderLines.sourceKey,purchaseOrderLines.id]}),
 ]).enableRLS();
+
+// 07B.6 • Personal settings are scoped to one active membership.
+type WindowLayout = Record<string, {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+  state: "open" | "minimized" | "closed";
+}>;
+
+export const userPreferences = peran.table("user_preferences", {
+  organizationId: uuid("organization_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  theme: text("theme", { enum: ["light", "dark"] }).default("dark").notNull(),
+  language: text("language", { enum: ["fr", "en"] }).default("fr").notNull(),
+  displayCurrency: text("display_currency"),
+  animations: boolean("animations").default(true).notNull(),
+  chartMode: text("chart_mode", { enum: ["percent", "amount"] }).default("percent").notNull(),
+  layoutVersion: integer("layout_version").default(1).notNull(),
+  layout: jsonb("layout").$type<WindowLayout>().default({}).notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.userId] }),
+  foreignKey({
+    columns: [t.organizationId, t.userId],
+    foreignColumns: [memberships.organizationId, memberships.userId],
+  }).onDelete("cascade"),
+]).enableRLS();
+
+export const favoriteSuppliers = peran.table("favorite_suppliers", {
+  organizationId: uuid("organization_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  supplierId: uuid("supplier_id").notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.userId, t.supplierId] }),
+  index("favorite_suppliers_by_target").on(t.organizationId, t.supplierId),
+  foreignKey({
+    columns: [t.organizationId, t.userId],
+    foreignColumns: [memberships.organizationId, memberships.userId],
+  }).onDelete("cascade"),
+  foreignKey({
+    columns: [t.organizationId, t.supplierId],
+    foreignColumns: [suppliers.organizationId, suppliers.id],
+  }).onDelete("cascade"),
+]).enableRLS();
+
+export const favoriteItems = peran.table("favorite_items", {
+  organizationId: uuid("organization_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  itemId: uuid("item_id").notNull(),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.userId, t.itemId] }),
+  index("favorite_items_by_target").on(t.organizationId, t.itemId),
+  foreignKey({
+    columns: [t.organizationId, t.userId],
+    foreignColumns: [memberships.organizationId, memberships.userId],
+  }).onDelete("cascade"),
+  foreignKey({
+    columns: [t.organizationId, t.itemId],
+    foreignColumns: [items.organizationId, items.id],
+  }).onDelete("cascade"),
+]).enableRLS();

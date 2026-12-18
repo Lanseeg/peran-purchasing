@@ -97,3 +97,13 @@ Le module src/db/import-line.mts prépare le journal d’un poste. Le futur serv
 Les profils ne sont pas encore raccordés à l’écran d’import. Reconnaissance automatique des rapports, sélection de la ligne d’en-tête, traitements de masse et annulation interactive restent à développer.
 
 Tests additionnels sans base : node --experimental-strip-types --test tests/import-preview.test.mjs
+
+## 07B.6 — Préférences personnelles et favoris
+
+Chaque ligne appartient à un utilisateur dans une organisation. Sous le rôle authenticated, seuls les membres actifs voient et modifient leurs propres réglages et favoris, y compris les lecteurs. Un administrateur de l’organisation ne peut pas consulter les favoris des autres via ces politiques. Les tests locaux simulent auth.uid() dans PostgreSQL. La connexion privilégiée de diagnostic ne doit jamais servir telle quelle pour les requêtes des utilisateurs.
+
+- user_preferences stocke le thème, la langue, les animations, le mode du graphique et le bureau. Une devise NULL signifie que l’application doit reprendre la devise de référence de l’organisation. Le choix de devise ne modifie aucun taux.
+- layout version 1 associe un identifiant de module à left, top, width, height et state (open, minimized ou closed). À la restauration, ne traiter que les modules connus et recadrer les fenêtres selon l’écran disponible. Ne jamais placer de données d’achat dans le bureau.
+- favorite_suppliers et favorite_items interdisent les doublons par membre et les références à une autre organisation. Supprimer une préférence réinitialise les réglages sans effacer les favoris. Retirer un favori conserve la fiche correspondante.
+
+Cette migration ne transfère aucune donnée du navigateur. Le raccordement à Auth et à l’interface reste à faire.
