@@ -203,3 +203,11 @@ Aucune migration et aucune dépendance supplémentaire. En développement, depui
 - Test : vérifier les zéros dans une organisation vide, ouvrir Articles et télécharger le modèle. Réduire puis restaurer la fenêtre. Revenir à l’accueil puis ouvrir la démo pour comparer les deux espaces.
 
 La consultation ne modifie aucune donnée d’achat. Les réglages de Mon compte restent enregistrables comme dans le patch précédent.
+
+## 08A — Première fiche fournisseur
+
+Appliquer le patch après 07D.5. Aucune dépendance supplémentaire. Simuler la migration 20261218125828_peran_create_supplier.sql et attendre validation avant application. Elle autorise uniquement l’insertion du code, du nom et de l’organisation sous contrôle RLS. Elle ne crée aucune fiche. Les membres actifs admin et buyer peuvent créer, les lecteurs restent en consultation. La démo Hermin Co. est exclue.
+
+Dans Mon bureau → Fournisseurs, ouvrir Nouveau fournisseur. Saisir un code texte de 1 à 80 caractères et un nom de 1 à 200 caractères. Les espaces de début et fin sont retirés. Vérifier la fiche et le nom de l’organisation puis corriger ou annuler sans écrire. Seule la confirmation déclenche l’insertion. Le code est unique par organisation, sensible à la casse et aux zéros initiaux. Plusieurs établissements peuvent porter le même nom. Ce premier code de catalogue ne remplace pas un futur rapprochement entre plusieurs ERP.
+
+Après autorisation d’écrire, tester avec une référence fictive libre. Vérifier le compteur puis tenter le même code avec un autre nom. La fiche initiale doit rester intacte. Aucune modification ni suppression dans cette version. Après une coupure, actualiser avant de réessayer. Le répertoire affiche les 50 premières fiches triées par code. Le compteur et le message de confirmation couvrent aussi les ajouts hors de cette liste.

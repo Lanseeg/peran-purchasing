@@ -1,5 +1,6 @@
 // Executed exclusively in a disposable local PostgreSQL cluster.
 // The Auth stub and fixture data are rolled back, including on failure.
+import { createSupplier } from "../src/db/create-supplier.ts";
 import { overview } from "../src/db/workspace.ts";
 import { savePersonal } from "../src/db/personal.ts";
 import { myOrganizations } from "../src/db/my-organizations.ts";
@@ -374,6 +375,26 @@ try {
     await tx`reset role`;
     console.log("OK · active organizations only, suspended admin excluded");
     console.log("OK · first admin, account match, preview, replay, suspension and isolation");
+    await tx.unsafe(readFileSync("supabase/migrations/20261218125828_peran_create_supplier.sql","utf8")).simple();
+    await myOrganizations(tx,u.id);
+    await createSupplier(tx,a.id,{code:" 000042 ",name:" Test Alpha "});
+    await assert.rejects(createSupplier(tx,a.id,{code:"000042",name:"Test Beta"}), /DUPLICATE_SUPPLIER/);
+    await assert.rejects(createSupplier(tx,a.id,{code:42,name:"Test"}), /INVALID_SUPPLIER/);
+    await assert.rejects(createSupplier(tx,a.id,{code:" ",name:"Test"}), /INVALID_SUPPLIER/);
+    assert.equal((await tx`select name from peran.suppliers where code='000042'`)[0].name,"Test Alpha");
+    await assert.rejects(tx.savepoint(t=>createSupplier(t,b.id,{code:"000042",name:"Blocked"})),{code:"42501"});
+    await myOrganizations(tx,viewer.id);
+    await assert.rejects(tx.savepoint(t=>createSupplier(t,a.id,{code:"000043",name:"Blocked"})),{code:"42501"});
+    await myOrganizations(tx,admin.id);
+    await createSupplier(tx,a.id,{code:"000043",name:"Test Admin"});
+    await assert.rejects(tx.savepoint(t=>t`delete from peran.suppliers`),{code:"42501"});
+    await assert.rejects(tx.savepoint(t=>t`update peran.suppliers set name='Changed'`),{code:"42501"});
+    await tx`reset role`;
+    await tx`insert into peran.memberships values ('dd08d32b-78fb-4666-a68d-5b63a633c701',${admin.id},'admin',true)`;
+    await myOrganizations(tx,admin.id);
+    await assert.rejects(tx.savepoint(t=>createSupplier(t,"dd08d32b-78fb-4666-a68d-5b63a633c701",
+      {code:"000042",name:"Demo blocked"})),{code:"42501"});
+    console.log("OK · supplier creation, leading zeros, duplicate, roles, demo and isolation");
     throw rollback;
   });
 } catch (e) {

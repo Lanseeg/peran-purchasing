@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
+import type { SupplierInput } from "../db/create-supplier";
 import type { Overview } from "../db/workspace";
 import { PersonalPanel, type Change, type Personal } from "./Personal";
 
@@ -20,8 +21,8 @@ export function useAccount() {
   const running = useRef(false);
   const selected = account?.organizations.find(o => o.id === chosen) ?? account?.organizations[0];
 
-  async function request(action: "login" | "check" | "logout" | "personal" | "workspace", fields?: FormData, change?: Change) {
-    if (running.current || process.env.NODE_ENV !== "development") return;
+  async function request(action: "login" | "check" | "logout" | "personal" | "workspace" | "createSupplier", fields?: FormData, change?: Change | SupplierInput) {
+    if (running.current || process.env.NODE_ENV !== "development") return "supplierRetry";
     if (action === "workspace" && selected && account)
       target.current = {user:account.id,org:selected.id};
     const scope = target.current;
@@ -37,10 +38,12 @@ export function useAccount() {
         signal: AbortSignal.timeout(20000),
       });
       const result = await response.json();
+      if (action === "createSupplier" && !response.ok && [409,400].includes(response.status))
+        return result.issue === "duplicateSupplier" ? "duplicateSupplier" : "invalidSupplier";
       if (action === "logout" && !response.ok) return report("logoutError");
       if (action === "personal" && result.issue === "noRecord") return report("noRecord");
       if (action === "personal" && response.ok) markSaved(true);
-      if (action === "workspace" && scope && target.current === scope &&
+      if ((action === "workspace" || action === "createSupplier") && scope && target.current === scope &&
           result.workspace?.id === scope.org && result.account?.id === scope.user) {
         setWorkspace(result.workspace);
       } else if (action !== "personal" || !result.account?.organizations?.some((o: Membership) => o.id === scope?.org)) {
@@ -48,10 +51,14 @@ export function useAccount() {
       }
       setAccount(result.account ?? null);
       if (!result.account || action === "login") choose("");
-      if (result.issue || !response.ok) report(result.issue || "authUnverified");
+      if (result.issue || !response.ok) {
+        report(result.issue || "authUnverified");
+        return "supplierRetry";
+      }
     } catch {
       if (action !== "logout") { leave(); setAccount(null); }
       report(action === "logout" ? "logoutError" : "authUnverified");
+      return "supplierRetry";
     } finally {
       running.current = false;
       setBusy(false);

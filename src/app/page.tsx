@@ -40,6 +40,8 @@ export default function Page() {
 function App() {
   const session = useAccount();
   const { account: identity, busy: authBusy, selected } = session;
+  const canCreate = selected && ["admin","buyer"].includes(selected.role) &&
+    selected.id !== "dd08d32b-78fb-4666-a68d-5b63a633c701";
   const base = useDemoSource();
   const database = base !== demo;
   const { t } = useTranslation(),
@@ -222,7 +224,7 @@ function App() {
           <Settings />
         </button>
         {workspace ? (
-          <button title={t("backHome")} onClick={() => { session.leave(); reset(0); }}><Home /></button>
+          <button title={t("backHome")} disabled={authBusy} onClick={() => { session.leave(); reset(0); }}><Home /></button>
         ) : active && (
           <button title={t("exit")} onClick={() => D("exit")}>
             <Power />
@@ -316,7 +318,7 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
-                      <small>{workspace ? t("readOnly") : year || t("all")}</small>
+                      <small>{workspace ? t(k === "supplier" && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}
@@ -333,7 +335,11 @@ function App() {
                       </button>
                     </div>
                     <div className="content">
-                      {workspace ? <Workspace data={workspace} panel={k} open={open}/> :
+                      {workspace ? <Workspace data={workspace} panel={k} open={open}
+                        creation={canCreate && selected ? {
+                          organization:selected.name, busy:authBusy,
+                          submit:input => session.request("createSupplier",undefined,input),
+                        } : undefined}/> :
                       <Panel
                         key={index + "-" + (k === "spend" ? "" : year) + "-" + target?.id}
                         visit={visit}
