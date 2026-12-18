@@ -844,3 +844,16 @@ dialog::backdrop {
   .directory-row { justify-content: flex-start; text-align: left; }
   .directory-row svg { margin-left: auto; flex-shrink: 0; }
 }
+
+.supplier-detail .people {
+  display: grid;
+  min-width: 0;
+  gap: 10px;
+  .supplier-filters { flex-wrap: wrap; }
+  form, .people-card { display: grid; gap: 8px; padding: 12px; border-radius: 10px; background: var(--panel); }
+  form { grid-template-columns: minmax(0, 1fr); }
+  label { display: grid; gap: 4px; min-width: 0; }
+  select { width: 100%; padding: 10px; border-radius: 8px; color: inherit; background: var(--bg); }
+  form button.primary { background: var(--orange); color: #191919; }
+  .people-card small { color: var(--orange); }
+}

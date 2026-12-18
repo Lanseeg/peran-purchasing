@@ -221,3 +221,13 @@ Le répertoire propose deux listes de 25 fiches par page. Rechercher un fragment
 L’archivage conserve les liens de catalogue, les commandes, les favoris et le code réservé. Il ne bloque pas à lui seul un futur import ERP. Une fiche archivée doit être réactivée avant de la renommer dans l’interface. Une mise à jour concurrente entraîne une demande d’actualisation. La révision évite l’écrasement depuis cette interface et ne constitue pas un journal des anciennes valeurs.
 
 Après autorisation, utiliser une fiche fictive pour tester le changement de nom, l’archivage, la réactivation et le retour au nom initial. Si une recherche ne retrouve plus la fiche après renommage, effacer le filtre.
+
+## 08C — Établissements et contacts
+
+Prérequis 08B appliqué. Simuler la migration 20261218133321_peran_supplier_locations.sql et attendre validation avant application. Le bureau connecté reste limité au développement. Une application lancée sur le PC peut écrire dans la base distante configurée.
+
+La table supplier_locations décrit les établissements externes. Les tables sites et supplier_sites décrivent les sites de l’organisation acheteuse et leurs liens aux fournisseurs. La migration ajoute deux champs facultatifs à supplier_contacts pour la fonction et l’établissement. Les contacts existants restent au niveau du fournisseur. Les membres actifs peuvent consulter ces coordonnées. Seuls les acheteurs et administrateurs actifs peuvent ajouter des entrées hors démo, sur fournisseur actif. Aucune modification ni suppression de coordonnées dans ce patch.
+
+Dans une fiche fournisseur, ouvrir Établissements ou Contacts pour charger les deux listes. Un nouvel établissement exige un code unique chez ce fournisseur (sensible à la casse) et un nom. Un contact exige un nom. Pour le même fournisseur et le même rattachement, l’application refuse de ressaisir le même nom et le même e-mail (sans tenir compte de la casse) avec le même téléphone. Elle ne normalise pas les formats de téléphone. En cas de coupure, rouvrir la fiche avant de réessayer.
+
+Après validation de l’écriture de données fictives, créer un établissement 0007, puis un contact général et un contact affecté à 0007. Rouvrir la fiche et vérifier les deux rattachements. Vérifier le refus du doublon et la consultation en lecture seule après archivage. Réactiver ensuite le fournisseur.

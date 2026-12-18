@@ -1,3 +1,4 @@
+import { partners } from "../src/db/partners.ts";
 // Executed exclusively in a disposable local PostgreSQL cluster.
 // The Auth stub and fixture data are rolled back, including on failure.
 import { directory, editSupplier } from "../src/db/supplier-directory.ts";
@@ -425,6 +426,36 @@ try {
     assert.equal((await directory(tx,a.id,{query:"New name"})).matches,1);
     await assert.rejects(editSupplier(tx,"dd08d32b-78fb-4666-a68d-5b63a633c701",{...change,code:"000001"}),/STALE_SUPPLIER/);
     console.log("OK · supplier pages, roles, stale edits, archive, order history, favorites, restore");
+    await tx`reset role`;
+    await tx.unsafe(readFileSync("supabase/migrations/20261218133321_peran_supplier_locations.sql","utf8")).simple();
+    await myOrganizations(tx,u.id);
+    const facility = {kind:"location",code:"0007",name:"Workshop"};
+    const book = await partners(tx,a.id,"0001",4,facility);
+    assert.equal(book.locations[0].code,"0007");
+    assert.ok(book.contacts.some(c=>c.name==="Demo" && c.location===null));
+    await assert.rejects(partners(tx,a.id,"0001",4,facility),/DUPLICATE_ENTRY/);
+    const person = {kind:"contact",name:"Test",email:"test@example.invalid",location:book.locations[0].id};
+    await assert.rejects(partners(tx,a.id,"0002",1,person),/INVALID_ENTRY/);
+    await assert.rejects(tx.savepoint(t=>t`insert into peran.supplier_contacts
+      (organization_id,supplier_id,name,location_id) values (${a.id},${y.id},'Test',${person.location})`),{code:"23503"});
+    await partners(tx,a.id,"0001",4,person);
+    await assert.rejects(partners(tx,a.id,"0001",4,person),/DUPLICATE_ENTRY/);
+    await assert.rejects(partners(tx,a.id,"0001",3,person),/STALE_SUPPLIER/);
+    await myOrganizations(tx,admin.id);
+    const added = await partners(tx,a.id,"0001",4,{...person,location:null});
+    assert.equal(added.contacts.filter(c=>c.name==="Test").length,2);
+    await myOrganizations(tx,v.id);
+    assert.equal((await tx`select id from peran.supplier_locations where organization_id=${a.id}`).length,0);
+    await myOrganizations(tx,viewer.id);
+    assert.equal((await partners(tx,a.id,"0001",4)).locations.length,1);
+    const blocked = () => tx.savepoint(t=>t`insert into peran.supplier_contacts
+      (organization_id,supplier_id,name) values (${a.id},${x.id},'Blocked')`);
+    await assert.rejects(blocked(),{code:"42501"});
+    await myOrganizations(tx,admin.id);
+    await editSupplier(tx,a.id,{code:"0001",revision:4,operation:"archive"});
+    await assert.rejects(blocked(),{code:"42501"});
+    assert.equal((await partners(tx,a.id,"0001",5)).contacts.length,added.contacts.length);
+    console.log("OK · supplier locations, contact scope, duplicates, roles, archives");
     throw rollback;
   });
 } catch (e) {

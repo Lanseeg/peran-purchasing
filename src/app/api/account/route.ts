@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connect } from "../../../db/connection.mts";
+import { partners } from "../../../db/partners";
 import { editSupplier } from "../../../db/supplier-directory";
 import { createSupplier } from "../../../db/create-supplier";
 import { overview, type Overview } from "../../../db/workspace";
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
           !body.email.trim() || !body.password) return reply({ issue: "authFailed" }, 400);
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (error || !user?.email || user.is_anonymous) {
@@ -61,6 +62,16 @@ export async function POST(request: Request) {
     try {
       const { db, close } = connect();
       try {
+        if (body.action === "partners") {
+          if (body.expectedUser !== user.id) throw Error("DENIED");
+          const details = await db.$client.begin(body.change ? "read write" : "isolation level repeatable read read only", async tx => {
+            const org = (await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if (!org || (body.change && (!["admin","buyer"].includes(org.role) ||
+              org.id === "dd08d32b-78fb-4666-a68d-5b63a633c701"))) throw Error("DENIED");
+            return partners(tx,org.id,body.code,body.revision,body.change);
+          });
+          return reply({details});
+        }
         const creating = body.action === "createSupplier";
         const editing = body.action === "editSupplier";
         const write = body.action === "personal" || creating || editing;
@@ -89,6 +100,10 @@ export async function POST(request: Request) {
         return reply({account:{ id:user.id, email:user.email, organizations }, workspace});
       } finally { await close(); }
     } catch (error) {
+      if (error instanceof Error && error.message === "INVALID_ENTRY")
+        return reply({issue:"invalidEntry"}, 400);
+      if (error instanceof Error && error.message === "DUPLICATE_ENTRY")
+        return reply({issue:"duplicateEntry"}, 409);
       if (error instanceof Error && error.message === "STALE_SUPPLIER")
         return reply({issue:"supplierConflict"}, 409);
       if (error instanceof Error && error.message === "DUPLICATE_SUPPLIER")

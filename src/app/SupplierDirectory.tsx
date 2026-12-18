@@ -1,3 +1,4 @@
+import { SupplierPeople } from "./SupplierPeople";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Archive, ChevronLeft, ChevronRight, Pencil, RotateCcw, Search } from "lucide-react";
@@ -5,7 +6,7 @@ import type { Overview } from "../db/workspace";
 import type { Edit, Filter, Supplier } from "../db/supplier-directory";
 
 export type DirectoryActions = {
-  busy:boolean;
+  busy:boolean; organization:string; expectedUser:string;
   search:(filter:Filter)=>void;
   edit?:(change:Edit)=>Promise<string | void>;
 };
@@ -13,7 +14,9 @@ export type DirectoryActions = {
 export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; actions:DirectoryActions}) {
   const { t } = useTranslation();
   const { filter, rows, pages, matches } = data;
-  const {busy, search, edit} = actions;
+  const {search, edit, organization, expectedUser} = actions;
+  const [loading,lock] = useState(false);
+  const busy = actions.busy || loading;
   const [query, type] = useState(filter.query);
   const [record, select] = useState<Supplier>();
   const [operation, setOperation] = useState<Edit["operation"]>();
@@ -46,6 +49,8 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
         <span>{t("linkedItems")} <b>{record.articles}</b></span>
         <span>{t("linkedOrders")} <b>{record.orders}</b></span>
       </div>
+      {!stale && !operation && <SupplierPeople key={expectedUser} record={record}
+        organization={organization} expectedUser={expectedUser} writable={!!edit} busy={busy} lock={lock}/>}
       {stale ? <>
         <strong role="alert">{t("supplierConflict")}</strong>
         <button disabled={busy} onClick={()=>find(filter)}>{t("refreshData")}</button>

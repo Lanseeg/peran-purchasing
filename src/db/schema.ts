@@ -46,15 +46,39 @@ export const suppliers = peran.table("suppliers", {
   unique().on(t.organizationId, t.code),
 ]).enableRLS();
 
+export const supplierLocations = peran.table("supplier_locations", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: organizationId(),
+  supplierId: uuid("supplier_id").notNull(),
+  code: text("code").notNull(),
+  name: text("name").notNull(),
+  address: text("address"),
+  city: text("city"),
+  country: text("country"),
+}, t => [
+  unique().on(t.organizationId, t.supplierId, t.id),
+  unique().on(t.organizationId, t.supplierId, t.code),
+  foreignKey({
+    columns: [t.organizationId, t.supplierId],
+    foreignColumns: [suppliers.organizationId, suppliers.id],
+  }),
+]).enableRLS();
+
 export const supplierContacts = peran.table("supplier_contacts", {
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   supplierId: uuid("supplier_id").notNull(),
   name: text("name").notNull(),
+  locationId: uuid("location_id"),
+  jobTitle: text("job_title"),
   email: text("email"),
   phone: text("phone"),
 }, t => [
   unique().on(t.organizationId, t.id),
+  foreignKey({
+    columns: [t.organizationId, t.supplierId, t.locationId],
+    foreignColumns: [supplierLocations.organizationId, supplierLocations.supplierId, supplierLocations.id],
+  }),
   foreignKey({
     columns: [t.organizationId, t.supplierId],
     foreignColumns: [suppliers.organizationId, suppliers.id],
