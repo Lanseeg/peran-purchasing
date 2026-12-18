@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, date, integer, numeric, foreignKey, index, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import { boolean, date, jsonb, integer, numeric, foreignKey, index, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 // Supabase migrations own the DDL, checks and policies. Never migrate auth.users.
 const peran = pgSchema("peran");
@@ -254,4 +254,55 @@ export const fxRates = peran.table("fx_rates", {
 }, t => [
   unique().on(t.organizationId, t.id),
   unique().on(t.organizationId, t.baseCurrency, t.quoteCurrency, t.kind, t.periodStart, t.recordedAt),
+]).enableRLS();
+
+// 07B.5. Import metadata; SQL migrations enforce the tenant and source keys.
+const importId = () => uuid("id").defaultRandom().primaryKey();
+const eventTime = () => timestamp("created_at", { withTimezone: true, mode: "string" })
+  .notNull().default(sql`clock_timestamp()`);
+export const importProfiles = peran.table("import_profiles", {
+  id: importId(), organizationId: organizationId(), sourceKey: sourceKey(),
+  report: text("report").notNull(), variant: text("variant").notNull(),
+  revision: integer("revision").notNull(), locale: text("locale").notNull(),
+  headerRow: integer("header_row").notNull(),
+  columnMap: jsonb("column_map").$type<Record<string, string>>().notNull(),
+  createdBy: uuid("created_by").notNull(), createdAt: eventTime(),
+}, t => [
+  unique().on(t.organizationId, t.sourceKey, t.report, t.variant, t.locale, t.revision),
+  unique().on(t.organizationId, t.sourceKey, t.id),
+]).enableRLS();
+
+export const importRuns = peran.table("import_runs", {
+  id: importId(), organizationId: uuid("organization_id").notNull(), sourceKey: sourceKey(),
+  profileId: uuid("profile_id").notNull(), fileSha256: text("file_sha256").notNull(),
+  sourceAsOf: timestamp("source_as_of", { withTimezone: true, mode: "string" }).notNull(),
+  createdBy: uuid("created_by").notNull(), createdAt: eventTime(),
+  status: text("status", {enum:["preview","rejected","cancelled","applied","failed"]}).default("preview").notNull(),
+  appliedAt: timestamp("applied_at", { withTimezone: true, mode: "string" }),
+  appliedBy: uuid("applied_by"), rowCount: integer("row_count").notNull(),
+}, t => [
+  unique().on(t.organizationId, t.id), unique().on(t.organizationId, t.sourceKey, t.id),
+  foreignKey({columns:[t.organizationId,t.sourceKey,t.profileId],
+    foreignColumns:[importProfiles.organizationId,importProfiles.sourceKey,importProfiles.id]}),
+]).enableRLS();
+
+export const importIssues = peran.table("import_issues", {
+  id: importId(), organizationId: uuid("organization_id").notNull(),
+  runId: uuid("run_id").notNull(), sheetRow: integer("sheet_row"), field: text("field"),
+  severity: text("severity",{enum:["warning","error"]}).notNull(), code: text("code").notNull(),
+}, t => [
+  foreignKey({columns:[t.organizationId,t.runId], foreignColumns:[importRuns.organizationId,importRuns.id]}),
+]).enableRLS();
+
+export const importChanges = peran.table("import_changes", {
+  organizationId: uuid("organization_id").notNull(), sourceKey: sourceKey(),
+  runId: uuid("run_id").notNull(), lineId: uuid("line_id").notNull(),
+  sheetRow: integer("sheet_row").notNull(),
+  beforeState: jsonb("before_state"), afterState: jsonb("after_state").notNull(),
+}, t => [
+  primaryKey({columns:[t.organizationId,t.runId,t.lineId]}),
+  foreignKey({columns:[t.organizationId,t.sourceKey,t.runId],
+    foreignColumns:[importRuns.organizationId,importRuns.sourceKey,importRuns.id]}),
+  foreignKey({columns:[t.organizationId,t.sourceKey,t.lineId],
+    foreignColumns:[purchaseOrderLines.organizationId,purchaseOrderLines.sourceKey,purchaseOrderLines.id]}),
 ]).enableRLS();

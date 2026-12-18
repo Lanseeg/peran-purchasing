@@ -80,3 +80,20 @@ Le patch ajoute trois tables vides. Contrôle avant migration 15 tables dont 15 
 - Conserver base, kind et asOf (instant UTC avec précision microseconde) pour retrouver les versions de taux d’une analyse. La date de coupure concerne seulement les taux. Un changement des commandes peut modifier un rapport recalculé. L’archivage des rapports et des imports sera traité séparément.
 
 Ce calcul serveur n’est pas encore raccordé à l’interface. Les tests de droits utilisent une simulation locale de Supabase Auth. Ne jamais lancer le test de base jetable contre le projet hébergé.
+
+## 07B.5 — profils et historique des imports
+
+Migration attendue : 20261218000317_peran_imports.sql. Avant : 18 tables et 18 protections RLS. Après : 22 et 22. Les quatre tables sont vides à la création. Le rôle authenticated a un accès en lecture réservé aux acheteurs et administrateurs actifs de leur organisation. Aucune écriture depuis le navigateur.
+
+1. import_profiles contient les versions des modèles par organisation, source ERP et mandant, rapport, variante et langue. Pour une modification, créer une nouvelle révision. header_row commence à 1. column_map relie les champs internes aux libellés validés. Exemple fictif : {"orderNumber":"Commande","lineNo":"Poste"}. Les profils précédents doivent être conservés.
+2. import_runs lie chaque tentative à la bonne révision. Calculer côté serveur le SHA-256 du fichier complet. Un même contenu peut être prévisualisé plusieurs fois mais appliqué une seule fois par organisation et source, quel que soit le profil. Le classeur entier est considéré comme un seul lot. Un nouvel export peut être différent en octets et identique sur le plan métier.
+3. import_issues identifie les erreurs et avertissements par code, champ et ligne Excel. Ne pas y copier le contenu brut des cellules.
+4. import_changes conserve dans la transaction les états avant et après d’un poste modifié. Pour une création, l’état initial est NULL. Les états contiennent des données métier sensibles. Définir les règles de rétention avant toute utilisation réelle. La restauration devra vérifier les modifications ultérieures.
+
+Le module src/imports/preview.mts reçoit des en-têtes déjà extraits. Il accepte les colonnes réordonnées et signale les correspondances absentes ou ambiguës. La signature fournie à classifyRows doit couvrir tous les champs métier normalisés, sans numéro de ligne physique. Utiliser uniquement pour un jeu de postes d’une même source. Ne pas confondre réceptions partielles et doublons.
+
+Le module src/db/import-line.mts prépare le journal d’un poste. Le futur service serveur devra authentifier l’acheteur, vérifier son habilitation, contrôler l’empreinte, valider les lignes, verrouiller le lot, appeler auditLine et finaliser le lot dans une même transaction. En cas d’échec, annuler la transaction intégralement avant d’enregistrer le rejet. Ne jamais donner accès au rôle privilégié depuis le client. Le test local vérifie cette annulation en cas de doublon final.
+
+Les profils ne sont pas encore raccordés à l’écran d’import. Reconnaissance automatique des rapports, sélection de la ligne d’en-tête, traitements de masse et annulation interactive restent à développer.
+
+Tests additionnels sans base : node --experimental-strip-types --test tests/import-preview.test.mjs

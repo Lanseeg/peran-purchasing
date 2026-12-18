@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
+import { auditLine } from "../src/db/import-line.mts";
 import { exposure } from "../src/db/exposure.mts";
 import { mergeLine } from "../src/db/order-lines.mts";
 
@@ -185,8 +186,56 @@ try {
     await assert.rejects(tx.savepoint(t => rate(t,"USD","1.20")), {code:"42501"});
     await tx`reset role`;
     console.log("OK · FX missing rates, history, simulation, three periods, delegation and revocation");
+    await tx.unsafe(readFileSync("supabase/migrations/20261218000317_peran_imports.sql", "utf8")).simple();
+    const [profile] = await tx`insert into peran.import_profiles
+      (organization_id,source_key,report,variant,revision,locale,header_row,column_map,created_by)
+      values (${a.id},'ERP:100','ME2N','Standard',1,'fr',1,'{"line":"Poste"}',${u.id}) returning id`;
+    const createRun = async (org:string, hash:string, stamp:string) => (await tx`
+      insert into peran.import_runs
+        (organization_id,source_key,profile_id,file_sha256,source_as_of,created_by,row_count)
+      values (${org},'ERP:100',${profile.id},${hash.repeat(64)},${stamp},${u.id},1) returning id`)[0].id;
+    const finish = (t:typeof tx,id:string) => t`update peran.import_runs set status='applied',
+      applied_by=${u.id}, applied_at=clock_timestamp() where id=${id}`;
+    const first = {...base,lineNo:50,netAmount:"300.123456"};
+    const r1 = await createRun(a.id,"a",first.sourceAsOf);
+    assert.equal(await auditLine(tx,r1,2,first),"created");
+    await finish(tx,r1);
+    const replay = await createRun(a.id,"a",first.sourceAsOf);
+    assert.equal(await auditLine(tx,replay,2,first),"unchanged");
+    await assert.rejects(tx.savepoint(t=>finish(t,replay)), {code:"23505"});
+    await tx`update peran.import_runs set status='rejected' where id=${replay}`;
+    await tx`insert into peran.import_issues(organization_id,run_id,severity,code)
+      values (${a.id},${replay},'error','FILE_ALREADY_APPLIED')`;
+    const second = {...first,sourceAsOf:"2026-03-01T00:00:00Z",netAmount:"350.123456"};
+    const r2 = await createRun(a.id,"b",second.sourceAsOf);
+    assert.equal(await auditLine(tx,r2,3,second),"updated");
+    await finish(tx,r2);
+    // A conflicting final confirmation must undo the data write AND the audit entry.
+    const rejected = {...second,sourceAsOf:"2026-04-01T00:00:00Z",netAmount:"999"};
+    const r3 = await createRun(a.id,"b",rejected.sourceAsOf);
+    await assert.rejects(tx.savepoint(async t=>{
+      await auditLine(t,r3,4,rejected);
+      await finish(t,r3);
+    }), {code:"23505"});
+    const [retained] = await tx`select net_amount::text as amount from peran.purchase_order_lines
+      where order_id=${order.id} and line_no=50`;
+    assert.equal(retained.amount,"350.123456");
+    const [history] = await tx`select before_state->>'net_amount' as old, after_state->>'net_amount' as new
+      from peran.import_changes where run_id=${r2}`;
+    assert.equal(history.old,"300.123456");
+    assert.equal(history.new,"350.123456");
+    await assert.rejects(tx.savepoint(t=>t`insert into peran.import_issues(organization_id,run_id,severity,code)
+      values (${b.id},${r2},'error','TEST')`), {code:"23503"});
+    await tx`set local role authenticated`;
+    await identify(viewer.id);
+    assert.equal((await tx`select * from peran.import_changes`).length,0);
+    await identify(u.id);
+    assert.equal((await tx`select * from peran.import_changes`).length,2);
+    await assert.rejects(tx.savepoint(t=>t`delete from peran.import_runs`), {code:"42501"});
+    await tx`reset role`;
+    console.log("OK · import replay, audit, precision, permissions");
     const tables = await tx`select tablename from pg_tables where schemaname='peran' and rowsecurity`;
-    assert.equal(tables.length, 18);
+    assert.equal(tables.length, 22);
     await tx`set local role authenticated`;
     await tx`select set_config('request.jwt.claim.sub', ${u.id}, true)`;
     assert.equal((await tx`select * from peran.supplier_items`).length, 2);
