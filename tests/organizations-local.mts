@@ -1,5 +1,6 @@
 // Executed exclusively in a disposable local PostgreSQL cluster.
 // The Auth stub and fixture data are rolled back, including on failure.
+import { demoReport } from "../src/db/demo-report.mts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
@@ -273,6 +274,17 @@ try {
     assert.equal((await tx`select * from peran.suppliers where id=${x.id}`).length,1);
     await tx`reset role`;
     console.log("OK · preferences, layout validation, private favorites and reset");
+    const seed = readFileSync("supabase/migrations/20261218002610_peran_demo.sql", "utf8");
+    for (let run = 1; run <= 2; run++) {
+      await tx.unsafe(seed).simple();
+      const [report] = await tx.unsafe(demoReport);
+      assert.deepEqual({...report}, {orders:80, lines:160, missing_source_codes:16, total_eur:"10620000.00"});
+      console.log("OK · demo", run, JSON.stringify(report));
+    }
+    await tx`set local role authenticated`;
+    await identify(admin.id);
+    assert.equal((await tx.unsafe(demoReport))[0].lines,0);
+    await tx`reset role`;
     const tables = await tx`select tablename from pg_tables where schemaname='peran' and rowsecurity`;
     assert.equal(tables.length, 25);
     await tx`set local role authenticated`;

@@ -107,3 +107,13 @@ Chaque ligne appartient à un utilisateur dans une organisation. Sous le rôle a
 - favorite_suppliers et favorite_items interdisent les doublons par membre et les références à une autre organisation. Supprimer une préférence réinitialise les réglages sans effacer les favoris. Retirer un favori conserve la fiche correspondante.
 
 Cette migration ne transfère aucune donnée du navigateur. Le raccordement à Auth et à l’interface reste à faire.
+
+## 07C.1 — Hermin Co., jeu de démonstration
+
+La migration crée une organisation réservée à la démo, sans utilisateur, sans accès public et sans changement de structure. Elle ne modifie aucune organisation existante. Une réexécution conserve les données telles quelles, même en cas de modification ultérieure. Le script de contrôle sert à repérer les écarts sur les totaux.
+
+Les montants des cinq fournisseurs fictifs reprennent la démo du navigateur de 2023 à 2026. Deux sites, dix articles, quatre commandes par an et par fournisseur, deux postes par commande et une réception par poste. Les taux budgétaires simulés utilisent 1 EUR pour 1,10 USD ou 0,80 GBP. Le champ recorded_by des huit taux contient un identifiant technique fictif réservé au jeu de données. Le total additionne uniquement les postes commandés, sans ajouter les réceptions.
+
+Les seize postes PP-121 ont une désignation d’opération et un code source absent. Le lien avec l’article est fourni par le jeu de test pour contrôler le futur rapprochement automatique.
+
+Après application autorisée, exécuter `node --env-file=.env.local scripts/check-demo.mts`. Résultat attendu, 80 commandes, 160 postes, 16 codes source absents et 10 620 000,00 EUR. Ce contrôle en lecture seule utilise la connexion de diagnostic. Ne pas exposer cette connexion à une route publique. Le navigateur conserve sa démo locale pour cette étape.
