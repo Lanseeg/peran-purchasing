@@ -1,0 +1,48 @@
+import type { TransactionSql } from "postgres";
+
+export type Filter = { query: string; archived: boolean; page: number };
+export type Supplier = {
+  code:string; name:string; archived:boolean; revision:number; orders:number; articles:number;
+};
+export type Edit = {code:string; revision:number} & (
+  {operation:"rename"; name:string} | {operation:"archive" | "restore"}
+);
+
+export async function directory(tx: TransactionSql, org: string, input?: Partial<Filter>) {
+  const query = typeof input?.query === "string" ? input.query.trim().slice(0,200) : "";
+  const archived = input?.archived === true;
+  const requested = typeof input?.page === "number" && Number.isSafeInteger(input.page)
+    ? Math.max(input.page,1) : 1;
+  // Literal substring: ERP codes may contain '%' and '_'.
+  const where = tx`organization_id=${org} and archived=${archived}
+    and (strpos(lower(code),lower(${query}))>0 or strpos(lower(name),lower(${query}))>0)`;
+  const [{matches}] = await tx<{matches:number}[]>`select count(*)::int matches
+    from peran.suppliers where ${where}`;
+  const pages = Math.max(1,Math.ceil(matches / 25));
+  const page = Math.min(requested,pages);
+  const rows = await tx<Supplier[]>`
+    select s.code,s.name,s.archived,s.revision,
+      (select count(*)::int from peran.purchase_orders o
+        where o.organization_id=s.organization_id and o.supplier_id=s.id) orders,
+      (select count(distinct si.item_id)::int from peran.supplier_items si
+        where si.organization_id=s.organization_id and si.supplier_id=s.id) articles
+    from (select * from peran.suppliers where ${where}
+          order by code limit 25 offset ${(page-1)*25}) s order by s.code`;
+  return {rows, matches, pages, filter:{query,archived,page}};
+}
+
+export async function editSupplier(tx:TransactionSql, org:string, value:unknown) {
+  if (!value || typeof value !== "object") throw Error("INVALID_SUPPLIER");
+  const input = value as Edit;
+  const {code,revision,operation} = input;
+  if (typeof code !== "string" || !code || !Number.isSafeInteger(revision) || revision < 1 ||
+      !["rename","archive","restore"].includes(operation)) throw Error("INVALID_SUPPLIER");
+  const name = operation === "rename" && typeof input.name === "string" ? input.name.trim() : "";
+  if (operation === "rename" && (!name || name.length>200 || /\p{Cc}/u.test(name)))
+    throw Error("INVALID_SUPPLIER");
+  const change = operation === "rename" ? tx`name=${name}` : tx`archived=${operation==="archive"}`;
+  const [updated] = await tx`update peran.suppliers set ${change}
+    where organization_id=${org} and code=${code} and revision=${revision}
+      and archived=${operation==="restore"} returning revision`;
+  if (!updated) throw Error("STALE_SUPPLIER");
+}

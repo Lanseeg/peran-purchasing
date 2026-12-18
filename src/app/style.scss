@@ -829,3 +829,18 @@ dialog::backdrop {
   [role="alert"] { color: var(--orange); }
   button:not(.primary) { padding: 10px 12px; }
 }
+.supplier-detail, .supplier-directory {
+  display: grid;
+  gap: 12px;
+  overflow-wrap: anywhere;
+  input { min-width: 0; width: 100%; padding: 11px; border-radius: 8px; background: var(--bg); cursor: text; }
+  form, .supplier-filters, .supplier-pages, .supplier-stats { display: flex; align-items: center; gap: 10px; }
+  form button, .supplier-filters button { padding: 9px 12px; background: var(--panel); border-radius: 8px; }
+  .supplier-filters small { margin-left: auto; }
+  [aria-pressed=true], [role=alert], [role=status], .directory-row b { color: var(--orange); }
+  .supplier-pages { justify-content: center; }
+  .supplier-stats span { flex: 1; background: var(--panel); padding: 12px; border-radius: 10px; }
+  .supplier-stats b { display: block; font-size: 24px; }
+  .directory-row { justify-content: flex-start; text-align: left; }
+  .directory-row svg { margin-left: auto; flex-shrink: 0; }
+}

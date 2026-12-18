@@ -2,6 +2,7 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connect } from "../../../db/connection.mts";
+import { editSupplier } from "../../../db/supplier-directory";
 import { createSupplier } from "../../../db/create-supplier";
 import { overview, type Overview } from "../../../db/workspace";
 import { savePersonal } from "../../../db/personal";
@@ -48,7 +49,7 @@ export async function POST(request: Request) {
           !body.email.trim() || !body.password) return reply({ issue: "authFailed" }, 400);
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier") return reply({}, 400);
+    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (error || !user?.email || user.is_anonymous) {
@@ -61,24 +62,26 @@ export async function POST(request: Request) {
       const { db, close } = connect();
       try {
         const creating = body.action === "createSupplier";
-        const write = body.action === "personal" || creating;
+        const editing = body.action === "editSupplier";
+        const write = body.action === "personal" || creating || editing;
         let workspace: Overview | undefined;
         const organizations = await db.$client.begin(write ? "read write" : "isolation level repeatable read read only", async tx => {
           const visible = await myOrganizations(tx, user.id);
           if (body.action === "workspace") {
             if (body.expectedUser !== user.id || !visible.some(row => row.id === body.organization))
               throw Error("DENIED");
-            workspace = await overview(tx, body.organization);
+            workspace = await overview(tx, body.organization, body.filter);
           }
           if (!write) return visible;
           const org = visible.find(row => row.id === body.organization);
           if (!org || body.expectedUser !== user.id) throw Error("DENIED");
-          if (creating) {
+          if (creating || editing) {
             if (!["admin","buyer"].includes(org.role) || org.id === "dd08d32b-78fb-4666-a68d-5b63a633c701")
               throw Error("DENIED");
-            await createSupplier(tx, org.id, body.change);
-            workspace = await overview(tx, org.id);
-            return visible;
+            if (editing) await editSupplier(tx, org.id, body.change);
+            else await createSupplier(tx, org.id, body.change);
+            workspace = await overview(tx, org.id, editing ? body.filter : undefined);
+            return editing ? myOrganizations(tx,user.id) : visible;
           }
           await savePersonal(tx, org.id, body.change);
           return myOrganizations(tx, user.id);
@@ -86,6 +89,8 @@ export async function POST(request: Request) {
         return reply({account:{ id:user.id, email:user.email, organizations }, workspace});
       } finally { await close(); }
     } catch (error) {
+      if (error instanceof Error && error.message === "STALE_SUPPLIER")
+        return reply({issue:"supplierConflict"}, 409);
       if (error instanceof Error && error.message === "DUPLICATE_SUPPLIER")
         return reply({issue:"duplicateSupplier"}, 409);
       if (error instanceof Error && error.message === "INVALID_SUPPLIER")

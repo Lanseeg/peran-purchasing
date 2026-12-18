@@ -1,19 +1,20 @@
+import { directory, type Filter } from "./supplier-directory.ts";
 import type { TransactionSql } from "postgres";
 
 type Entry = {code:string; name:string};
 export type Overview = {
   id: string;
-  supplier: Entry[]; item: Entry[]; families: Entry[];
+  supplier: Awaited<ReturnType<typeof directory>>; item: Entry[]; families: Entry[];
   counts: Record<"supplier" | "item" | "families" | "orders" | "lines",number>;
   totals: {currency:string; amount:string}[];
 };
 
 // Only after myOrganizations has assumed the authenticated role in this transaction.
 // Reject missing membership even for an empty organization.
-export async function overview(tx: TransactionSql, id: string): Promise<Overview> {
+export async function overview(tx: TransactionSql, id: string, filter?: Filter): Promise<Overview> {
   const [counts] = await tx<Overview["counts"][]>`
     select
-      (select count(*)::int from peran.suppliers where organization_id=m.organization_id) supplier,
+      (select count(*)::int from peran.suppliers where organization_id=m.organization_id and not archived) supplier,
       (select count(*)::int from peran.items where organization_id=m.organization_id) item,
       (select count(*)::int from peran.families where organization_id=m.organization_id) families,
       (select count(distinct order_id)::int from peran.purchase_order_lines
@@ -29,8 +30,7 @@ export async function overview(tx: TransactionSql, id: string): Promise<Overview
       on l.organization_id=o.organization_id and l.order_id=o.id
     where o.organization_id=${id} and not l.is_deleted
     group by o.currency order by o.currency`;
-  const supplier = await tx<Entry[]>`select code,name from peran.suppliers
-    where organization_id=${id} order by code limit 50`;
+  const supplier = await directory(tx,id,filter);
   const item = await tx<Entry[]>`select code,name from peran.items
     where organization_id=${id} order by code limit 50`;
   const families = await tx<Entry[]>`select name,''::text code from peran.families

@@ -336,6 +336,9 @@ function App() {
                     </div>
                     <div className="content">
                       {workspace ? <Workspace data={workspace} panel={k} open={open}
+                        actions={{busy:authBusy,
+                          search:filter => session.request("workspace",undefined,undefined,filter),
+                          edit:canCreate ? input=>session.request("editSupplier",undefined,input) : undefined}}
                         creation={canCreate && selected ? {
                           organization:selected.name, busy:authBusy,
                           submit:input => session.request("createSupplier",undefined,input),

@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { ArrowUpRight, Download, FolderOpen } from "lucide-react";
 import type { Overview } from "../db/workspace";
 import { NewSupplier, type Creation } from "./NewSupplier";
+import { SupplierDirectory, type DirectoryActions } from "./SupplierDirectory";
 import type { Module } from "./registry";
 
 const headers = {
@@ -15,7 +16,8 @@ const english = {
   families: ["Family", "Category", "Subcategory"],
 };
 
-export function Workspace({ data, panel, open, creation }: {
+export function Workspace({ data, panel, open, creation, actions }: {
+  actions: DirectoryActions;
   creation?: Creation; data: Overview; panel: Module; open: (key: Module) => void;
 }) {
   const { t,i18n } = useTranslation();
@@ -29,17 +31,17 @@ export function Workspace({ data, panel, open, creation }: {
     <div className="directory-links">
       {(["supplier","item","families"] as const).map(key =>
         <button key={key} onClick={() => open(key)}>
-          {t(key)}<b>{data.counts[key]}</b><ArrowUpRight size={17} />
+          {t(key === "supplier" ? "activeCount" : key)}<b>{data.counts[key]}</b><ArrowUpRight size={17} />
         </button>)}
     </div>
     <p>{data.counts.lines ? t("currencyScope") : t("startCatalog")}</p>
   </section>;
 
-  const rows = data[panel];
+  const rows = panel === "supplier" ? [] : data[panel];
   const csv = (i18n.language === "fr" ? headers : english)[panel].join(";") + "\r\n";
   return <section className="workspace">
     {panel === "supplier" && creation && <NewSupplier key={data.id} {...creation}/>}
-    {rows.length ? <>
+    {panel === "supplier" ? <SupplierDirectory key={data.id} data={data.supplier} actions={actions}/> : rows.length ? <>
       <small>{t(panel)} · {rows.length} / {data.counts[panel]}</small>
       {rows.map(r => <div className="directory-row" key={r.code || r.name}>
         {r.code && <b>{r.code}</b>}<span>{r.name}</span>
@@ -47,7 +49,7 @@ export function Workspace({ data, panel, open, creation }: {
     </> : <div className="empty-directory">
       <FolderOpen size={36}/>
       <h3>{t("empty_" + panel)}</h3>
-      <p>{t(panel === "supplier" && creation ? "supplierHint" : "templateNote")}</p>
+      <p>{t("templateNote")}</p>
     </div>}
     <a className="template" download={"peran-"+panel+".csv"}
       href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+csv)}>

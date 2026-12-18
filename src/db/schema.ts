@@ -35,6 +35,8 @@ export const memberships = peran.table("memberships", {
 // 07B.2 • SQL migrations own validation, indexes and access policies.
 
 export const suppliers = peran.table("suppliers", {
+  archived: boolean("archived").default(false).notNull(),
+  revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   code: text("code").notNull(),

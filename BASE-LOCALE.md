@@ -211,3 +211,13 @@ Appliquer le patch après 07D.5. Aucune dépendance supplémentaire. Simuler la 
 Dans Mon bureau → Fournisseurs, ouvrir Nouveau fournisseur. Saisir un code texte de 1 à 80 caractères et un nom de 1 à 200 caractères. Les espaces de début et fin sont retirés. Vérifier la fiche et le nom de l’organisation puis corriger ou annuler sans écrire. Seule la confirmation déclenche l’insertion. Le code est unique par organisation, sensible à la casse et aux zéros initiaux. Plusieurs établissements peuvent porter le même nom. Ce premier code de catalogue ne remplace pas un futur rapprochement entre plusieurs ERP.
 
 Après autorisation d’écrire, tester avec une référence fictive libre. Vérifier le compteur puis tenter le même code avec un autre nom. La fiche initiale doit rester intacte. Aucune modification ni suppression dans cette version. Après une coupure, actualiser avant de réessayer. Le répertoire affiche les 50 premières fiches triées par code. Le compteur et le message de confirmation couvrent aussi les ajouts hors de cette liste.
+
+## 08B — Répertoire fournisseurs
+
+Après le patch 08A, simuler la migration 20261218132200_peran_supplier_archive.sql. Attendre la validation avant application. Le bureau mis à jour dépend des colonnes archived et revision. Les fournisseurs existants commencent actifs en révision 1. La migration ajoute un déclencheur de révision et autorise la modification du nom et du statut par les administrateurs et acheteurs actifs, hors démo. Aucun droit de suppression ou de changement du code.
+
+Le répertoire propose deux listes de 25 fiches par page. Rechercher un fragment de nom ou de code puis valider avec Entrée ou la loupe. Le filtre reste actif entre les listes. Ouvrir une ligne pour voir le code, le nom, les articles distincts liés au fournisseur et le nombre de commandes liées (tous en-têtes, indépendamment du statut des postes). Le compteur du bureau porte uniquement sur les fournisseurs actifs.
+
+L’archivage conserve les liens de catalogue, les commandes, les favoris et le code réservé. Il ne bloque pas à lui seul un futur import ERP. Une fiche archivée doit être réactivée avant de la renommer dans l’interface. Une mise à jour concurrente entraîne une demande d’actualisation. La révision évite l’écrasement depuis cette interface et ne constitue pas un journal des anciennes valeurs.
+
+Après autorisation, utiliser une fiche fictive pour tester le changement de nom, l’archivage, la réactivation et le retour au nom initial. Si une recherche ne retrouve plus la fiche après renommage, effacer le filtre.

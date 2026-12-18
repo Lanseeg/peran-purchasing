@@ -1,5 +1,6 @@
 // Executed exclusively in a disposable local PostgreSQL cluster.
 // The Auth stub and fixture data are rolled back, including on failure.
+import { directory, editSupplier } from "../src/db/supplier-directory.ts";
 import { createSupplier } from "../src/db/create-supplier.ts";
 import { overview } from "../src/db/workspace.ts";
 import { savePersonal } from "../src/db/personal.ts";
@@ -319,6 +320,7 @@ try {
     await tx`reset role`;
     await tx`alter table auth.users add column email text, add column email_confirmed_at timestamptz,
       add column deleted_at timestamptz, add column banned_until timestamptz, add column is_anonymous boolean`;
+    await tx.unsafe(readFileSync("supabase/migrations/20261218132200_peran_supplier_archive.sql","utf8")).simple();
     const address = "owner@example.invalid";
     const [owner] = await tx`insert into auth.users(id,email) values(gen_random_uuid(),${address}) returning id`;
     await assert.rejects(firstAdmin(tx,owner.id,address), /ACCOUNT_MISMATCH/);
@@ -388,13 +390,41 @@ try {
     await myOrganizations(tx,admin.id);
     await createSupplier(tx,a.id,{code:"000043",name:"Test Admin"});
     await assert.rejects(tx.savepoint(t=>t`delete from peran.suppliers`),{code:"42501"});
-    await assert.rejects(tx.savepoint(t=>t`update peran.suppliers set name='Changed'`),{code:"42501"});
+    await assert.rejects(tx.savepoint(t=>t`update peran.suppliers set code='Changed'`),{code:"42501"});
     await tx`reset role`;
     await tx`insert into peran.memberships values ('dd08d32b-78fb-4666-a68d-5b63a633c701',${admin.id},'admin',true)`;
     await myOrganizations(tx,admin.id);
     await assert.rejects(tx.savepoint(t=>createSupplier(t,"dd08d32b-78fb-4666-a68d-5b63a633c701",
       {code:"000042",name:"Demo blocked"})),{code:"42501"});
     console.log("OK · supplier creation, leading zeros, duplicate, roles, demo and isolation");
+    await tx`reset role`;
+    await tx`insert into peran.suppliers(organization_id,code,name)
+      select ${a.id},'Z'||g,'Search '||g from generate_series(1,63) g`;
+    await myOrganizations(tx,u.id);
+    const page3 = await directory(tx,a.id,{query:"sEaRcH",page:3});
+    assert.equal(page3.rows.length,13);
+    const change = {code:"0001",revision:1,operation:"rename",name:"New name"};
+    await editSupplier(tx,a.id,change);
+    await assert.rejects(editSupplier(tx,a.id,change),/STALE_SUPPLIER/);
+    const [renamed] = (await directory(tx,a.id,{query:"NEW NAME"})).rows;
+    assert.equal(renamed.code,"0001");
+    assert.ok(renamed.orders>0);
+    await savePersonal(tx,a.id,{kind:"supplier",code:"0001",star:true});
+    await editSupplier(tx,a.id,{code:"0001",revision:2,operation:"archive"});
+    assert.equal((await directory(tx,a.id,{query:"0001"})).matches,0);
+    const [archived] = (await directory(tx,a.id,{archived:true})).rows;
+    assert.equal(archived.orders,renamed.orders);
+    assert.deepEqual((await overview(tx,a.id)).totals,summary.totals);
+    assert.equal((await myOrganizations(tx,u.id))[0].favorites.length,2);
+    await assert.rejects(createSupplier(tx,a.id,{code:"0001",name:"Duplicate"}), /DUPLICATE_SUPPLIER/);
+    await assert.rejects(editSupplier(tx,b.id,change),/STALE_SUPPLIER/);
+    await myOrganizations(tx,viewer.id);
+    await assert.rejects(editSupplier(tx,a.id,{code:"0001",revision:3,operation:"restore"}),/STALE_SUPPLIER/);
+    await myOrganizations(tx,admin.id);
+    await editSupplier(tx,a.id,{code:"0001",revision:3,operation:"restore"});
+    assert.equal((await directory(tx,a.id,{query:"New name"})).matches,1);
+    await assert.rejects(editSupplier(tx,"dd08d32b-78fb-4666-a68d-5b63a633c701",{...change,code:"000001"}),/STALE_SUPPLIER/);
+    console.log("OK · supplier pages, roles, stale edits, archive, order history, favorites, restore");
     throw rollback;
   });
 } catch (e) {
