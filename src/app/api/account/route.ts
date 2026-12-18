@@ -1,0 +1,82 @@
+import "server-only";
+import { createServerClient } from "@supabase/ssr";
+import { cookies } from "next/headers";
+import { connect } from "../../../db/connection.mts";
+import { savePersonal } from "../../../db/personal";
+import { myOrganizations } from "../../../db/my-organizations.ts";
+
+export const runtime = "nodejs";
+const reply = (data: object, status = 200) =>
+  Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
+
+export async function POST(request: Request) {
+  if (process.env.NODE_ENV !== "development") return reply({}, 404);
+  const origin = request.headers.get("origin");
+  if (!origin || !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin) ||
+      new URL(origin).host !== request.headers.get("host") ||
+      request.headers.get("content-type") !== "application/json") return reply({}, 403);
+
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (url !== "https://prvjiechntepgfiyljzh.supabase.co" || !key?.startsWith("sb_publishable_"))
+    return reply({ issue: "authConfig" }, 503);
+
+  try {
+    const body = await request.json();
+    const jar = await cookies();
+    const { auth } = createServerClient(url, key, {
+      cookieOptions: { name: "pp-development-auth" },
+      cookies: {
+        getAll: () => jar.getAll(),
+        setAll: entries => {
+          for (const { name, value, options } of entries) {
+            jar.set(name, value, { ...options, httpOnly: true, sameSite: "strict",
+              secure: false, path: "/", maxAge: options.maxAge === 0 ? 0 : 28800 });
+          }
+        },
+      },
+    });
+    if (body.action === "logout") {
+      const { error } = await auth.signOut({ scope: "local" });
+      if (error) return reply({ issue: "logoutError" }, 502);
+      return reply({ account: null });
+    }
+    if (body.action === "login") {
+      if (typeof body.email !== "string" || typeof body.password !== "string" ||
+          !body.email.trim() || !body.password) return reply({ issue: "authFailed" }, 400);
+      const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
+      if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
+    } else if (body.action !== "check" && body.action !== "personal") return reply({}, 400);
+
+    const { data: { user }, error } = await auth.getUser();
+    if (error || !user?.email || user.is_anonymous) {
+      if (error?.name === "AuthSessionMissingError" && body.action === "check")
+        return reply({account:null});
+      return reply({issue:"authUnverified"}, 401);
+    }
+    // Never return tokens, raw Auth metadata or a privileged database handle.
+    try {
+      const { db, close } = connect();
+      try {
+        const write = body.action === "personal";
+        const organizations = await db.$client.begin(write ? "read write" : "read only", async tx => {
+          const visible = await myOrganizations(tx, user.id);
+          if (!write) return visible;
+          const org = visible.find(row => row.id === body.organization);
+          if (!org || body.expectedUser !== user.id) throw Error("DENIED");
+          await savePersonal(tx, org.id, body.change);
+          return myOrganizations(tx, user.id);
+        });
+        return reply({account:{ id:user.id, email:user.email, organizations }});
+      } finally { await close(); }
+    } catch (error) {
+      if (error instanceof Error && error.message === "NO_RECORD")
+        return reply({issue:"noRecord"}, 404);
+      if (error instanceof Error && error.message === "DENIED")
+        return reply({issue:"authUnverified"}, 403);
+      return reply({account:{ id:user.id, email:user.email, organizations:[] }, issue:"orgUnavailable"}, 503);
+    }
+  } catch {
+    return reply({issue:"authUnverified"}, 503);
+  }
+}

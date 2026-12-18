@@ -169,3 +169,26 @@ Depuis Git Bash, lancer `node --env-file=.env.local scripts/check-admin.mts`. Co
 Après simulation et accord, appliquer la migration via la CLI Supabase puis relancer le contrôle. Seulement après accord pour attribuer le rôle et statut READY, utiliser le même script avec --apply. Il redemande le compte et une confirmation locale ADMIN, vérifie les conditions dans la transaction et ajoute une seule ligne dans peran.memberships. Il prend brièvement un verrou sur les écritures des appartenances. ADMIN_CREATED confirme l’insertion. Le contrôle sans option doit ensuite renvoyer ALREADY_ADMIN.
 
 Ce script ponctuel utilise la connexion privilégiée du poste de développement. Ne pas l’exposer à une route Web. Les droits concernent uniquement cette organisation. Aucun rôle Supabase, aucune appartenance à Hermin Co. et aucun accès depuis l’interface ne sont ajoutés.
+
+## 07D.3 — Session et organisations en développement
+
+Cette étape remplace la session en mémoire de 07D.1. Installer `yarn add --exact @supabase/ssr@0.12.7` en conservant @supabase/supabase-js 2.120.1. Versionner package.json et yarn.lock. Aucune migration à appliquer. Conserver les variables Auth et PostgreSQL dans .env.local et démarrer avec `yarn dev --hostname 127.0.0.1`.
+
+Ouvrir http://127.0.0.1:3000/ et se connecter avec le compte existant. Vérifier le nom et le rôle dans Mon compte, fermer le dialogue, actualiser la page, puis vérifier à nouveau. Après déconnexion et actualisation, le bouton Connexion doit réapparaître. Toujours utiliser le même hôte. Les cookies sont partagés entre les ports d’un hôte, éviter les autres services locaux non fiables.
+
+Le navigateur fait un POST sur /api/account. La route accepte uniquement les requêtes JSON de même origine sur localhost ou 127.0.0.1 en développement HTTP. Le serveur gère les cookies HttpOnly SameSite Strict avec une durée de huit heures par écriture. Une actualisation du jeton peut renouveler ce délai. Quitter la démo laisse la session ouverte. Utiliser Se déconnecter sur l’accueil pour terminer la session. Si la connexion échoue, vérifier les variables et la connexion de Node vers Supabase Auth et PostgreSQL sans désactiver TLS.
+
+Le serveur vérifie l’identité via getUser et relit les appartenances actives sous le rôle authenticated dans une transaction PostgreSQL en lecture seule. La sélection dans Mon compte reste locale et revient à la première organisation par ordre alphabétique après rechargement. Ce choix ne donne aucun droit. Les futurs accès métier devront vérifier chaque organisation demandée côté serveur.
+
+L’accueil indique l’organisation et le rôle, sans charger de commandes. Les deux démos restent séparées. Cette route locale est désactivée en production. Ne pas publier la connexion de diagnostic. Prévoir un rôle SQL dédié à privilèges minimaux et une configuration HTTPS avant de développer l’accès hébergé.
+
+## 07D.4 — Préférences et favoris de l’organisation
+
+Aucune nouvelle dépendance ni migration. Depuis le serveur de développement sur 127.0.0.1, ouvrir / puis Mon compte. Choisir l’organisation avant de modifier les réglages. La simple consultation ne sauvegarde aucune préférence.
+
+- Enregistrer mes préférences écrit le thème, la langue, l’animation des montants et le mode des graphiques dans peran.user_preferences. Les montants sont déjà en euros. Ce choix n’effectue aucune conversion et ne modifie aucun taux. Le formatage des graphiques concerne les légendes de Dépenses et Familles.
+- Les commandes rapides du bureau sont temporaires pour un compte connecté. Le profil enregistré est relu à la connexion et après actualisation. La position des fenêtres reste gérée dans le navigateur.
+- Sous Favoris, choisir le type et saisir le code exact, zéros compris. Chaque ajout ou retrait explicite modifie uniquement le lien personnel. Un retrait ne supprime pas la fiche. Une organisation sans catalogue ne peut pas encore avoir de favoris. Les étoiles des démos et des fichiers locaux restent indépendantes.
+- La route locale vérifie le compte, l’appartenance active et le rôle SQL authenticated. Elle accepte uniquement les réglages prévus ou un seul ajout/retrait par requête. En cas de coupure pendant une écriture, actualiser pour contrôler le résultat.
+
+En développement avec .env.local pointant vers le projet hébergé, les sauvegardes sont réelles. Tester uniquement après validation de ces écritures. Essai proposé : choisir le thème clair, la langue anglaise, les montants en euros et les animations désactivées. Enregistrer, recharger et contrôler les légendes du bureau de démo. Rétablir les réglages souhaités et enregistrer à nouveau.

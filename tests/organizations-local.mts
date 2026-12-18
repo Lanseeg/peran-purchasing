@@ -1,5 +1,7 @@
 // Executed exclusively in a disposable local PostgreSQL cluster.
 // The Auth stub and fixture data are rolled back, including on failure.
+import { savePersonal } from "../src/db/personal.ts";
+import { myOrganizations } from "../src/db/my-organizations.ts";
 import { workspace, firstAdmin } from "../scripts/first-admin.mts";
 import { checkedDemo } from "../src/db/demo-spend.ts";
 import { demoReport, demoSpend } from "../src/db/demo-report.mts";
@@ -336,6 +338,30 @@ try {
     await tx`reset role`;
     await tx`update peran.memberships set active=false where organization_id=${workspace}`;
     await assert.rejects(firstAdmin(tx,owner.id,address,true), /WORKSPACE_NOT_EMPTY/);
+    assert.equal((await myOrganizations(tx,owner.id)).length,0);
+    await tx`reset role`;
+    const visible = await myOrganizations(tx,u.id);
+    assert.deepEqual(visible.map(o=>[o.id,o.role]),[[a.id,"buyer"]]);
+    const options = {kind:"preferences",language:"fr",theme:"dark",animations:false,chart:"amount"};
+    await savePersonal(tx,a.id,options);
+    await savePersonal(tx,a.id,{...options,language:"en"});
+    for (const kind of ["supplier","item"]) {
+      await savePersonal(tx,a.id,{kind,star:true,code:"0001"});
+      await savePersonal(tx,a.id,{kind,star:true,code:"0001"});
+    }
+    const [mine] = await myOrganizations(tx,u.id);
+    assert.deepEqual(mine.preferences,{language:"en",theme:"dark",animations:false,chart:"amount"});
+    assert.deepEqual(mine.favorites.map((f:{name:string})=>f.name),["Item","X"]);
+    await assert.rejects(savePersonal(tx,a.id,{...options,theme:"other"}), /INVALID/);
+    await assert.rejects(savePersonal(tx,b.id,{kind:"supplier",code:"0001",star:true}), /NO_RECORD/);
+    await savePersonal(tx,a.id,{kind:"supplier",star:false,code:"0001"});
+    assert.equal((await myOrganizations(tx,u.id))[0].favorites.length,1);
+    const [other] = await myOrganizations(tx,admin.id);
+    assert.equal(other.favorites.length,0);
+    assert.equal(other.preferences,null);
+    console.log("OK · personal settings and favorites isolated by organization and user");
+    await tx`reset role`;
+    console.log("OK · active organizations only, suspended admin excluded");
     console.log("OK · first admin, account match, preview, replay, suspension and isolation");
     throw rollback;
   });

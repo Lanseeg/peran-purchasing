@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { Display } from "./Personal";
+import { useContext, useEffect, useRef, useState } from "react";
 
 export function Amount({ cents, format }: { cents: number; format: (n: number) => string }) {
+  const { animations } = useContext(Display);
   const [shown, show] = useState(cents);
   const current = useRef(cents);
   useEffect(() => {
@@ -10,14 +12,14 @@ export function Amount({ cents, format }: { cents: number; format: (n: number) =
     const then = performance.now();
     let frame: number;
     function tick(now: number) {
-      const t = reduced.matches ? 1 : Math.max(0, Math.min(1, (now - then) / 360));
+      const t = !animations || reduced.matches ? 1 : Math.max(0, Math.min(1, (now - then) / 360));
       current.current = Math.round(cents + (start - cents) * (1 - t) ** 3);
       show(current.current);
       if (t < 1) frame = requestAnimationFrame(tick);
     }
     tick(then);
     return () => cancelAnimationFrame(frame);
-  }, [cents]);
+  }, [cents, animations]);
   return <span className="animated-value">
     <span aria-hidden="true">{format(shown)}</span>
     <span className="exact-value">{format(cents)}</span>
@@ -34,10 +36,12 @@ export function Shares({ rows, title, other, missing, visit, locale }: {
   visit: (name: string | null) => void;
   locale: string;
 }) {
+  const { chart } = useContext(Display);
   const total = rows.reduce((sum, [, n]) => sum + n, 0);
   if (!total) return null;
   const slices = rows.length > 6 ? rows.slice(0, 5) : rows.slice();
   if (rows.length > 6) slices.push([other, rows.slice(5).reduce((s, [, n]) => s + n, 0)]);
+  const euros = new Intl.NumberFormat(locale,{style:"currency",currency:"EUR",minimumFractionDigits:0});
   const percent = new Intl.NumberFormat(locale, { style: "percent", maximumFractionDigits: 1 });
   let offset = 0;
   const arcs = slices.map(([name, value], i) => {
@@ -58,7 +62,7 @@ export function Shares({ rows, title, other, missing, visit, locale }: {
     <div>{arcs.map(({ name, color, share, grouped }, i) => (
       <button key={i} disabled={grouped} onClick={() => visit(name)}>
         <i style={{ background: color }} />
-        <span>{name ?? missing}</span><strong>{percent.format(share)}</strong>
+        <span>{name ?? missing}</span><strong>{chart === "amount" ? euros.format(slices[i][1] / 100) : percent.format(share)}</strong>
       </button>
     ))}</div>
   </section>;

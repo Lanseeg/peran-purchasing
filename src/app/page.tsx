@@ -19,7 +19,8 @@ import {
   Download,
   Languages,
 } from "lucide-react";
-import { AuthPanel } from "./AuthPanel";
+import { Display } from "./Personal";
+import { AuthPanel, useAccount } from "./AuthPanel";
 import { useDemoSource } from "./DemoSource";
 import { demo, total, type Data } from "./spend";
 import { ingest, sample } from "./import";
@@ -36,8 +37,8 @@ export default function Page() {
   );
 }
 function App() {
-  const [identity, identify] = useState("");
-  const [authBusy, setAuthBusy] = useState(false);
+  const session = useAccount();
+  const { account: identity, busy: authBusy, selected } = session;
   const base = useDemoSource();
   const database = base !== demo;
   const { t } = useTranslation(),
@@ -60,23 +61,33 @@ function App() {
     sequence = useRef(0);
   const data = sets[index - 1]?.data ?? base,
     filtered = year ? data.filter((row) => String(row.year) === year) : data;
+  const prefs = selected?.preferences;
   useEffect(() => {
     if (database) A(true);
-    try {
-      L(localStorage.getItem("pp.light") === "true");
-      const lang = localStorage.getItem("pp.lang");
-      if (lang && Object.hasOwn(languages, lang)) language(lang);
-    } catch {}
   }, [database]);
+  useEffect(() => {
+    let light = false, lang = "fr";
+    try {
+      light = localStorage.getItem("pp.light") === "true";
+      const local = localStorage.getItem("pp.lang");
+      if (local && Object.hasOwn(languages, local)) lang = local;
+    } catch {}
+    L(prefs?.theme ? prefs.theme === "light" : light);
+    const chosen = prefs?.language ?? lang;
+    void i18n.changeLanguage(chosen);
+    document.documentElement.lang = chosen;
+  }, [identity?.id, selected?.id, prefs?.theme, prefs?.language, session.saved]);
   function language(lang: string) {
     void i18n.changeLanguage(lang);
     document.documentElement.lang = lang;
+    if (identity) return;
     try {
       localStorage.setItem("pp.lang", lang);
     } catch {}
   }
   function theme() {
     L(!light);
+    if (identity) return;
     try {
       localStorage.setItem("pp.light", String(!light));
     } catch {}
@@ -156,6 +167,7 @@ function App() {
     </label>
   );
   return (
+    <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
     <div
       className={"shell " + (light ? "light " : "") + (drag ? "drag" : "")}
       onDragOver={(e) => {
@@ -215,9 +227,10 @@ function App() {
       {!active ? (
         <section className="welcome">
           <div className="login">
-            <h1>{t("title")}</h1>
+            <h1>{selected?.name ?? t("title")}</h1>
+            {selected && <p className="account-role">{t("role_" + selected.role)}</p>}
             <button className="tour" onClick={start}>
-              <small>{t("no")}</small>
+              <small>{t(identity ? "demo" : "no")}</small>
               {t("tour")} <ArrowRight />
             </button>
             {process.env.NODE_ENV === "development" && (
@@ -226,9 +239,16 @@ function App() {
               </a>
             )}
             <div className="pair">
-              <button onClick={() => D("register")}>{t("register")}</button>
-              <button onClick={() => D("sign")}>{t(identity ? "account" : "sign")}</button>
+              {identity
+                ? <button disabled={authBusy} onClick={() => D("sign")}>{t("account")}</button>
+                : <button onClick={() => D("register")}>{t("register")}</button>}
+              {identity
+                ? <button disabled={authBusy} onClick={async () => {
+                    await session.request("logout");
+                  }}>{t("logout")}</button>
+                : <button disabled={authBusy} onClick={() => D("sign")}>{t("sign")}</button>}
             </div>
+            {session.issue === "logoutError" && <p role="alert">{t("logoutError")}</p>}
           </div>
         </section>
       ) : (
@@ -448,7 +468,7 @@ function App() {
             <button onClick={cancel}>{t("cancel")}</button>
           </>
         ) : popup === "sign" && process.env.NODE_ENV === "development" ? (
-          <AuthPanel email={identity} identify={identify} busy={authBusy} setBusy={setAuthBusy} />
+          <AuthPanel session={session} />
         ) : popup === "sign" || popup === "register" ? (
           <>
             <p>{t("soon")}</p>
@@ -459,5 +479,6 @@ function App() {
         ) : null}
       </dialog>
     </div>
+    </Display.Provider>
   );
 }

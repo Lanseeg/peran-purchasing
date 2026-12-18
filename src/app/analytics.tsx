@@ -1,5 +1,6 @@
 import { Amount } from "./Indicators";
-import { useState } from "react";
+import { Display } from "./Personal";
+import { useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFavorites } from "./useFavorites";
 import { useDemoSource } from "./DemoSource";
@@ -37,6 +38,7 @@ export type View = {
 export function Spend({ data, filtered, year, select }: View) {
   const { t } = useTranslation(),
     money = useMoney();
+  const { chart } = useContext(Display);
   const [key, K] = useState<"supplier" | "category">("category");
   const years = group(data, "year"),
     max = Math.max(1, ...years.map((a) => a[1]));
@@ -115,7 +117,7 @@ export function Spend({ data, filtered, year, select }: View) {
             <div className="legend" key={i}>
               <i style={{ background: palette[i] }} />
               <span>{x}</span>
-              <b>{sum ? ((v * 100) / sum).toFixed(1) : 0}%</b>
+              <b>{chart === "amount" ? money(v) : (sum ? ((v * 100) / sum).toFixed(1) : 0) + "%"}</b>
             </div>
           ))}
         </div>

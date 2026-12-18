@@ -1,86 +1,89 @@
 "use client";
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
-import type { SupabaseClient } from "@supabase/supabase-js";
 
-const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-const configured = process.env.NODE_ENV === "development" &&
-  url === "https://prvjiechntepgfiyljzh.supabase.co" && key?.startsWith("sb_publishable_");
+import { PersonalPanel, type Change, type Personal } from "./Personal";
 
-// No shared server client, callback handling, cookie or persistent browser storage.
-let client: SupabaseClient | undefined;
-async function authClient() {
-  if (!configured || !url || !key || typeof window === "undefined") throw Error("CONFIG");
-  const { createClient } = await import("@supabase/supabase-js");
-  client ??= createClient(url, key, {
-    auth: { persistSession: false, detectSessionInUrl: false, autoRefreshToken: false },
-  });
-  return client.auth;
-}
+type Membership = Personal & { id: string; name: string; role: "admin" | "buyer" | "viewer" };
+type Account = { id: string; email: string; organizations: Membership[] };
 
-export function AuthPanel({ email, identify, busy, setBusy }: {
-  email: string;
-  identify: (email: string) => void;
-  busy: boolean;
-  setBusy: (busy: boolean) => void;
-}) {
-  const { t } = useTranslation();
+export function useAccount() {
+  const [account, setAccount] = useState<Account | null>(null);
+  const [chosen, choose] = useState("");
+  const [busy, setBusy] = useState(false);
   const [issue, report] = useState("");
+  const [saved, markSaved] = useState(false);
+  const running = useRef(false);
+  const selected = account?.organizations.find(o => o.id === chosen) ?? account?.organizations[0];
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (busy) return;
-    const form = event.currentTarget;
-    const fields = new FormData(form);
-    const action = (event.nativeEvent as SubmitEvent).submitter?.getAttribute("value");
+  async function request(action: "login" | "check" | "logout" | "personal", fields?: FormData, change?: Change) {
+    if (running.current || process.env.NODE_ENV !== "development") return;
+    running.current = true;
     setBusy(true);
     report("");
+    markSaved(false);
     try {
-      const auth = await authClient();
-      if (action === "logout") {
-        const { error } = await auth.signOut({ scope: "local" });
-        if (error) return report("logoutError");
-        identify("");
-        return;
-      }
-      if (!email) {
-        const { error } = await auth.signInWithPassword({
-          email: String(fields.get("email")).trim(),
-          password: String(fields.get("password")),
-        });
-        if (error) return report(error.status === 429 ? "authLimit" : "authFailed");
-      }
-      // Only display the identity after a separate check with Supabase Auth.
-      const { data, error } = await auth.getUser();
-      if (error || !data.user?.email) {
-        client = undefined;
-        identify("");
-        return report("authUnverified");
-      }
-      identify(data.user.email);
+      const response = await fetch("/api/account", {
+        method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, change, organization:selected?.id, expectedUser:account?.id, email: fields?.get("email"), password: fields?.get("password") }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const result = await response.json();
+      if (action === "logout" && !response.ok) return report("logoutError");
+      if (action === "personal" && result.issue === "noRecord") return report("noRecord");
+      if (action === "personal" && response.ok) markSaved(true);
+      setAccount(result.account ?? null);
+      if (!result.account || action === "login") choose("");
+      if (result.issue || !response.ok) report(result.issue || "authUnverified");
     } catch {
-      if (action !== "logout") {
-        client = undefined;
-        identify("");
-      }
+      if (action !== "logout") setAccount(null);
       report(action === "logout" ? "logoutError" : "authUnverified");
     } finally {
-      const password = form.elements.namedItem("password");
-      if (password instanceof HTMLInputElement) password.value = "";
+      running.current = false;
       setBusy(false);
     }
   }
 
-  if (!configured) return <p role="alert">{t("authConfig")}</p>;
+  useEffect(() => {
+    if (process.env.NODE_ENV !== "development") return;
+    function restore() { void request("check"); }
+    restore();
+    window.addEventListener("focus", restore);
+    return () => window.removeEventListener("focus", restore);
+  }, []);
+
+  return { account, selected, choose: (id:string) => { markSaved(false); report(""); choose(id); }, request, issue, busy, saved };
+}
+
+export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>}) {
+  const { t } = useTranslation();
+  const {account, selected, choose, request, issue, busy} = session;
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const password = form.elements.namedItem("password");
+    if (password instanceof HTMLInputElement) password.value = "";
+    void request("login", fields);
+  }
   return (
-    <form className="auth-panel" method="post" onSubmit={submit}>
-      {email ? <>
-        <strong role="status">{email}</strong>
-        <p>{t("identityOnly")}</p>
-        <button type="submit" value="check" disabled={busy}>{t("recheck")}</button>
-        <button type="submit" value="logout" className="primary" disabled={busy}>{t("logout")}</button>
-      </> : <>
+    <div className="auth-panel">
+      {account ? <>
+        <strong role="status">{account.email}</strong>
+        {selected ? <>
+          <label>{t("organization")}
+            <select value={selected.id} disabled={busy} onChange={e => choose(e.target.value)}>
+              {account.organizations.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+          </label>
+          <strong className="account-role">{t("role_" + selected.role)}</strong>
+          <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
+            personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
+          {session.saved && <small role="status">{t("savedPersonal")}</small>}
+        </> : !issue && <p>{t("noOrganization")}</p>}
+        <button type="button" value="check" disabled={busy} onClick={() => request("check")}>{t("recheck")}</button>
+        <button type="button" value="logout" className="primary" disabled={busy} onClick={() => request("logout")}>{t("logout")}</button>
+      </> : <form method="post" onSubmit={submit}>
         <label>{t("authEmail")}
           <input type="email" name="email" autoComplete="username" required disabled={busy} />
         </label>
@@ -88,10 +91,10 @@ export function AuthPanel({ email, identify, busy, setBusy }: {
           <input type="password" name="password" autoComplete="current-password" required disabled={busy} />
         </label>
         <button type="submit" className="primary" disabled={busy}>{t("sign")}</button>
-      </>}
+      </form>}
       {busy && <small role="status">{t("authWait")}</small>}
       {issue && <small role="alert">{t(issue)}</small>}
       <small>{t("authScope")}</small>
-    </form>
+    </div>
   );
 }
