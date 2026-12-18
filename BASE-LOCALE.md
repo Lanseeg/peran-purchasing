@@ -66,3 +66,17 @@ join peran.purchase_order_lines l
 where not l.is_deleted
 group by o.organization_id, o.currency;
 ```
+
+## 07B.4 — exposition aux devises
+
+Le patch ajoute trois tables vides. Contrôle avant migration 15 tables dont 15 avec RLS, après migration 18 sur 18. Aucun taux initial, aucune modification des commandes. L’interface de démonstration reste indépendante.
+
+- fx_settings définit la devise de référence propre à l’organisation. L’administrateur l’initialise et peut la modifier. Aucun choix automatique selon la langue du navigateur.
+- fx_delegations permet à un administrateur d’accorder ou révoquer la saisie des taux. Seuls les acheteurs actifs peuvent utiliser une délégation. Un lecteur ne peut pas publier de taux. Une suspension bloque l’accès mais ne supprime pas la délégation. La révoquer séparément pour un retrait définitif.
+- fx_rates conserve les versions par organisation, paire de devises, période et type. Pour authenticated, pas de modification ni de suppression des taux. L’auteur et la date d’enregistrement sont imposés par la base. Les rôles privilégiés de maintenance restent à part. Les changements de paramètres et les révocations ne sont pas encore journalisés.
+- Convention de cotation : 1 unité de base vaut N unités étrangères. Diviser le montant étranger par N. Exemple fictif : 3 300 USD divisés par 1,10 donnent 3 000 EUR. Le taux de la devise de base vaut implicitement 1. Les codes sont contrôlés sur trois lettres majuscules, sans validation du référentiel ISO.
+- daily utilise la date de commande, monthly le premier du mois, budget le 1er janvier de l’année civile. Aucun report automatique d’une autre période. Un taux manquant laisse le total et les parts à null, avec les périodes à compléter. Aucun résultat signifie aucune ligne visible.
+- exposure dans src/db/exposure.mts lit les postes actifs et les agrège par devise. Utiliser uniquement avec une transaction authentifiée, restreinte à l’organisation. Les montants restent décimaux. Arrondir à l’affichage. Le scénario remplace temporairement un taux sur toute la sélection et renvoie simulated_total sans écriture. Les parts percent restent celles du calcul de référence.
+- Conserver base, kind et asOf (instant UTC avec précision microseconde) pour retrouver les versions de taux d’une analyse. La date de coupure concerne seulement les taux. Un changement des commandes peut modifier un rapport recalculé. L’archivage des rapports et des imports sera traité séparément.
+
+Ce calcul serveur n’est pas encore raccordé à l’interface. Les tests de droits utilisent une simulation locale de Supabase Auth. Ne jamais lancer le test de base jetable contre le projet hébergé.

@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import { boolean, date, integer, numeric, foreignKey, index, pgSchema, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
 
 // Supabase migrations own the DDL, checks and policies. Never migrate auth.users.
@@ -220,4 +221,37 @@ export const goodsReceipts = peran.table("goods_receipts", {
   unique().on(t.organizationId, t.sourceKey, t.documentYear, t.documentNumber, t.documentLine),
   foreignKey({ columns: [t.organizationId, t.sourceKey, t.lineId],
     foreignColumns: [purchaseOrderLines.organizationId, purchaseOrderLines.sourceKey, purchaseOrderLines.id] }),
+]).enableRLS();
+
+// 07B.4. Amounts and rates stay decimal strings until PostgreSQL does the math.
+export const fxSettings = peran.table("fx_settings", {
+  organizationId: organizationId().primaryKey(),
+  baseCurrency: text("base_currency").notNull(),
+}).enableRLS();
+
+export const fxDelegations = peran.table("fx_delegations", {
+  organizationId: uuid("organization_id").notNull(),
+  userId: uuid("user_id").notNull(),
+  grantedBy: uuid("granted_by").notNull().default(sql`auth.uid()`),
+  grantedAt: timestamp("granted_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+}, t => [
+  primaryKey({ columns: [t.organizationId, t.userId] }),
+  foreignKey({ columns: [t.organizationId, t.userId],
+    foreignColumns: [memberships.organizationId, memberships.userId] }).onDelete("cascade"),
+]).enableRLS();
+
+export const fxRates = peran.table("fx_rates", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: organizationId(),
+  baseCurrency: text("base_currency").notNull(),
+  quoteCurrency: text("quote_currency").notNull(),
+  kind: text("kind", { enum: ["daily", "monthly", "budget"] }).notNull(),
+  periodStart: date("period_start").notNull(),
+  unitsPerBase: numeric("units_per_base", { precision: 28, scale: 12 }).notNull(),
+  recordedBy: uuid("recorded_by").notNull().default(sql`auth.uid()`),
+  recordedAt: timestamp("recorded_at", { withTimezone: true, mode: "string" })
+    .notNull().default(sql`clock_timestamp()`),
+}, t => [
+  unique().on(t.organizationId, t.id),
+  unique().on(t.organizationId, t.baseCurrency, t.quoteCurrency, t.kind, t.periodStart, t.recordedAt),
 ]).enableRLS();

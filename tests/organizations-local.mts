@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import postgres from "postgres";
+import { exposure } from "../src/db/exposure.mts";
 import { mergeLine } from "../src/db/order-lines.mts";
 
 const sql = postgres({
@@ -117,8 +118,75 @@ try {
     assert.equal(await spend(),0);
     assert.equal((await tx`select item_id from peran.purchase_order_lines`)[0].item_id,item.id);
     console.log("OK · reimport, stale snapshot, correction, missing article, receipts, reversal, deletion");
+    // 07B.4 — fictional amounts only. Existing deleted purchase line must stay excluded.
+    await tx.unsafe(readFileSync("supabase/migrations/20261217234322_peran_fx.sql", "utf8")).simple();
+    const [admin, viewer] = await tx`insert into auth.users values (gen_random_uuid()), (gen_random_uuid()) returning id`;
+    await tx`insert into peran.memberships values
+      (${a.id},${admin.id},'admin',true), (${a.id},${viewer.id},'viewer',true)`;
+    for (const [currency, netAmount] of [["EUR","6000"], ["USD","3300"], ["GBP","850"]]) {
+      const [po] = await tx`insert into peran.purchase_orders
+        (organization_id,source_key,order_number,supplier_id,ordered_on,currency)
+        values (${a.id},'ERP:100',${currency},${x.id},'2026-03-15',${currency}) returning id`;
+      await mergeLine(tx, {...base,orderId:po.id,price:null,netAmount});
+    }
+    const scope = { organizationId:a.id,base:"EUR",from:"2026-01-01",through:"2026-12-31",
+      kind:"budget" as const,asOf:"2099-01-01T00:00:00Z" };
+    const identify = (user:string) => tx`select set_config('request.jwt.claim.sub', ${user}, true)`;
+    const rate = (t:typeof tx, currency:string, value:string) => t`
+      insert into peran.fx_rates(organization_id,base_currency,quote_currency,kind,period_start,units_per_base)
+      values (${a.id},'EUR',${currency},'budget','2026-01-01',${value})`;
+    await tx`set local role authenticated`;
+    await identify(admin.id);
+    await tx`insert into peran.fx_settings(organization_id,base_currency) values (${a.id},'EUR')`;
+    await rate(tx,"USD","1.10");
+    await assert.rejects(tx.savepoint(t => rate(t,"GBP","0")), {code:"23514"});
+    await assert.rejects(tx.savepoint(t => rate(t,"EUR","1")), {code:"23514"});
+    const missing = await exposure(tx,scope);
+    assert.equal(missing.length,3);
+    assert.equal(missing.find(r=>r.currency==="GBP")?.missing_periods[0],"2026-01-01");
+    assert.ok(missing.every(r=>r.portfolio_total===null && r.percent===null));
+    await identify(u.id);
+    await assert.rejects(tx.savepoint(t => rate(t,"GBP","0.85")), {code:"42501"});
+    await assert.rejects(tx.savepoint(t => t`insert into peran.fx_delegations(organization_id,user_id)
+      values (${a.id},${u.id})`), {code:"42501"});
+    await identify(admin.id);
+    await tx`insert into peran.fx_delegations(organization_id,user_id) values
+      (${a.id},${u.id}),(${a.id},${viewer.id})`;
+    await identify(viewer.id);
+    await assert.rejects(tx.savepoint(t => rate(t,"GBP","0.85")), {code:"42501"});
+    await identify(u.id);
+    await rate(tx,"GBP","0.85");
+    await assert.rejects(tx.savepoint(t=>t`update peran.fx_rates set units_per_base=1`), {code:"42501"});
+    const [cutoff] = await tx`select to_char(clock_timestamp() at time zone 'UTC',
+      'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') as stamp`;
+    const scenario = await exposure(tx,{...scope,scenario:{currency:"USD",unitsPerBase:"1.20"}});
+    assert.deepEqual(scenario.map(r=>Number(r.percent)),[60,10,30]);
+    assert.equal(Number(scenario[2].simulated_amount),2750);
+    assert.equal(Number(scenario[2].portfolio_total),10000);
+    assert.equal(Number(scenario[2].simulated_total),9750);
+    assert.equal(Number((await exposure(tx,scope))[0].portfolio_total),10000);
+    await identify(admin.id);
+    await tx`delete from peran.fx_delegations where user_id=${u.id}`;
+    await identify(u.id);
+    await assert.rejects(tx.savepoint(t => rate(t,"USD","1.20")), {code:"42501"});
+    await identify(admin.id);
+    await rate(tx,"USD","1.20");
+    assert.equal(Number((await exposure(tx,scope))[0].portfolio_total),9750);
+    assert.equal(Number((await exposure(tx,{...scope,asOf:cutoff.stamp}))[0].portfolio_total),10000);
+    for (const kind of ["daily","monthly"] as const) {
+      const start = kind==="daily" ? "2026-03-15" : "2026-03-01";
+      assert.equal((await exposure(tx,{...scope,kind}))[0].portfolio_total,null);
+      await tx`insert into peran.fx_rates(organization_id,base_currency,quote_currency,kind,period_start,units_per_base)
+        values (${a.id},'EUR','USD',${kind},${start},1.10),(${a.id},'EUR','GBP',${kind},${start},0.85)`;
+      assert.equal(Number((await exposure(tx,{...scope,kind}))[0].portfolio_total),10000);
+    }
+    await identify(v.id);
+    assert.equal((await exposure(tx,scope)).length,0);
+    await assert.rejects(tx.savepoint(t => rate(t,"USD","1.20")), {code:"42501"});
+    await tx`reset role`;
+    console.log("OK · FX missing rates, history, simulation, three periods, delegation and revocation");
     const tables = await tx`select tablename from pg_tables where schemaname='peran' and rowsecurity`;
-    assert.equal(tables.length, 15);
+    assert.equal(tables.length, 18);
     await tx`set local role authenticated`;
     await tx`select set_config('request.jwt.claim.sub', ${u.id}, true)`;
     assert.equal((await tx`select * from peran.supplier_items`).length, 2);
