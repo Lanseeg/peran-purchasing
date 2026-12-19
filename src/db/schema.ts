@@ -47,6 +47,8 @@ export const suppliers = peran.table("suppliers", {
 ]).enableRLS();
 
 export const supplierLocations = peran.table("supplier_locations", {
+  archived: boolean("archived").default(false).notNull(),
+  revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   supplierId: uuid("supplier_id").notNull(),
@@ -65,6 +67,8 @@ export const supplierLocations = peran.table("supplier_locations", {
 ]).enableRLS();
 
 export const supplierContacts = peran.table("supplier_contacts", {
+  archived: boolean("archived").default(false).notNull(),
+  revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   supplierId: uuid("supplier_id").notNull(),
@@ -86,6 +90,7 @@ export const supplierContacts = peran.table("supplier_contacts", {
 ]).enableRLS();
 
 export const families = peran.table("families", {
+  revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   name: text("name").notNull(),
@@ -95,6 +100,7 @@ export const families = peran.table("families", {
 ]).enableRLS();
 
 export const categories = peran.table("categories", {
+  revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   familyId: uuid("family_id").notNull(),
@@ -109,6 +115,7 @@ export const categories = peran.table("categories", {
 ]).enableRLS();
 
 export const subcategories = peran.table("subcategories", {
+  revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   categoryId: uuid("category_id").notNull(),
@@ -123,6 +130,8 @@ export const subcategories = peran.table("subcategories", {
 ]).enableRLS();
 
 export const items = peran.table("items", {
+  revision: integer("revision").default(1).notNull(),
+  notes: text("notes"),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
   code: text("code").notNull(),

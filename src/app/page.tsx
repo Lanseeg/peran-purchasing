@@ -318,7 +318,7 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
-                      <small>{workspace ? t(k === "supplier" && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
+                      <small>{workspace ? t((k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}
@@ -336,6 +336,11 @@ function App() {
                     </div>
                     <div className="content">
                       {workspace ? <Workspace data={workspace} panel={k} open={open}
+                        articles={{
+                          search:filter=>session.request("workspace",undefined,undefined,undefined,filter),
+                          save:canCreate ? input=>session.request("item",undefined,input) : undefined,
+                        }}
+                        classify={canCreate ? input=>session.request("segment",undefined,input) : undefined}
                         actions={{busy:authBusy,organization:workspace.id,expectedUser:identity?.id ?? "",
                           search:filter => session.request("workspace",undefined,undefined,filter),
                           edit:canCreate ? input=>session.request("editSupplier",undefined,input) : undefined}}

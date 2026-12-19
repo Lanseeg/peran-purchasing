@@ -231,3 +231,31 @@ La table supplier_locations décrit les établissements externes. Les tables sit
 Dans une fiche fournisseur, ouvrir Établissements ou Contacts pour charger les deux listes. Un nouvel établissement exige un code unique chez ce fournisseur (sensible à la casse) et un nom. Un contact exige un nom. Pour le même fournisseur et le même rattachement, l’application refuse de ressaisir le même nom et le même e-mail (sans tenir compte de la casse) avec le même téléphone. Elle ne normalise pas les formats de téléphone. En cas de coupure, rouvrir la fiche avant de réessayer.
 
 Après validation de l’écriture de données fictives, créer un établissement 0007, puis un contact général et un contact affecté à 0007. Rouvrir la fiche et vérifier les deux rattachements. Vérifier le refus du doublon et la consultation en lecture seule après archivage. Réactiver ensuite le fournisseur.
+
+## 08D — Modifier, archiver et réactiver les établissements et contacts
+
+Après 08C, simuler uniquement 20261218135013_peran_directory_updates.sql. Attendre la validation avant application. Aucune nouvelle table. Les fiches existantes démarrent actives en révision 1. Les révisions permettent de détecter un formulaire périmé, sans conserver d’historique des anciennes valeurs.
+
+Dans un fournisseur actif, les acheteurs et administrateurs hors démo peuvent modifier les coordonnées et déplacer un contact entre établissements du même fournisseur. Le code établissement reste réservé et non modifiable. Les compteurs de rubrique comprennent les archives. Le filtre Actifs est sélectionné à l’ouverture. Une fiche archivée reste consultable et doit être réactivée avant modification. Si un doublon est signalé, vérifier également les archives.
+
+Sur des données fictives après autorisation, modifier la ville et la fonction. Tenter d’archiver un établissement avec un contact actif. Vérifier le refus, puis archiver le contact et ensuite l’établissement. Dans Archivés, réactiver l’établissement avant le contact. Vérifier que le rattachement est conservé après rechargement. Pour garder le contact actif pendant la fermeture d’un site, le rattacher d’abord à un autre établissement ou au fournisseur entier.
+
+## 08E — Segmentation achats
+
+Après 08D, simuler uniquement 20261219132425_peran_segmentation.sql. Attendre la validation avant application. Le bureau connecté attend la colonne revision dans families, categories et subcategories. La migration ajoute ces trois colonnes et des règles d’écriture sans créer de table ni renommer les données existantes.
+
+Dans Familles, ouvrir une ligne pour descendre dans la branche et utiliser le chemin en haut pour remonter. Le filtre porte sur les noms au niveau affiché. Les compteurs portent sur toute la branche, même pendant le filtrage. À classer compte les articles sans sous-catégorie. La liste n’est plus limitée aux 50 premières familles. Le bureau charge tous les libellés de segmentation et leurs compteurs à chaque actualisation, sans charger l’ensemble des fiches articles.
+
+Les acheteurs et administrateurs actifs hors démo peuvent créer et renommer. Aucun déplacement ni suppression. Un renommage conserve les identifiants, les liens des articles et les règles de classement. La révision évite d’écraser un renommage concurrent. L’application compare les noms dans une même branche sans tenir compte de la casse et des espaces ordinaires répétés. Les accents restent distinctifs.
+
+Après autorisation, créer une famille fictive Hors production, une catégorie Maintenance et une sous-catégorie Entretien. Renommer Entretien en Espaces verts. Vérifier le refus de ESPACES  VERTS dans la même catégorie, puis recharger le bureau et contrôler le chemin. Les saisies réalisées depuis localhost utilisent la base configurée, potentiellement distante.
+
+## 08F — Catalogue des articles
+
+Après 08E, simuler uniquement 20261219140456_peran_items.sql et attendre validation avant application. Le bureau connecté dépend des deux nouvelles colonnes de peran.items. Les fiches existantes commencent en révision 1, sans note. Les notes sont partagées avec les membres actifs de l’organisation, lecteurs compris. Ne pas y inscrire de secrets. Seuls les acheteurs et administrateurs hors démo peuvent créer et modifier.
+
+Le code est obligatoire, unique par organisation, sensible à la casse et conservé en texte avec ses zéros initiaux. Les espaces aux extrémités sont retirés. Le code est verrouillé après la création. La désignation est obligatoire. Sélectionner un chemin complet dans la liste des sous-catégories ou laisser À classer. Une modification change le catalogue et ses compteurs sans réécrire les commandes. La révision évite d’écraser une modification concurrente et ne constitue pas un historique.
+
+La recherche porte sur les codes et désignations, avec 25 résultats par page. Les filtres restent actifs après une écriture. Si une fiche disparaît après reclassement, effacer la recherche ou choisir Tous les articles. L’archivage et les associations fournisseurs ne sont pas inclus.
+
+Après autorisation, utiliser une référence fictive libre telle que 000042. Ouvrir Familles et Articles, puis créer une fiche avec une note et un chemin existant. Vérifier le compteur, rouvrir la fiche, modifier la désignation et choisir À classer. Tester le filtre, la persistance et le refus du doublon. Une saisie depuis localhost écrit dans la base configurée, potentiellement distante.

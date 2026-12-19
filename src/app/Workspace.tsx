@@ -1,5 +1,7 @@
+import { ItemDirectory, type ItemActions } from "./ItemDirectory";
+import { Segmentation, type Classify } from "./Segmentation";
 import { useTranslation } from "react-i18next";
-import { ArrowUpRight, Download, FolderOpen } from "lucide-react";
+import { ArrowUpRight, Download } from "lucide-react";
 import type { Overview } from "../db/workspace";
 import { NewSupplier, type Creation } from "./NewSupplier";
 import { SupplierDirectory, type DirectoryActions } from "./SupplierDirectory";
@@ -16,7 +18,9 @@ const english = {
   families: ["Family", "Category", "Subcategory"],
 };
 
-export function Workspace({ data, panel, open, creation, actions }: {
+export function Workspace({ data, panel, open, creation, actions, classify, articles }: {
+  articles:ItemActions;
+  classify?:Classify;
   actions: DirectoryActions;
   creation?: Creation; data: Overview; panel: Module; open: (key: Module) => void;
 }) {
@@ -37,20 +41,13 @@ export function Workspace({ data, panel, open, creation, actions }: {
     <p>{data.counts.lines ? t("currencyScope") : t("startCatalog")}</p>
   </section>;
 
-  const rows = panel === "supplier" ? [] : data[panel];
   const csv = (i18n.language === "fr" ? headers : english)[panel].join(";") + "\r\n";
   return <section className="workspace">
     {panel === "supplier" && creation && <NewSupplier key={data.id} {...creation}/>}
-    {panel === "supplier" ? <SupplierDirectory key={data.id} data={data.supplier} actions={actions}/> : rows.length ? <>
-      <small>{t(panel)} · {rows.length} / {data.counts[panel]}</small>
-      {rows.map(r => <div className="directory-row" key={r.code || r.name}>
-        {r.code && <b>{r.code}</b>}<span>{r.name}</span>
-      </div>)}
-    </> : <div className="empty-directory">
-      <FolderOpen size={36}/>
-      <h3>{t("empty_" + panel)}</h3>
-      <p>{t("templateNote")}</p>
-    </div>}
+    {panel === "families" ? <Segmentation key={data.id} nodes={data.families} total={data.counts.item}
+      busy={actions.busy} save={classify} refresh={()=>actions.search(data.supplier.filter)}/> :
+    panel === "supplier" ? <SupplierDirectory key={data.id} data={data.supplier} actions={actions}/> :
+    <ItemDirectory key={data.id} data={data} busy={actions.busy} actions={articles}/>}
     <a className="template" download={"peran-"+panel+".csv"}
       href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+csv)}>
       <Download size={18}/>{t("blankTemplate")}

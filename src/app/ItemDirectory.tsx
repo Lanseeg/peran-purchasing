@@ -1,0 +1,110 @@
+import { useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
+import type { Item, ItemChange, ItemFilter } from "../db/items";
+import type { Overview } from "../db/workspace";
+
+export type ItemActions = {
+  search:(filter:ItemFilter)=>void;
+  save?:(change:ItemChange)=>Promise<string|void>;
+};
+
+export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;actions:ItemActions}) {
+  const {t} = useTranslation();
+  const {rows,filter,matches,pages} = data.item;
+  const [query,type] = useState(filter.query);
+  const [draft,open] = useState<Item|"new">();
+  const [issue,fail] = useState("");
+  const [notice,notify] = useState("");
+  const current = draft==="new" ? undefined : draft;
+  const nodes = new Map(data.families.map(n=>[n.id,n]));
+  const paths = new Map(data.families.filter(n=>n.level==="sub").map(leaf=>{
+    const category = nodes.get(leaf.parent!);
+    const family = nodes.get(category?.parent ?? "");
+    return [leaf.id,[family?.name,category?.name,leaf.name].join(" › ")] as const;
+  }).sort((a,b)=>a[1].localeCompare(b[1])));
+  const options = Array.from(paths,([id,path])=><option key={id} value={id}>{path}</option>);
+
+  function show(row?:Item|"new") { open(row); notify(""); fail(""); }
+  function find(next:Partial<ItemFilter>) {
+    const params = {...filter,page:1,query:query.trim(),...next};
+    show(); type(params.query); actions.search(params);
+  }
+  async function submit(form:HTMLFormElement) {
+    if (!actions.save || !draft || busy) return;
+    const values = new FormData(form);
+    const fields = {
+      code:current?.code ?? String(values.get("code")).trim(),
+      name:String(values.get("name")).trim(),
+      sub:String(values.get("sub") || "") || null,
+      notes:String(values.get("notes") || "").trim() || null,
+    };
+    const error = await actions.save(current ?
+      {...fields,operation:"edit",id:current.id,revision:current.revision} :
+      {...fields,operation:"create"});
+    if (error) { fail(error); return; }
+    show();
+    notify(fields.code);
+  }
+  if (draft) return <section className="item-book">
+    <button disabled={busy} onClick={()=>show()}><ChevronLeft size={16}/>{t("item")}</button>
+    <h2>{current?.code ?? t("addArticle")}</h2>
+    <form onSubmit={e=>{e.preventDefault();void submit(e.currentTarget);}}>
+      <fieldset disabled={busy || !actions.save}>
+        <label>{t("articleRef")}
+          <input required name="code" maxLength={80} readOnly={!!current} defaultValue={current?.code}/>
+        </label>
+        <label>{t("articleDesc")}
+          <input required name="name" maxLength={200} defaultValue={current?.name}/>
+        </label>
+        <label>{t("subLevel")}
+          <select name="sub" defaultValue={current?.sub ?? ""}>
+            <option value="">{t("unclassified")}</option>{options}
+          </select>
+        </label>
+        {!paths.size && <small>{t("noArticlePaths")}</small>}
+        <label>{t("articleNotes")}
+          <textarea name="notes" maxLength={2000} rows={4} defaultValue={current?.notes ?? ""}/>
+        </label>
+      </fieldset>
+      {issue && <strong role="alert">{t(issue)}</strong>}
+      {issue==="itemConflict" ?
+        <button type="button" disabled={busy} onClick={()=>find(filter)}>{t("refreshData")}</button> :
+        actions.save && <button className="primary" disabled={busy} type="submit">{t("saveEntry")}</button>}
+      {actions.save && <button type="button" disabled={busy} onClick={()=>show()}>{t("cancel")}</button>}
+    </form>
+  </section>;
+
+  return <section className="item-book">
+    {actions.save && <button className="primary" disabled={busy} onClick={()=>show("new")}>
+      <Plus size={16}/>{t("addArticle")}
+    </button>}
+    {notice && <small role="status">{t("articleSaved")} · {notice}</small>}
+    <form className="item-query" onSubmit={e=>{e.preventDefault();find({});}}>
+      <input type="search" maxLength={200} value={query} disabled={busy} onChange={e=>type(e.target.value)}
+        aria-label={t("articleSearch")} placeholder={t("articleSearch")}/>
+      <button disabled={busy} aria-label={t("search")}><Search size={18}/></button>
+    </form>
+    <select aria-label={t("subLevel")} disabled={busy} value={filter.scope}
+      onChange={e=>find({scope:e.target.value})}>
+      <option value="">{t("allArticles")}</option>
+      <option value="none">{t("unclassified")}</option>{options}
+    </select>
+    <small>{t("item")} · {matches} / {data.counts.item}</small>
+    {(filter.query || filter.scope) && <button disabled={busy} onClick={()=>find({query:"",scope:""})}>
+      {t("clearSearch")}
+    </button>}
+    {rows.map(row=><button className="item-row" key={row.id} disabled={busy} onClick={()=>show(row)}>
+      <b>{row.code}</b><span>{row.name}</span>
+      <small>{row.sub ? paths.get(row.sub) : t("unclassified")}</small><ChevronRight size={17}/>
+    </button>)}
+    {!matches && <p>{t(data.counts.item?"noArticleMatch":"empty_item")}</p>}
+    {pages>1 && <div className="item-pages">
+      <button disabled={busy || filter.page===1} aria-label={t("prevSup")}
+        onClick={()=>find({page:filter.page-1,query:filter.query})}><ChevronLeft/></button>
+      {filter.page} / {pages}
+      <button disabled={busy || filter.page===pages} aria-label={t("nextSup")}
+        onClick={()=>find({page:filter.page+1,query:filter.query})}><ChevronRight/></button>
+    </div>}
+  </section>;
+}
