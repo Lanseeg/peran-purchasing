@@ -1,4 +1,6 @@
 {
+  "activeOrgs": "Active organizations",
+  "addByCode": "Add by code",
   "deskSettings": "Account and settings",
   "deskUnavailable": "Data unavailable or out of date. Click to retry.",
   "deskImport": "Import a file",

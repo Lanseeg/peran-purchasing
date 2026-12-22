@@ -1,4 +1,6 @@
 {
+  "activeOrgs": "Organisations actives",
+  "addByCode": "Ajouter par code",
   "deskSettings": "Compte et paramètres",
   "deskUnavailable": "Données indisponibles ou périmées. Cliquer pour réessayer.",
   "deskImport": "Importer un fichier",

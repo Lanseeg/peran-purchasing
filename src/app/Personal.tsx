@@ -16,8 +16,6 @@ export function PersonalPanel({ personal, busy, save }: {
 }) {
   const { t, i18n } = useTranslation();
   const { light } = useContext(Display);
-  const [kind, setKind] = useState<Favorite["kind"]>("supplier");
-  const [code, setCode] = useState("");
   const [draft, setDraft] = useState<Preferences>(() => personal.preferences ?? {
     language: i18n.language === "en" ? "en" : "fr",
     theme: light ? "light" : "dark",
@@ -50,13 +48,15 @@ export function PersonalPanel({ personal, busy, save }: {
         onChange={e => setDraft({...draft,animations:e.target.checked})} /></label>
       <button className="primary" type="button" onClick={() => save({kind:"preferences",...draft})}>{t("savePersonal")}</button>
     </fieldset>
-    <details>
-      <summary>{t("favorites")} · {personal.favorites.length}</summary>
-      <p>{t("favoriteScope")}</p>
-      {personal.favorites.map(f => <button type="button" key={f.kind+":"+f.code}
-        disabled={busy} onClick={() => save({kind:f.kind,code:f.code,star:false})}>
-        ★ {f.code} · {f.name} — {t("removeFavorite")}
-      </button>)}
+  </div>;
+}
+
+export function AddFavorite({busy,save}:{busy:boolean;save:(change:Change)=>void}){
+  const {t}=useTranslation();
+  const [kind, setKind] = useState<Favorite["kind"]>("supplier");
+  const [code, setCode] = useState("");
+  return <details className="personal add-by-code">
+      <summary>{t("addByCode")}</summary>
       <form onSubmit={e => { e.preventDefault(); save({kind,code,star:true}); }}>
         <select aria-label={t("favorites")} disabled={busy} value={kind}
           onChange={e => setKind(e.target.value as Favorite["kind"])}>
@@ -66,6 +66,5 @@ export function PersonalPanel({ personal, busy, save }: {
           placeholder={t("refCode")} onChange={e => setCode(e.target.value)} />
         <button type="submit" disabled={busy || !code.trim()}>{t("addFavorite")}</button>
       </form>
-    </details>
-  </div>;
+    </details>;
 }

@@ -23,8 +23,8 @@ import { Shortcuts } from "./Shortcuts";
 import { DeskTools, StarButton } from "./DeskTools";
 import type { Focus } from "../db/purchasing";
 import { Workspace } from "./Workspace";
-import { Display } from "./Personal";
-import { AuthPanel, useAccount } from "./AuthPanel";
+import { AddFavorite, Display } from "./Personal";
+import { AuthLoader, AuthPanel, useAccount } from "./AuthPanel";
 import { useDemoSource } from "./DemoSource";
 import { demo, total, type Data } from "./spend";
 import { ProfileLibrary } from "./ProfileLibrary";
@@ -128,7 +128,14 @@ function App() {
     if(!identity && (popup==="settings" || popup==="exit")) cancel();
   },[identity?.id]);
 
+  const pressedOutside = useRef(false);
+  function outside(e:React.MouseEvent<HTMLDialogElement>){
+    const rect=e.currentTarget.getBoundingClientRect();
+    return e.target===e.currentTarget && (e.clientX<rect.left || e.clientX>rect.right ||
+      e.clientY<rect.top || e.clientY>rect.bottom);
+  }
   function cancel() {
+    pressedOutside.current=false;
     setUpload(undefined);
     sequence.current++;
     D("");
@@ -250,12 +257,6 @@ function App() {
         <b className="brand">
           PERAN <span>PURCHASING</span>
         </b>
-        {(workspace || session.unavailable) && <button className="sync-data"
-          disabled={authBusy} title={t(session.unavailable?"deskUnavailable":"refreshData")}
-          aria-label={t(session.unavailable?"deskUnavailable":"refreshData")}
-          onClick={()=>void session.request(workspace?"workspace":"check")}>
-          {session.unavailable ? <TriangleAlert className="sync-warning"/> : <RefreshCw size={20}/>}
-        </button>}
         {workspace && identity && <div className="workspace-name">
           {identity.organizations.length>1 ?
             <select aria-label={t("organization")} value={workspace.id} disabled={authBusy}
@@ -263,6 +264,12 @@ function App() {
               {identity.organizations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
             </select> : <strong>{selected?.name}</strong>}
         </div>}
+        {(workspace || session.unavailable) && <button className="sync-data"
+          disabled={authBusy} title={t(session.unavailable?"deskUnavailable":"refreshData")}
+          aria-label={t(session.unavailable?"deskUnavailable":"refreshData")}
+          onClick={()=>void session.request(workspace?"workspace":"check")}>
+          {session.unavailable ? <TriangleAlert className="sync-warning"/> : <RefreshCw size={20}/>}
+        </button>}
         {active && <button className="header-star" title={t("favorites")} aria-label={t("favorites")}
           onClick={()=>D("favorites")}><Star size={22} fill={selected?.favorites.length?"currentColor":"none"}/></button>}
         {!workspace && active && (
@@ -290,12 +297,14 @@ function App() {
         <button title={t(identity?"deskSettings":"settings")} onClick={() => D("settings")}>
           <Settings />
         </button>
-        {workspace ? <button title={t("logout")} disabled={authBusy} onClick={()=>D("exit")}><Power/></button> : active && (
+        {workspace ? <button title={t("logout")} disabled={authBusy} onClick={()=>void session.request("logout")}><Power/></button> : active && (
           <button title={t("exit")} onClick={() => D("exit")}>
             <Power />
           </button>
         )}
       </header>
+      {workspace && !popup && session.issue==="logoutError" &&
+        <p role="alert" className="logout-error">{t("logoutError")}</p>}
       {!active ? (
         <section className="welcome">
           <div className="login">
@@ -312,11 +321,6 @@ function App() {
               {t("tour")} <ArrowRight />
             </button>}
             {identity && !selected && !session.issue && <p>{t("noOrganization")}</p>}
-            {!identity && process.env.NODE_ENV === "development" && (
-              <a className="db-link" href={database ? "/" : "/demo-db"}>
-                {t(database ? "localDesk" : "dbDesk")} <ArrowRight size={16} />
-              </a>
-            )}
             <div className="pair">
               {identity
                 ? <button disabled={authBusy} onClick={() => D("settings")}>{t("deskSettings")}</button>
@@ -327,7 +331,7 @@ function App() {
                   }}>{t("logout")}</button>
                 : <button disabled={authBusy} onClick={() => D("sign")}>{t("sign")}</button>}
             </div>
-            {authBusy && !popup && <p role="status">{t("authWait")}</p>}
+            {authBusy && !popup && <AuthLoader/>}
             {session.issue && !popup && <p role="alert">{t(session.issue)}</p>}
             {session.issue==="authNetwork" && !popup && !authBusy &&
               <button onClick={()=>void session.request("check")}>{t("authRetry")}</button>}
@@ -458,7 +462,16 @@ function App() {
           e.target.value = "";
         }}
       />
-      <dialog className={popup==="erpDesk"?"erp-dialog":""} ref={dialog} onCancel={e => authBusy ? e.preventDefault() : cancel()}>
+      <dialog className={popup==="erpDesk"?"erp-dialog":""} ref={dialog}
+        onPointerDown={e=>{pressedOutside.current=outside(e);}}
+        onClick={e=>{
+          const dismiss=pressedOutside.current && outside(e);
+          pressedOutside.current=false;
+          if(!dismiss || authBusy || e.currentTarget.querySelector(".add-by-code input:valid"))return;
+          if(["favorites","help","register","exit"].includes(popup) ||
+             (popup==="tools" && !pending) || (popup==="erpDesk" && !upload)) cancel();
+        }}
+        onCancel={e => authBusy ? e.preventDefault() : cancel()}>
         <button className="close" disabled={authBusy} title={t("close")} onClick={cancel}>
           <X />
         </button>
@@ -474,6 +487,8 @@ function App() {
             <StarButton {...f}/><button disabled={authBusy} onClick={()=>jump(f,f.archived)}>
               {t(f.kind)} · {f.code} · {f.name}{f.archived && " · "+t("archivedSup")}</button>
           </div>)}
+          <AddFavorite busy={authBusy} save={change=>void session.request("personal",undefined,change)}/>
+          {session.issue && <small role="alert">{t(session.issue)}</small>}
         </div> : popup==="busy" ? <div className="wait-zone" role="status">{t("busy")}</div> :
         popup === "settings" ? (
           <>
@@ -500,13 +515,7 @@ function App() {
               {t(light ? "dark" : "light")}
             </button></>}
           </>
-        ) : popup==="exit" && workspace ? <>
-          <p>{t("deskSignOut")}</p>
-          <button className="primary" disabled={authBusy} onClick={async()=>{
-            await session.request("logout");cancel();reset(0);
-          }}>{t("logout")}</button>
-          <button disabled={authBusy} onClick={cancel}>{t("cancel")}</button>
-        </> : popup === "exit" ? (
+        ) : popup === "exit" && !workspace ? (
           <>
             <p>{t("local")}</p>
             <button

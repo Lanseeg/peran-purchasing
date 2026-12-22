@@ -71,7 +71,10 @@ export function useAccount() {
         return response.status === 409 ? "supplierConflict" : "invalidSupplier";
       if (action === "createSupplier" && !response.ok && [409,400].includes(response.status))
         return result.issue === "duplicateSupplier" ? "duplicateSupplier" : "invalidSupplier";
-      if (action === "logout" && !response.ok) return report("logoutError");
+      if (action === "logout" && !response.ok) {
+        report("logoutError");
+        return "logoutError";
+      }
       if (action === "personal" && result.issue === "noRecord") return report("noRecord");
       if (action === "personal" && response.ok) markSaved(true);
       if ((action === "item" || action === "segment" || action === "workspace" || action === "createSupplier" || action === "editSupplier") && scope &&
@@ -115,6 +118,13 @@ export function useAccount() {
   return { account, selected, workspace, leave, unavailable, warn, switchOrg: (id:string) => request("workspace",undefined,undefined,undefined,undefined,id), request, issue, busy, saved };
 }
 
+export function AuthLoader(){
+  const {t}=useTranslation();
+  return <span className="auth-loader" role="status" aria-label={t("authWait")}>
+    <i/><i/><i/>
+  </span>;
+}
+
 export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>}) {
   const { t } = useTranslation();
   const {account, selected, request, issue, busy} = session;
@@ -131,6 +141,7 @@ export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>})
       {account ? <>
         <strong role="status">{account.email}</strong>
         {selected ? <>
+          <small>{t("activeOrgs")} · {account.organizations.length}</small>
           <strong>{selected.name}</strong>
           <strong className="account-role">{t("role_" + selected.role)}</strong>
           <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
@@ -147,7 +158,7 @@ export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>})
         </label>
         <button type="submit" className="primary" disabled={busy}>{t("sign")}</button>
       </form>}
-      {busy && <small role="status">{t("authWait")}</small>}
+      {busy && <AuthLoader/>}
       {issue && <small role="alert">{t(issue)}</small>}
       <small>{t("authScope")}</small>
     </div>
