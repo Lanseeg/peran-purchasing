@@ -18,7 +18,7 @@ export async function itemDirectory(tx:TransactionSql, org:string, input?:Partia
   const pages = Math.max(1,Math.ceil(matches/25));
   const page = Math.max(1,Math.min(pages,requested));
   const rows = await tx<Item[]>`select id,code,name,subcategory_id as sub,notes,revision
-    from peran.items where ${where} order by code limit 25 offset ${(page-1)*25}`;
+    from peran.items where ${where} order by (code=${query}) desc,code limit 25 offset ${(page-1)*25}`;
   return {rows,matches,pages,filter:{query,scope,page}};
 }
 

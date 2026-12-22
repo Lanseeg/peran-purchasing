@@ -35,16 +35,20 @@ export type View = {
   year: string;
   select: (s: string) => void;
 };
-export function Spend({ data, filtered, year, select }: View) {
+export function Spend({ data, filtered, year, select, visit }: View) {
   const { t } = useTranslation(),
     money = useMoney();
   const { chart } = useContext(Display);
+  const [mode,setMode] = useState(chart);
+  const flip = ()=>setMode(mode==="amount"?"percent":"amount");
+  const [selected,pick] = useState<string>();
   const [key, K] = useState<"supplier" | "category">("category");
   const years = group(data, "year"),
     max = Math.max(1, ...years.map((a) => a[1]));
   const sum = total(filtered),
     parts = group(filtered, key);
-  if (parts.length > 6)
+  const compact = parts.length>6 && selected===undefined;
+  if (compact)
     parts.splice(5, Infinity, [
       t("other"),
       parts.slice(5).reduce((a, b) => a + b[1], 0),
@@ -54,7 +58,7 @@ export function Spend({ data, filtered, year, select }: View) {
     .map(([, n], i) => {
       const a = start;
       start += (100 * n) / (sum || 1);
-      return palette[i] + " " + a + "% " + start + "%";
+      return palette[i%palette.length] + " " + a + "% " + start + "%";
     })
     .join(",");
   return (
@@ -62,7 +66,7 @@ export function Spend({ data, filtered, year, select }: View) {
       <div className="headline">
         <div>
           <small>{t("portfolio")}</small>
-          <h1><Amount cents={sum} format={money} /></h1>
+          <h1><button onClick={flip} title={t("flipShare")}><Amount cents={sum} format={money} /></button></h1>
         </div>
         <select
           aria-label={t("year")}
@@ -94,7 +98,7 @@ export function Spend({ data, filtered, year, select }: View) {
         <select
           aria-label={t("split")}
           value={key}
-          onChange={(e) => K(e.target.value as typeof key)}
+          onChange={(e) => {pick(undefined);K(e.target.value as typeof key);}}
         >
           <option value="category">{t("category")}</option>
           <option value="supplier">{t("supplier")}</option>
@@ -114,16 +118,30 @@ export function Spend({ data, filtered, year, select }: View) {
         </div>
         <div>
           {parts.map(([x, v], i) => (
-            <div className="legend" key={i}>
-              <i style={{ background: palette[i] }} />
-              <span>{x}</span>
-              <b>{chart === "amount" ? money(v) : (sum ? ((v * 100) / sum).toFixed(1) : 0) + "%"}</b>
+            <div className="legend click-legend" key={i}>
+              <i style={{ background: palette[i%palette.length] }} />
+              <button onClick={()=>compact && i===5 ? pick("") : key==="supplier" ? visit("supplier",x) : pick(selected===x ? undefined : x)}>{x}</button>
+              <button title={t("flipShare")} onClick={flip}>{mode === "amount" ? money(v) : (sum ? ((v * 100) / sum).toFixed(1) : 0) + "%"}</button>
             </div>
           ))}
         </div>
       </div>
+      {selected && <div className="local-items"><h3>{selected}</h3>
+        {group(filtered.filter(row=>row.category===selected),"item").map(([name,value])=>
+          <button key={name} className="entry" onClick={()=>visit("item",name)}><span>{name}</span>{money(value)}</button>)}
+      </div>}
     </>
   );
+}
+export function LocalFavorites({data,visit}:Pick<View,"data"|"visit">) {
+  const {t}=useTranslation();
+  const items=useFavorites(data,"item").favorites;
+  const suppliers=useFavorites(data,"supplier").favorites;
+  return <div className="desk-list">
+    {!items.size && !suppliers.size && <p>{t("noFavorites")}</p>}
+    {(["item","supplier"] as const).map(k=>Array.from(k==="item"?items:suppliers,n=>
+      <button key={k+n} onClick={()=>visit(k,n)}>★ {t(k)} · {n}</button>))}
+  </div>;
 }
 export function Breakdown({ title, rows, onOpen }: {
   onOpen?: (name: string) => void;
@@ -239,18 +257,20 @@ function Directory({
             <Breakdown title={t("byYear")} rows={group(subset, "year")} />
           </div>
           {visible.map(([x, v]) => (
+            <div className="star-row" key={x}>
+            <button className="quick-star" aria-pressed={favorites.has(x)} onClick={()=>toggle(x)}
+              aria-label={t(favorites.has(x)?"removeFavorite":"addFavorite")+" · "+x}>
+              <Star size={18} fill={favorites.has(x)?"currentColor":"none"}/></button>
             <button
               className="entry"
-              key={x}
               aria-pressed={x === selected[0]}
               onClick={() => C(x)}
             >
               <span>
-                {favorites.has(x) && <span className="favorite-mark" aria-label={t("favorites")} role="img">★ </span>}
                 {x}
               </span>
               <b>{money(v)}</b>
-            </button>
+            </button></div>
           ))}
           {rows.length > 6 && (
             <div className="headline">

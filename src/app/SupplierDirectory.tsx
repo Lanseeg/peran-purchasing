@@ -1,5 +1,7 @@
+import { DeskTools, SpendView, StarButton } from "./DeskTools";
+import { Sourcing } from "./Sourcing";
 import { SupplierPeople } from "./SupplierPeople";
-import { useState } from "react";
+import { useState, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { Archive, ChevronLeft, ChevronRight, Pencil, RotateCcw, Search } from "lucide-react";
 import type { Overview } from "../db/workspace";
@@ -13,12 +15,13 @@ export type DirectoryActions = {
 
 export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; actions:DirectoryActions}) {
   const { t } = useTranslation();
+  const {target:initialCode} = useContext(DeskTools);
   const { filter, rows, pages, matches } = data;
   const {search, edit, organization, expectedUser} = actions;
   const [loading,lock] = useState(false);
   const busy = actions.busy || loading;
   const [query, type] = useState(filter.query);
-  const [record, select] = useState<Supplier>();
+  const [record, select] = useState<Supplier|undefined>(()=>rows.find(r=>r.code===initialCode));
   const [operation, setOperation] = useState<Edit["operation"]>();
   const [name, rename] = useState("");
   const [error, fail] = useState("");
@@ -49,6 +52,9 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
         <span>{t("linkedItems")} <b>{record.articles}</b></span>
         <span>{t("linkedOrders")} <b>{record.orders}</b></span>
       </div>
+      {!stale && !operation && <SpendView focus={{kind:"supplier",code:record.code}}/>}
+      {!stale && !operation && <Sourcing key={"sources-"+expectedUser} side="supplier" code={record.code}
+        organization={organization} expectedUser={expectedUser} busy={busy}/>}
       {!stale && !operation && <SupplierPeople key={expectedUser} record={record}
         organization={organization} expectedUser={expectedUser} writable={!!edit} busy={busy} lock={lock}/>}
       {stale ? <>
@@ -85,9 +91,9 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
     </div>
     {notice && <p role="status">{notice}</p>}
     {filter.query && <button disabled={busy} onClick={()=>find({query:""})}>{t("clearSearch")} · {filter.query}</button>}
-    {rows.map(row=><button key={row.code} disabled={busy} className="directory-row" onClick={()=>select(row)}>
+    {rows.map(row=><div className="star-row" key={row.code}><StarButton kind="supplier" code={row.code}/><button disabled={busy} className="directory-row" onClick={()=>select(row)}>
       <b>{row.code}</b><span>{row.name}</span><ChevronRight size={17}/>
-    </button>)}
+    </button></div>)}
     {!rows.length && <p>{t(filter.query?"noMatchSup":filter.archived?"noArchiveSup":"empty_supplier")}</p>}
     {pages>1 && <div className="supplier-pages">
       <button disabled={busy || filter.page===1} title={t("prevSup")} onClick={()=>find({page:filter.page-1})}><ChevronLeft/></button>

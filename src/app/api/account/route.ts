@@ -2,6 +2,11 @@ import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connect } from "../../../db/connection.mts";
+import { purchasing } from "../../../db/purchasing";
+import { profileLibrary } from "../../../db/profile-library";
+import { itemMatch } from "../../../db/item-match";
+import { orderBook } from "../../../db/order-book";
+import { sourcing } from "../../../db/sourcing";
 import { saveItem } from "../../../db/items";
 import { saveSegment } from "../../../db/segments";
 import { partners } from "../../../db/partners";
@@ -52,7 +57,7 @@ export async function POST(request: Request) {
           !body.email.trim() || !body.password) return reply({ issue: "authFailed" }, 400);
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (error || !user?.email || user.is_anonymous) {
@@ -64,12 +69,49 @@ export async function POST(request: Request) {
     try {
       const { db, close } = connect();
       try {
-        if (body.action === "partners") {
+        if (body.action==="profiles") {
+          if (body.expectedUser!==user.id) throw Error("DENIED");
+          return reply(await db.$client.begin(body.change?"read write":"read only",async tx=>{
+            const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if(!org) throw Error("DENIED");
+            return profileLibrary(tx,{id:org.id,role:org.role},body.change);
+          }));
+        }
+        if (body.action==="matchItem") {
+          if (body.expectedUser!==user.id || (body.demo===true && body.code!==undefined)) throw Error("DENIED");
+          const result = await db.$client.begin(body.code===undefined?"read only":"read write",async tx=>{
+            const org = (await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if (!org) throw Error("DENIED");
+            if (body.demo===true) return null;
+            return itemMatch(tx,{organization:org.id,role:org.role},body);
+          });
+          return reply(result ?? await db.$client.begin("read only",async tx=>
+            itemMatch(tx,{demo:true},{line:body.line})));
+        }
+        if (body.action === "orders" || body.action === "purchasing") {
+          if (body.expectedUser !== user.id) throw Error("DENIED");
+          const mode = "isolation level repeatable read read only";
+          const result = await db.$client.begin(mode, async tx => {
+            const org = (await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if (!org) throw Error("DENIED");
+            if (body.demo===true) return null;
+            if (body.action==="purchasing") return purchasing(tx,{organization:org.id},body.slice,body.currency);
+            return orderBook(tx,{organization:org.id},body.filter,body.focus);
+          });
+          // Separate transaction with fixed demo identifiers only, as in /demo-db.
+          const book = result ?? await db.$client.begin(mode,async tx=>{
+            if (body.action==="purchasing") return purchasing(tx,{demo:true},body.slice,body.currency);
+            return orderBook(tx,{demo:true},body.filter,body.focus);
+          });
+          return reply({book});
+        }
+        if (body.action === "sourcing" || body.action === "partners") {
           if (body.expectedUser !== user.id) throw Error("DENIED");
           const details = await db.$client.begin(body.change ? "read write" : "isolation level repeatable read read only", async tx => {
             const org = (await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
             if (!org || (body.change && (!["admin","buyer"].includes(org.role) ||
               org.id === "dd08d32b-78fb-4666-a68d-5b63a633c701"))) throw Error("DENIED");
+            if (body.action==="sourcing") return sourcing(tx,org.id,org.role,body);
             return partners(tx,org.id,body.code,body.revision,body.change);
           });
           return reply({details});
@@ -112,6 +154,12 @@ export async function POST(request: Request) {
         return reply({issue:"restoreLocationFirst"}, 409);
       if (error instanceof Error && error.message === "STALE_ENTRY")
         return reply({issue:"entryConflict"}, 409);
+      if (error instanceof Error && error.message === "INVALID_SOURCE")
+        return reply({issue:"invalidSource"},400);
+      if (error instanceof Error && error.message === "STALE_SOURCE")
+        return reply({issue:"staleSource"},409);
+      if (error instanceof Error && error.message === "SITE_EXISTS")
+        return reply({issue:"siteExists"},409);
       if (error instanceof Error && error.message === "INVALID_ITEM")
         return reply({issue:"invalidItem"}, 400);
       if (error instanceof Error && error.message === "DUPLICATE_ITEM")
@@ -124,6 +172,7 @@ export async function POST(request: Request) {
         return reply({issue:"duplicateSegment"}, 409);
       if (error instanceof Error && error.message === "STALE_SEGMENT")
         return reply({issue:"segmentConflict"}, 409);
+      if (error instanceof Error && error.message === "PROFILE_CONFLICT") return reply({},409);
       if (error instanceof Error && error.message === "INVALID_ENTRY")
         return reply({issue:"invalidEntry"}, 400);
       if (error instanceof Error && error.message === "DUPLICATE_ENTRY")

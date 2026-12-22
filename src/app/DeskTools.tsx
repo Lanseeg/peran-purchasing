@@ -1,0 +1,124 @@
+import { createContext, useContext, useEffect, useState } from "react";
+import { Star } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import type { Favorite } from "./Personal";
+import type { Focus, Report, Slice } from "../db/purchasing";
+import { Display } from "./Personal";
+import { OrderBook } from "./OrderBook";
+
+type Tools = {
+  update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
+  star:(entry:Focus,add:boolean)=>void; list:(sub:string)=>void;
+  jump:(entry:Focus,archived?:boolean)=>void;
+};
+export const DeskTools = createContext<Tools>(null!);
+
+export function StarButton({kind,code}:Focus) {
+  const {favorites,star,busy} = useContext(DeskTools);
+  const {t}=useTranslation();
+  const saved = favorites.some(f=>f.kind===kind && f.code===code);
+  return <button type="button" className="quick-star" aria-pressed={saved} disabled={busy}
+    aria-label={t(saved?"removeFavorite":"addFavorite")+" · "+code}
+    onClick={()=>star({kind,code},!saved)}><Star size={19} fill={saved?"currentColor":"none"}/></button>;
+}
+
+type Step = {label:string;slice:Slice};
+const colors = ["#f58540","#3cbcb2","#728fda","#c787bc","#dcb053","#76ac75"];
+export function SpendView({focus,empty=false}:{focus?:Focus;empty?:boolean}) {
+  const {organization,expectedUser,currency,jump,busy,update} = useContext(DeskTools);
+  const {t,i18n} = useTranslation();
+  const [demo,choose] = useState(!focus && empty);
+  const [steps,navigate] = useState<Step[]>([]);
+  const {chart} = useContext(Display);
+  const [percent,toggle] = useState(chart==="percent");
+  useEffect(()=>toggle(chart==="percent"),[chart]);
+  const [orders,open] = useState(false);
+  const [retry,reload] = useState(0);
+  const [failed,fail] = useState(false);
+  const [report,set] = useState<Report>();
+  const slice = steps.at(-1)?.slice ?? {};
+  const target = slice.focus ?? focus;
+  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,focus:target}});
+  useEffect(()=>{
+    const request = new AbortController();
+    const timeout = setTimeout(()=>{fail(true);request.abort();},20000);
+    set(undefined); fail(false);
+    fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body,signal:request.signal})
+      .then(async r=>{
+        if (!r.ok) throw Error();
+        const data = await r.json();
+        if (!request.signal.aborted) set(data.book);
+      }).catch(()=>{if (!request.signal.aborted) fail(true);}).finally(()=>clearTimeout(timeout));
+    return ()=>{clearTimeout(timeout);request.abort();};
+  },[body,retry,update]);
+  const locale = i18n.language==="fr"?"fr-FR":"en-GB";
+  const amount = (v:string,c:string)=>new Intl.NumberFormat(locale,{style:"currency",currency:c,
+    minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v));
+  function go(next:Step[]) { set(undefined);navigate(next);reload(n=>n+1); }
+  if (orders) return <OrderBook organization={organization} expectedUser={expectedUser}
+    initial={demo} focus={target} close={()=>open(false)}/>;
+  return <section className="spend-view">
+    {!focus && <div className="source-tabs">
+      {[false,true].map(sample=><button key={String(sample)} aria-pressed={demo===sample}
+        onClick={()=>{choose(sample);go([]);}}>{sample?"Hermin Co. · "+t("demo"):t("poOwn")}</button>)}
+    </div>}
+    {demo && <small className="demo-caption">{t("poSample")}</small>}
+    {steps.length>0 && <div className="trail">
+      <button onClick={()=>go([])}>{t("portfolio")}</button>
+      {steps.map((step,i)=><button key={i} onClick={()=>go(steps.slice(0,i+1))}>› {step.label}</button>)}
+    </div>}
+    {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
+    !report ? <div role="status" className="wait-zone">{t("poLoading")}</div> : <>
+      {!report.totals.length && <p>{t(focus?"noLinkedOrders":"ownEmpty")}</p>}
+      {report.totals[0]?.fallback && <small>{t("rateGap")}</small>}
+      {report.totals.map(total=>{
+        const parts = report.rows.filter(r=>r.currency===total.currency);
+        const denom = Number(total.amount);
+        const ratio = (value:string)=>denom ? Number(value)*100/denom : 0;
+        let edge=0;
+        const stops = parts.map((r,i)=>{
+          const start=edge; edge+=ratio(r.amount);
+          return colors[i%colors.length]+" "+start+"% "+edge+"%";
+        });
+        return <section key={total.currency} className="spend-slice">
+          <small>{t("orderedSpend")}</small>
+          <button className="sum-button" title={t("flipShare")} onClick={()=>toggle(!percent)}>
+            {amount(total.amount,total.currency)}<span>{percent?total.currency:"%"}</span>
+          </button>
+          <small>{total.orders} {t("orders")} · {total.lines} {t("orderLines")}</small>
+          {parts.length>1 && denom>0 && parts.every(r=>Number(r.amount)>=0) &&
+            <div className="share-wheel" aria-hidden style={{background:"conic-gradient("+stops.join(",")+")"}}>
+              <b>{parts.length}</b>
+            </div>}
+          <strong>{t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind)}</strong>
+          <div className="share-list">
+            {parts.map((r,i)=>{
+              const label = r.name ? [r.code,r.name].filter(Boolean).join(" · ") : t("unclassified");
+              const next = report.kind==="category" ? {category:r.id} :
+                report.kind==="sub" ? {...slice,sub:r.id} : {focus:{kind:report.kind as Focus["kind"],code:r.code}};
+              return <div key={r.id}>
+                <i style={{background:colors[i%colors.length]}}/>
+                <button disabled={busy || (r.id==="none" && ["item","supplier"].includes(report.kind))}
+                  onClick={()=>go([...steps,{slice:next,label}])}>{label}</button>
+                <button title={t("flipShare")} onClick={()=>toggle(!percent)}>
+                  {percent ? denom ? ratio(r.amount).toLocaleString(locale,{maximumFractionDigits:2})+" %" : "—" :
+                    amount(r.amount,r.currency)}
+                </button>
+              </div>;
+            })}
+          </div>
+        </section>;
+      })}
+      {!!report.totals.length && !report.totals[0].fallback && <small>{t("rateBasis")}</small>}
+      {target && !demo && report.linked.length>0 && <>
+        <strong>{t(target.kind==="item"?"sourceVendors":"linkedItems")}</strong>
+        <div className="source-links">{report.linked.map(l=><button key={l.code} disabled={busy}
+          onClick={()=>jump({kind:target.kind==="item"?"supplier":"item",code:l.code},l.archived)}>
+          {l.code} · {l.name}{l.archived && " · "+t("archivedSup")}
+          <small>{report.rows.filter(r=>r.code===l.code).map(r=>amount(r.amount,r.currency)).join(" / ") || t("noLinkedOrders")}</small>
+        </button>)}</div>
+      </>}
+    </>}
+    {(!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
+  </section>;
+}

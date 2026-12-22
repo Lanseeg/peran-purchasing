@@ -259,3 +259,45 @@ Le code est obligatoire, unique par organisation, sensible à la casse et conser
 La recherche porte sur les codes et désignations, avec 25 résultats par page. Les filtres restent actifs après une écriture. Si une fiche disparaît après reclassement, effacer la recherche ou choisir Tous les articles. L’archivage et les associations fournisseurs ne sont pas inclus.
 
 Après autorisation, utiliser une référence fictive libre telle que 000042. Ouvrir Familles et Articles, puis créer une fiche avec une note et un chemin existant. Vérifier le compteur, rouvrir la fiche, modifier la désignation et choisir À classer. Tester le filtre, la persistance et le refus du doublon. Une saisie depuis localhost écrit dans la base configurée, potentiellement distante.
+
+## 08G — Multisourcing et historique des conditions
+
+Après 08F, simuler uniquement 20261219141643_peran_sourcing.sql. Attendre la validation avant application. La migration crée peran.sourcing_terms avec RLS et autorise des insertions ciblées dans sites, supplier_sites et supplier_items. Aucun site ni tarif n’est créé pendant la migration. Les liens existants sans conditions restent consultables.
+
+Ouvrir une fiche Article enregistrée, puis Sources et tarifs. S’il manque un site acheteur, un administrateur peut en créer un pour son organisation. Ce site interne est distinct des établissements du fournisseur. Les acheteurs et administrateurs hors démo peuvent associer un fournisseur actif à cet article pour un site acheteur et enregistrer les premières conditions en une transaction. La liste propose 25 fournisseurs à la fois. Rechercher par code exact ou nom pour affiner. Chaque couple article et site accepte plusieurs fournisseurs. La référence fournisseur facultative reste fixe pour ce lien. La fiche fournisseur permet la consultation inverse avec Articles et tarifs. Les membres actifs, lecteurs compris, voient les tarifs de leur organisation.
+
+Le prix est par unité, en EUR, USD ou GBP, sans conversion. Saisir un nombre positif avec un point ou une virgule, sans séparateur de milliers, avec six décimales au maximum. MOQ et multiple sont facultatifs, dans la même unité. Le statut préférentiel exige une qualification approuvée et peut concerner plusieurs sources. Les choix sont informatifs et ne pilotent pas les commandes.
+
+Nouvelles conditions ajoute une version complète, applicable dès l’enregistrement. La fin de validité facultative est inclusive en UTC. Une version expirée reste signalée et ne réactive pas la précédente. Ni programmation à une date future ni modification des anciennes versions. L’historique est chargé à la demande en ouvrant la rubrique. Cliquer à nouveau sur son titre pour actualiser après une modification dans une autre fenêtre. Les commandes et les montants passés ne sont pas recalculés.
+
+Après validation des écritures de test, utiliser des fiches fictives, créer un site si nécessaire et saisir 12,50 EUR par KG puis 13,25 via Nouvelles conditions. Vérifier les deux versions depuis les deux fiches. Ajouter un autre fournisseur sur le même site et vérifier que chaque source conserve ses propres tarifs. Le bureau local utilise la base configurée, potentiellement distante.
+
+## 09A — Explorer les commandes
+
+Appliquer après 08G. Aucune migration, aucune nouvelle dépendance. Depuis le bureau connecté en développement, ouvrir Dépenses puis Explorer les commandes. Choisir Mon organisation pour consulter les postes visibles dans l’organisation active, ou Hermin Co. pour tester les données fictives. Les deux lectures sont distinctes. Les filtres ne permettent pas de choisir librement une autre organisation. La démo est limitée côté serveur à Hermin Co. et DEMO:100. Le module ne modifie aucune donnée.
+
+Les filtres portent sur les postes actifs uniquement. La recherche accepte numéro de commande, fournisseur, site, code ou désignation. Les montants nets signés sont calculés sur toutes les pages et séparés par devise, sans conversion aux taux de la page /demo-check. Les quantités réceptionnées incluent les annulations et restent séparées par unité. Plusieurs mouvements ne multiplient pas le montant commandé. Un tiret indique une donnée absente.
+
+Vérifier sur Hermin Co. les 80 commandes et 160 postes répartis sur 8 pages. Sans code source sélectionne 16 postes avec la désignation OP tournage bague PP-121, déjà associés à PP-121. Sans article associé ne sélectionne aucun poste. En combinant 2026 et tournage, attendre 4 postes. Déplier un poste puis afficher sa commande entière pour retrouver les deux postes actifs du même numéro et de la même source ERP. Revenir aux résultats. Le choix de la source ou la réinitialisation relance la lecture. Une organisation sans commandes reste vide.
+
+Aucun nouvel import, rapprochement automatique ou service utilisateur dans cette étape. Les données de démonstration sont celles déjà chargées par 07.
+
+## 09B — Navigation, favoris et analyse des achats
+
+Appliquer sur 09A. Aucune migration ni dépendance à ajouter. Dans le bureau connecté, Dépenses sélectionne Hermin Co. si l’organisation n’a aucun poste actif lors de l’ouverture. Le bandeau indique la démo. Le catalogue et les favoris du bureau connecté restent ceux de l’organisation. Le bouton Mon organisation permet de revenir à ses propres chiffres. Utiliser le bureau de démo pour le catalogue fictif.
+
+Cliquer sur un libellé pour descendre de la catégorie vers la sous-catégorie, les articles puis les fournisseurs. Les montants correspondent au net commandé hors postes supprimés, toutes années confondues. Cliquer sur un chiffre de la répartition pour basculer entre montants et parts de la branche. Les parts ne sont pas définies quand le total est nul. Le graphique circulaire est masqué pour les montants négatifs. Le fil permet de remonter. Les fiches donnent accès aux commandes du code exact et aux partenaires associés, même sans commande. La commande entière reste consultable depuis chaque poste. Les tarifs négociés et les réceptions ne sont pas ajoutés aux dépenses.
+
+Dans Mon compte, choisir EUR, USD ou GBP. Les analyses du bureau utilisent le dernier taux budgétaire de chaque exercice via EUR. Si un taux manque, le périmètre affiché est ventilé en devises d’origine, sans addition de devises différentes. Les postes de commande restent dans leur devise. Les montants des fichiers locaux sont en euros.
+
+Dans Familles, le dernier niveau ouvre Articles avec le filtre de sous-catégorie. Les étoiles des listes enregistrent les favoris du compte dans l’organisation. Favoris permet de rouvrir une fiche. Les favoris de démonstration sont locaux. Les imports CSV ou XLSX depuis le bureau restent temporaires dans cet onglet. Le format est celui du modèle local (2 Mo, 5 jeux maximum). Après validation de l’aperçu, le bureau local remplace la vue connectée. Le bouton maison recharge l’organisation et efface les jeux locaux. Ne pas importer de données confidentielles. Aucun chargement de fichier vers PostgreSQL.
+
+Contrôler la démo avec 80 commandes et 160 postes, 10 620 000 EUR ou 11 682 000 USD. Explorer Logistics, Transport, PP-100, puis les 16 postes associés. Tester les deux étoiles sur des fiches fictives de son organisation. Pour la suite, prévoir une analyse Pareto ABC cumulée par famille et catégorie, distincte du classement par montant fourni ici.
+
+## 09C — Quantités et réceptions
+
+Patch indépendant de 09B.1, applicable après 09B. Aucun changement de schéma ni écriture. Dans Dépenses, ouvrir Explorer les commandes et choisir le filtre des réceptions. Le détail affiche les mouvements nets par unité. Le résumé porte sur toutes les pages du périmètre filtré. L’ouverture d’une commande entière reprend tous ses postes actifs.
+
+Le reste est calculé par poste avec le maximum entre zéro et la quantité commandée moins les réceptions nettes. Les annulations réduisent le reçu. Les excédents sont isolés et ne compensent pas d’autres postes. Les unités différentes ne sont jamais additionnées. Si la quantité commandée est nulle, si une réception utilise une unité différente ou si le reçu net est négatif, le poste est signalé à vérifier. Les soldes agrégés de l’unité concernée sont alors masqués pour éviter un total incomplet.
+
+Ce solde théorique suppose des mouvements à jour et ne tient pas compte des clôtures manuelles de livraison dans l’ERP. Sans réception enregistrée, tout le poste positif est considéré restant. Il ne s’agit pas d’une mesure des retards. Dans la démo Hermin Co., les 160 postes sont entièrement réceptionnés. Les tests PostgreSQL locaux couvrent également les cas partiels, les annulations, les excédents et les unités incohérentes.

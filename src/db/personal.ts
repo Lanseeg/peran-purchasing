@@ -8,11 +8,13 @@ export async function savePersonal(tx: TransactionSql, org: string, input: unkno
     const { theme, language, animations, chart } = p;
     if ((theme !== "light" && theme !== "dark") || (language !== "fr" && language !== "en") ||
         typeof animations !== "boolean" || (chart !== "percent" && chart !== "amount")) throw Error("INVALID");
-    // Omit layout and currency so later modules can modify them independently.
+    const currency = p.currency;
+    if (currency!==undefined && currency!=="EUR" && currency!=="USD" && currency!=="GBP") throw Error("INVALID");
     await tx`insert into peran.user_preferences
-      (organization_id,user_id,theme,language,animations,chart_mode)
-      values (${org},auth.uid(),${theme},${language},${animations},${chart})
+      (organization_id,user_id,theme,language,animations,chart_mode,display_currency)
+      values (${org},auth.uid(),${theme},${language},${animations},${chart},${currency ?? null})
       on conflict (organization_id,user_id) do update set
+        display_currency=coalesce(excluded.display_currency,peran.user_preferences.display_currency),
         theme=excluded.theme, language=excluded.language,
         animations=excluded.animations, chart_mode=excluded.chart_mode`;
     return;

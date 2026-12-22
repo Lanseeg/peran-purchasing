@@ -4,7 +4,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { i18n, languages } from "./i18n";
 import {
   Settings,
-  Power, RefreshCw, Home,
+  Power, RefreshCw, Home, Star,
   CircleHelp,
   Sun,
   Moon,
@@ -19,15 +19,19 @@ import {
   Download,
   Languages,
 } from "lucide-react";
+import { DeskTools, StarButton } from "./DeskTools";
+import type { Focus } from "../db/purchasing";
 import { Workspace } from "./Workspace";
 import { Display } from "./Personal";
 import { AuthPanel, useAccount } from "./AuthPanel";
 import { useDemoSource } from "./DemoSource";
 import { demo, total, type Data } from "./spend";
+import { ProfileLibrary } from "./ProfileLibrary";
+import type { Profile } from "../imports/models.ts";
 import { ingest, sample } from "./import";
 import { CatalogProvider } from "./Families";
 import { keys, modules, type Module } from "./registry";
-import { useMoney } from "./analytics";
+import { LocalFavorites, useMoney } from "./analytics";
 import { useDesktop } from "./useDesktop";
 type Dataset = { data: Data; name: string };
 export default function Page() {
@@ -59,6 +63,8 @@ function App() {
     [year, Y] = useState(""),
     [pending, B] = useState<Dataset>(),
     [error, E] = useState("");
+  // Only an explicit desktop shortcut calls attention to a window.
+  const [cue,signal] = useState<{key:Module;id:number}>();
   const [windows, W] = useState<Module[]>(["spend", "supplier"]),
     [mini, M] = useState<Module[]>([]);
   const dialog = useRef<HTMLDialogElement>(null),
@@ -101,7 +107,11 @@ function App() {
     if (popup) dialog.current?.showModal();
     else dialog.current?.close();
   }, [popup]);
+  const [upload,setUpload] = useState<File>();
+  const [profiles,saveProfiles] = useState<Profile[]>([]);
+  useEffect(()=>{saveProfiles([]);setUpload(undefined);},[workspace?.id,identity?.id]);
   function cancel() {
+    setUpload(undefined);
     sequence.current++;
     D("");
     B(undefined);
@@ -118,8 +128,13 @@ function App() {
     cancel();
     A(true);
   }
-  async function load(f?: File) {
-    if (!f || workspace || !demoOpen) return;
+  function load(f?: File) {
+    if (!active || !f) return;
+    setUpload(f);D("erpDesk");
+  }
+  async function legacy(f:File) {
+    setUpload(undefined);
+    if (!f || !active) return;
     if (sets.length >= 5) {
       E("max");
       D("tools");
@@ -140,7 +155,22 @@ function App() {
       D("tools");
     }
   }
+  async function jump(entry:Focus,archived=false) {
+    if (!workspace || authBusy) return;
+    const {kind,code} = entry;
+    const error = kind==="item"
+      ? await session.request("workspace",undefined,undefined,undefined,{query:code,scope:"",page:1})
+      : await session.request("workspace",undefined,undefined,{query:code,archived,page:1});
+    if (error) return;
+    cancel();visit(kind,code);
+  }
+  async function list(sub:string) {
+    if (!workspace || authBusy) return;
+    const error = await session.request("workspace",undefined,undefined,undefined,{query:"",scope:sub,page:1});
+    if (!error) visit("item","");
+  }
   function open(key: Module) {
+    signal(previous => ({key,id:(previous?.id ?? 0)+1}));
     desk.focus(key);
     M(mini.filter((x) => x !== key));
     W([key, ...windows.filter((x) => x !== key)]);
@@ -173,11 +203,14 @@ function App() {
   );
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
-    <div
+    <DeskTools.Provider value={{update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
+      busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
+      star:(entry,star)=>void session.request("personal",undefined,{...entry,star})}}>
+    <div aria-busy={authBusy} data-motion={prefs?.animations!==false}
       className={"shell " + (light ? "light " : "") + (drag ? "drag" : "")}
       onDragOver={(e) => {
         e.preventDefault();
-        if (demoOpen && !workspace && !popup) G(true);
+        if (active && !popup) G(true);
       }}
       onDragLeave={(e) => {
         if (!e.relatedTarget) G(false);
@@ -185,7 +218,7 @@ function App() {
       onDrop={(e) => {
         e.preventDefault();
         G(false);
-        if (demoOpen && !workspace && !popup) {
+        if (active && !popup) {
           if (e.dataTransfer.files.length === 1) load(e.dataTransfer.files[0]);
           else {
             E("format");
@@ -216,6 +249,8 @@ function App() {
             </select>
           </>
         )}
+        {selected && demoOpen && !workspace && !database && <button className="back-org" title={t("openWorkspace")}
+          disabled={authBusy} onClick={async()=>{if (!await session.request("workspace")) {A(false);S([]);reset(0);}}}><Home/></button>}
         {languageSelect}
         <button title={t("help")} onClick={() => D("help")}>
           <CircleHelp />
@@ -280,6 +315,8 @@ function App() {
                 </button>
               );
             })}
+            <button className="desk-favorites" onClick={()=>D("favorites")}>
+              <Star/>{t("favorites")}{workspace && " · "+(selected?.favorites.length ?? 0)}</button>
             {workspace ? <button onClick={() => D("sign")}><Settings />{t("account")}</button> :
             <button onClick={() => D("tools")}>
               <Wrench />
@@ -303,6 +340,10 @@ function App() {
                     onPointerDown={() => desk.focus(k)}
                     onFocus={() => desk.focus(k)}
                   >
+                    {cue?.key===k && prefs?.animations!==false && (
+                      <span key={cue.id} aria-hidden="true" className="window-cue"
+                        onAnimationEnd={()=>signal(current=>current===cue ? undefined : current)}/>
+                    )}
                     <div
                       className="bar"
                       {...win.handle("move")}
@@ -335,8 +376,10 @@ function App() {
                       </button>
                     </div>
                     <div className="content">
-                      {workspace ? <Workspace data={workspace} panel={k} open={open}
+                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,target:target?.name}}>
+                      <Workspace key={workspace.id+"-"+target?.id} data={workspace} panel={k} open={open}
                         articles={{
+                          expectedUser:identity?.id ?? "",
                           search:filter=>session.request("workspace",undefined,undefined,undefined,filter),
                           save:canCreate ? input=>session.request("item",undefined,input) : undefined,
                         }}
@@ -347,7 +390,8 @@ function App() {
                         creation={canCreate && selected ? {
                           organization:selected.name, busy:authBusy,
                           submit:input => session.request("createSupplier",undefined,input),
-                        } : undefined}/> :
+                        } : undefined}/>
+                      </DeskTools.Provider>}</DeskTools.Consumer> :
                       <Panel
                         key={index + "-" + (k === "spend" ? "" : year) + "-" + target?.id}
                         visit={visit}
@@ -378,12 +422,12 @@ function App() {
                 {t(k)}
               </button>
             ))}
-            {workspace ? <button className="refresh-workspace" disabled={authBusy}
-              onClick={() => session.request("workspace")}><RefreshCw size={17}/>{t(authBusy ? "authWait" : "refreshData")}</button> :
+            {workspace && <button className="refresh-workspace" disabled={authBusy}
+              onClick={() => session.request("workspace")}><RefreshCw size={17}/>{t(authBusy ? "authWait" : "refreshData")}</button>}
             <button className="drop" onClick={() => file.current?.click()}>
               <UploadCloud />
-              {t("drop")} <small>CSV · XLSX</small>
-            </button>}
+              {t(workspace?"localDrop":"drop")} <small>CSV · XLSX</small>
+            </button>
           </footer>
         </>
       )}
@@ -401,12 +445,23 @@ function App() {
           e.target.value = "";
         }}
       />
-      <dialog ref={dialog} onCancel={e => authBusy ? e.preventDefault() : cancel()}>
+      <dialog className={popup==="erpDesk"?"erp-dialog":""} ref={dialog} onCancel={e => authBusy ? e.preventDefault() : cancel()}>
         <button className="close" disabled={authBusy} title={t("close")} onClick={cancel}>
           <X />
         </button>
         <h2>{popup ? t(popup === "sign" && identity ? "account" : popup) : ""}</h2>
-        {popup === "settings" ? (
+        {popup==="erpDesk" && upload ? <ProfileLibrary organization={workspace?.id??""} user={identity?.id??""} file={upload} profiles={profiles}
+          legacy={()=>legacy(upload)} save={p=>saveProfiles(old=>[p,...old.filter(q=>
+            q.site!==p.site || q.source!==p.source || q.kind!==p.kind || q.variant!==p.variant)])}/> :
+        popup==="favorites" && !workspace ? <LocalFavorites data={data} visit={(k,n)=>{cancel();Y("");visit(k,n);}}/> :
+        popup==="favorites" && workspace ? <div className="desk-list">
+          {!selected?.favorites.length && <p>{t("noFavorites")}</p>}
+          {selected?.favorites.map(f=><div className="star-row" key={f.kind+f.code}>
+            <StarButton {...f}/><button disabled={authBusy} onClick={()=>jump(f,f.archived)}>
+              {t(f.kind)} · {f.code} · {f.name}{f.archived && " · "+t("archivedSup")}</button>
+          </div>)}
+        </div> : popup==="busy" ? <div className="wait-zone" role="status">{t("busy")}</div> :
+        popup === "settings" ? (
           <>
             {identity && <button className="primary" onClick={() => D("sign")}>{t("account")}</button>}
             {active && (
@@ -422,6 +477,7 @@ function App() {
                 {t("arrange")}
               </button>
             )}
+            {workspace && <p>{t("moneyHelp")}</p>}
             <p>{t("language")}</p>
             {languageSelect}
             <p>{t("theme")}</p>
@@ -489,12 +545,13 @@ function App() {
             <button
               className="primary"
               onClick={() => {
+                if (workspace) { session.leave(); A(true); }
                 S([...sets, pending]);
                 reset(sets.length + 1);
                 cancel();
               }}
             >
-              {t("apply")}
+              {t(workspace?"localApply":"apply")}
             </button>{" "}
             <button onClick={cancel}>{t("cancel")}</button>
           </>
@@ -510,6 +567,7 @@ function App() {
         ) : null}
       </dialog>
     </div>
+    </DeskTools.Provider>
     </Display.Provider>
   );
 }

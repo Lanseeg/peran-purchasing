@@ -1,0 +1,191 @@
+import {useEffect,useState,useRef} from "react";
+import {useTranslation} from "react-i18next";
+import {fields,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
+import type {Scan,Layout} from "../imports/formats";
+import type {Preview} from "../imports/reader.worker";
+
+type Props={file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(p:Profile)=>Promise<boolean>;legacy:()=>void};
+export function ImportDesk(props:Props) {
+  const {t}=useTranslation();
+  const [step,go]=useState(0);
+  const reader=useRef<Worker|null>(null);
+  const [analysis,show]=useState<{token:string;result:Scan}>();
+  const [sheet,pick]=useState(1);
+  const [header,row]=useState(1);
+  const [data,set]=useState<Preview>();
+  const [error,fail]=useState("");
+  useEffect(()=>{
+    const worker=new Worker(new URL("../imports/reader.worker.ts",import.meta.url),{type:"module"});
+    worker.onerror=()=>fail("erpError");
+    reader.current=worker;
+    worker.onmessage=({data})=>{
+      if(data.error) fail(data.error);
+      else if(data.token) show(data);
+      else {row(data.header);set(data);}
+    };
+    worker.postMessage({file:props.file,sheet});
+    return ()=>worker.terminate();
+  },[props.file,sheet]);
+  return <section className="import-desk">
+    <strong>{props.file.name}</strong>
+    <div className="review-steps">{["revSource","revMap","revSummary"].map((k,i)=>
+      <span key={k} aria-current={step===i?"step":undefined}>{i+1} · {t(k)}</span>)}</div>
+    {step===0 && <p>{t(props.remote?"libInfo":"erpLocal")}</p>}
+    {error ? <p role="alert">{t(error)}</p> : !data ? <p role="status">{t("busy")}</p> : <>
+      {step===0 && <><div className="model-grid">
+        {data.sheets.length>0 && <label>{t("erpSheet")}<select value={sheet} onChange={e=>{
+          show(undefined);set(undefined);row(1);pick(+e.target.value);
+        }}>{data.sheets.map((s,i)=><option key={i} value={i+1}>{s}</option>)}</select></label>}
+        <label>{t("erpHeader")}<select value={header} onChange={e=>row(+e.target.value)}>
+          {data.rows.slice(0,Math.min(30,data.count-1)).map((r,i)=>
+            <option key={i} value={i+1}>{i+1} · {r.slice(0,3).join(" / ").slice(0,50)}</option>)}
+        </select></label>
+      </div>
+      <small>{data.encoding} · {t("erpDetected")} {data.header}</small></>}
+      <MappingForm step={step} go={i=>{go(i);document.querySelector("dialog.erp-dialog")?.scrollTo(0,0);}} worker={reader.current!} analysis={analysis} {...props} key={sheet+"-"+header} data={data} header={header}/>
+    </>}
+    {step===0 && <details><summary>{t("revOther")}</summary>
+      <button className="legacy" onClick={props.legacy}>{t("erpLegacy")}</button></details>}
+  </section>;
+}
+const kinds=Object.keys(required) as Kind[];
+const clean=(s:string)=>s.trim().toUpperCase();
+function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan}}) {
+  const {t}=useTranslation();
+  const headers=data.rows[header-1];
+  const [initial]=useState(()=>reconcile(headers).map);
+  const [map,assign]=useState<Mapping[]>(initial);
+  const [model,select]=useState(-1);
+  const [source,erp]=useState(""),[site,plant]=useState(""),[variant,name]=useState("");
+  const [kind,report]=useState<Kind|"">(()=>identify(headers));
+  const [itemScope,item]=useState(""),[vendorScope,vendor]=useState("");
+  const [formats,setFormats]=useState<Layout>({decimal:"",calendar:""});
+  const token=JSON.stringify([header,map]);
+  useEffect(()=>{worker.postMessage({header,map,token});},[worker,header,map,token]);
+  const result=analysis?.token===token?analysis.result:undefined;
+  const checks=([
+    ["decimal",result?.numbers,"comma","dot"],
+    ["calendar",result?.dates,"dmy","mdy"],
+  ] as const).map(([field,g,a,b])=>{
+    const ambiguous=g?.sample && g.sample.first!==g.sample.second && !g.a && !g.b;
+    const value=formats[field] || (!g || ambiguous || (g.a && g.b) ? "" : g.a ? b : g.b ? a : "");
+    const bad=value===a?g?.badA:value===b?g?.badB:g?.a&&g.b?g.badA:null;
+    return {field,g,a,b,value,bad,blocked:!!bad || (!!ambiguous && !value)};
+  });
+  const [only,filter]=useState(false);
+  const [saved,done]=useState(false);
+  const current=profiles[model];
+  const diff=reconcile(headers,current);
+  const missing=kind?required[kind].filter(k=>!map.includes(k)):[];
+  const clash=profiles.some((p,i)=>i!==model && p.source===clean(source) && p.site===clean(site)
+    && p.kind===kind && clean(p.variant)===clean(variant));
+  const retired=archived.some(p=>p.source===clean(source)&&p.site===clean(site)&&p.kind===kind&&clean(p.variant)===clean(variant));
+  const sourceReady=kind&&clean(source)&&clean(site)&&variant.trim()&&!clash&&!retired&&!diff.ambiguous;
+  const needs=map.map((v,i)=>!v || (v!=="ignore" && map.some((k,j)=>k===v&&i!==j)));
+  const count=needs.filter(Boolean).length;
+  const scopeMissing=(map.includes("item")&&!itemScope)||(map.includes("vendor")&&!vendorScope);
+  const valid=sourceReady && result && !checks.some(c=>c.blocked) && !missing.length && !count && !scopeMissing;
+  function choose(i:number) {
+    const p=profiles[i];
+    setFormats(p?.formats??{decimal:"",calendar:""});
+    filter(false);select(i);assign(reconcile(headers,p).map);
+    erp(p?.source??"");plant(p?.site??"");name(p?.variant??"");report(p?.kind??identify(headers));
+    item(p?.itemScope??"");vendor(p?.vendorScope??"");
+  }
+  if (saved) return <p role="status">{t("erpSaved")}</p>;
+  return <>
+    {step===0 && <>
+    <label>{t("erpModel")}<select className="choose-model" value={model} onChange={e=>choose(+e.target.value)}>
+      <option value={-1}>{t("erpNew")}</option>
+      {profiles.map((p,i)=><option key={i} value={i}>
+        {reconcile(headers,p).exact?"✓ ":""}{p.site} · {p.source} · {t("doc_"+p.kind)} · {p.variant} v{p.version}
+      </option>)}
+    </select></label>
+    {model===-1 && profiles.some(p=>reconcile(headers,p).exact) && <small>{t("erpFound")}</small>}
+    {current && <button className="review-alt" onClick={()=>{select(-1);plant("");name("");}}>{t("libCopy")}</button>}
+    {current && <aside>
+      {diff.exact?t("erpSame"):t("erpDrift")}
+      {current.header!==header && <p>{t("erpHeader")} · {current.header} → {header}</p>}
+      {!!diff.added.length && <p>+ {diff.added.join(", ")}</p>}
+      {!!diff.removed.length && <p>− {diff.removed.join(", ")}</p>}
+    </aside>}
+    <div className="model-grid">
+      <label>{t("erpSite")}<input disabled={!!current} value={site} placeholder="B2" maxLength={60} onChange={e=>plant(e.target.value)}/></label>
+      <label>{t("erpSource")}<input disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/></label>
+      <label>{t("erpDoc")}<select disabled={!!current} value={kind} onChange={e=>report(e.target.value as Kind)}>
+        <option value="">—</option>{kinds.map(k=><option key={k} value={k}>{t("doc_"+k)}</option>)}
+      </select></label>
+      <label>{t("erpVariant")}<input disabled={!!current} placeholder="ME80FN" value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
+    </div>
+    {diff.ambiguous && <small role="alert">{t("erpAmbiguous")}</small>}
+    {clash && <small role="alert">{t("erpClash")}</small>}
+    {retired && <small role="alert">{t("libRetired")}</small>}
+    {!sourceReady&&!clash&&!retired&&!diff.ambiguous && <small>{t("revFill")}</small>}
+    <button className="primary rev-next" disabled={!sourceReady} onClick={()=>{filter(!!current && count>0);go(1);}}>{t("revNext")}</button>
+    </>}
+    {step===1 && <>
+    <div className="review-status"><b>{count} {t("revPending")} / {headers.length}</b>
+      <button className="review-alt" aria-pressed={only} onClick={()=>filter(!only)}>{t(only?"revAll":"revOnly")}</button>
+    </div>
+    <small>{t("revHelp")}</small>
+    {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
+    <div className="model-grid">
+      {(["item","vendor"] as const).map(k=>map.includes(k)&&<label key={k}>{t("erpScope")} · {t("field_"+k)}
+        <select value={k==="item"?itemScope:vendorScope} onChange={e=>(k==="item"?item:vendor)(e.target.value)}>
+          <option value="">—</option><option value="local">{t("erpSpecific")}</option><option value="shared">{t("erpShared")}</option>
+        </select>
+      </label>)}
+    </div>
+    <strong>{data.count-header} {t("erpRows")} · {headers.length} {t("erpCols")}</strong>
+    {!result && <small role="status">{t("busy")}</small>}
+    {checks.map(({field,g,a,b,value,bad,blocked})=>!g?.count?null:
+      <aside key={field} className="format-check">
+        <label>{t("fmt_"+field)} · {g.count}
+          <select value={value} onChange={e=>setFormats({...formats,[field]:e.target.value})}>
+            <option value="">{t(blocked?"erpReview":"fmtNeutral")}</option>
+            <option value={a}>{t("fmt_"+a)}</option>
+            <option value={b}>{t("fmt_"+b)}</option>
+          </select>
+        </label>
+        {bad ? <strong role="alert">{t("fmtInvalid")} · {bad.row} / {bad.column} · {bad.raw}</strong> :
+          g.sample && <small>{g.sample.raw} → {value===b?g.sample.second:g.sample.first}
+            {blocked && " / "+g.sample.second}</small>}
+        {blocked && !bad && <strong role="alert">{t("fmtChoose")}</strong>}
+      </aside>)}
+    {only && count===0 && <small role="status">{t("revResolved")}</small>}
+    <div className="map-list">
+      {headers.map((h,i)=>only&&!needs[i]?null:<div className="map-row" data-issue={needs[i]} key={i}>
+        <div><b>{i+1}. {h||"—"}</b>{current&&diff.added.includes(h)&&<em> · {t("revNew")}</em>}<small>{data.rows.slice(header,header+3).map(r=>r[i].slice(0,60)||"—").join(" · ")}</small></div>
+        <select aria-label={h||String(i+1)} value={map[i]} onChange={e=>assign(map.map((v,j)=>j===i?e.target.value as Mapping:v))}>
+          <option value="">{t("erpReview")}</option><option value="ignore">{t("erpIgnore")}</option>
+          {Object.keys(fields).map(k=><option key={k} value={k}>{t("field_"+k)}</option>)}
+        </select>
+      </div>)}
+    </div>
+    {diff.ambiguous && <small role="alert">{t("erpAmbiguous")}</small>}
+    {duplicates(map) && <small role="alert">{t("erpDuplicate")}</small>}
+    {clash && <small role="alert">{t("erpClash")}</small>}
+    {!!missing.length && <small>{t("erpRequired")} · {missing.map(k=>t("field_"+k)).join(", ")}</small>}
+    {scopeMissing && <small role="alert">{t("revScope")}</small>}
+    <div className="rev-actions"><button onClick={()=>go(0)}>{t("revBack")}</button>
+      <button className="primary rev-next" disabled={!valid} onClick={()=>go(2)}>{t("revSummary")}</button></div>
+    </>}
+    {step===2 && <>
+    <strong>{site} · {source} · {variant} · {t("doc_"+kind)}</strong>
+    <p>{data.count-header} {t("erpRows")} · {map.filter(v=>v!=="ignore").length} {t("revKept")} · {map.filter(v=>v==="ignore").length} {t("revIgnored")}</p>
+    {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
+    {checks.map(c=>c.g?.count?<small key={c.field}>{t("fmt_"+c.field)} · {t(c.value?"fmt_"+c.value:"fmtNeutral")}</small>:null)}
+    <div className="review-list">{headers.map((h,i)=><div key={i}>
+      <span>{h}</span><b>→ {t(map[i]==="ignore"?"erpIgnore":"field_"+map[i])}
+        {(map[i]==="item"||map[i]==="vendor")&&" · "+t((map[i]==="item"?itemScope:vendorScope)==="shared"?"erpShared":"erpSpecific")}</b>
+    </div>)}</div>
+    <p>{t(!writable?"libViewer":remote?"libInfo":"erpLocal")}</p>
+    <div className="rev-actions"><button disabled={busy} onClick={()=>go(1)}>{t("revBack")}</button>
+    {writable && <button className="primary" disabled={busy||!valid} onClick={async()=>{
+      if (!valid || !kind) return;
+      const ok=await save({formats:{decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
+        itemScope,vendorScope,version:(current?.version??0)+1});if(ok) done(true);
+    }}>{t(remote?"libSave":"erpSave")} · v{(current?.version??0)+1}</button>}</div>
+    </>}
+  </>;
+}

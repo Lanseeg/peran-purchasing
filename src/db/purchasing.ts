@@ -1,0 +1,73 @@
+import type { TransactionSql } from "postgres";
+
+export type Focus = {kind:"item"|"supplier";code:string};
+export type Slice = {category?:string;sub?:string;focus?:Focus};
+type Row = {id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;fallback:boolean};
+type Scope = {organization:string}|{demo:true};
+export type Report = Awaited<ReturnType<typeof purchasing>>;
+
+export function checkFocus(value?:Focus) {
+  if (value!==undefined && (!value || !["item","supplier"].includes(value.kind) ||
+    typeof value.code!=="string" || !value.code || value.code.length>200)) throw Error("INVALID_ORDER");
+  return value;
+}
+
+// A purchase line contributes exactly once. Never join receipts or the multi-source catalogue here.
+export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},target="EUR") {
+  const demo = "demo" in scope;
+  const org = demo ? "dd08d32b-78fb-4666-a68d-5b63a633c701" : scope.organization;
+  if (!["EUR","USD","GBP"].includes(target)) target="EUR";
+  const {category,sub} = slice;
+  const focus = checkFocus(slice.focus);
+  for (const id of [category,sub]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
+    throw Error("INVALID_ORDER");
+  const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : category ? "sub" : "category";
+  const node = kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
+    kind==="sub" ? tx`b.id,b.name,''::text as code` :
+    tx`c.id,c.name,f.name as code`;
+  const rows = await tx<Row[]>`
+    with base as (
+      select ${node},o.id as po,o.currency,l.net_amount as amount,date_trunc('year',o.ordered_on::timestamp)::date as yr
+      from peran.purchase_orders o
+      join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
+      join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
+      left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
+      left join peran.subcategories b on b.organization_id=i.organization_id and b.id=i.subcategory_id
+      left join peran.categories c on c.organization_id=b.organization_id and c.id=b.category_id
+      left join peran.families f on f.organization_id=c.organization_id and f.id=c.family_id
+      where o.organization_id=${org} and not l.is_deleted
+      ${demo ? tx`and o.source_key='DEMO:100' and exists (select from peran.organizations
+        where id=${org} and name='Hermin Co. · Démo Peran')` : tx``}
+      ${category ? tx`and coalesce(c.id::text,'none')=${category}` : tx``}
+      ${sub ? tx`and coalesce(b.id::text,'none')=${sub}` : tx``}
+      ${focus?.kind==="item" ? tx`and i.code=${focus.code}` : focus ? tx`and s.code=${focus.code}` : tx``}
+    ), rates as (
+      select distinct on (period_start,quote_currency) period_start,quote_currency,units_per_base as rate
+      from peran.fx_rates where organization_id=${org} and kind='budget' and base_currency='EUR'
+      order by period_start,quote_currency,recorded_at desc
+    ), valued as (
+      select a.*,case when currency=${target} then amount
+        else amount / (case when currency='EUR' then 1 else r.rate end)
+          * (case when ${target}::text='EUR' then 1 else d.rate end) end as converted
+      from base a left join rates r on r.period_start=a.yr and r.quote_currency=a.currency
+      left join rates d on d.period_start=a.yr and d.quote_currency=${target}
+    ), measured as (
+      select *,bool_or(converted is null) over () as fallback from valued
+    ), priced as (
+      select id,name,code,po,fallback,case when fallback then currency else ${target} end as iso,
+        case when fallback then amount else converted end as cost from measured
+    )
+    select case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
+      coalesce(name,'') as name,coalesce(code,'') as code,iso as currency,
+      round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback
+    from priced group by grouping sets ((iso,fallback),(iso,fallback,id,name,code))
+    order by iso,sum(cost) desc,name`;
+  // Catalogue links are independent of historical orders and can have zero spend.
+  const linked = focus && !demo ? await tx<{code:string;name:string;archived:boolean}[]>`
+    select distinct ${focus.kind==="item" ? tx`s.code,s.name,s.archived` : tx`i.code,i.name,false as archived`}
+    from peran.supplier_items l join peran.items i on i.id=l.item_id and i.organization_id=l.organization_id
+    join peran.suppliers s on s.id=l.supplier_id and s.organization_id=l.organization_id
+    where l.organization_id=${org} and ${focus.kind==="item" ? tx`i.code=${focus.code}` : tx`s.code=${focus.code}`}
+    order by code` : [];
+  return {kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
+}

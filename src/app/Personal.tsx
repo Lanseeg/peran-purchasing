@@ -2,9 +2,10 @@ import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export type Preferences = {
+  currency?:"EUR"|"USD"|"GBP";
   language: "fr" | "en"; theme: "dark" | "light"; animations: boolean; chart: "amount" | "percent";
 };
-type Favorite = { kind: "supplier" | "item"; code: string; name: string };
+export type Favorite = { archived?:boolean; kind: "supplier" | "item"; code: string; name: string };
 export type Personal = { preferences: Preferences | null; favorites: Favorite[] };
 export type Change = ({kind:"preferences"} & Preferences) |
   {kind: Favorite["kind"]; code:string; star:boolean};
@@ -37,7 +38,12 @@ export function PersonalPanel({ personal, busy, save }: {
       </label>
       <label>{t("split")}
         <select value={draft.chart} onChange={e => setDraft({...draft,chart:e.target.value as Preferences["chart"]})}>
-          <option value="percent">%</option><option value="amount">EUR</option>
+          <option value="percent">%</option><option value="amount">{draft.currency ?? "EUR"}</option>
+        </select>
+      </label>
+      <label>{t("displayMoney")}
+        <select value={draft.currency ?? "EUR"} onChange={e=>setDraft({...draft,currency:e.target.value as Preferences["currency"]})}>
+          {["EUR","USD","GBP"].map(c=><option key={c}>{c}</option>)}
         </select>
       </label>
       <label>{t("numberMotion")}<input type="checkbox" checked={draft.animations}

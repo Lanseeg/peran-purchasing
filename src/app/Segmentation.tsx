@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { DeskTools } from "./DeskTools";
+import { useContext, useState } from "react";
 import { ChevronRight, FolderTree, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Level, Segment, SegmentChange } from "../db/segments";
@@ -10,6 +11,7 @@ const labels = ["familyLevel","categoryLevel","subLevel"];
 const additions = ["newFamily","newCategory","newSub"];
 
 export function Segmentation({nodes,total,busy,save,refresh}:Props) {
+  const {list} = useContext(DeskTools);
   const {t} = useTranslation();
   const [path,go] = useState<string[]>([]);
   const [draft,edit] = useState<Segment | "create">();
@@ -75,7 +77,8 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
       return <div key={n.id} className="segment-row">
         {depth<2 ? <button className="segment-label" disabled={busy || !!draft}
           onClick={()=>navigate([...path,n.id])}>{content}<ChevronRight size={18}/></button> :
-          <div className="segment-label">{content}</div>}
+          <button className="segment-label" disabled={busy || !!draft} onClick={()=>list(n.id)}>
+            {content}<ChevronRight size={18}/></button>}
         {save && <button className="segment-edit" disabled={busy || !!draft} onClick={()=>start(n)}
           aria-label={t("editEntry")+" "+n.name}><Pencil size={16}/></button>}
       </div>;

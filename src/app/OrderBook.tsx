@@ -1,0 +1,237 @@
+import { ItemMatch } from "./ItemMatch";
+import type { Focus } from "../db/purchasing";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import type { OrderBook as Report, OrderFilter } from "../db/order-book";
+
+type Props = {initial:boolean;focus?:Focus;organization:string;expectedUser:string;close:()=>void};
+const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
+
+export function OrderBook({initial,focus,organization,expectedUser,close}:Props) {
+  const {t,i18n} = useTranslation();
+  const fr = i18n.language==="fr";
+  const [book,setBook] = useState<Report>();
+  const [demo,select] = useState(initial);
+  const [issue,fail] = useState("");
+  const [busy,lock] = useState(false);
+  const [back,remember] = useState<OrderFilter>();
+  const [query,type] = useState("");
+  // Preserve all decimal digits from PostgreSQL, including amounts beyond JS safe integers.
+  function decimal(raw:string,min=0) {
+    const [whole,fraction=""] = raw.split(".");
+    const digits = fraction.replace(/0+$/,"").padEnd(min,"0");
+    return whole.replace(/\B(?=(\d{3})+(?!\d))/g,fr?"\u202f":",") + (digits ? (fr?",":".")+digits : "");
+  }
+  async function load(filter:OrderFilter,sample=demo) {
+    if (busy) return;
+    lock(true);fail("");
+    try {
+      const response = await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter,focus}),
+        signal:AbortSignal.timeout(20000)});
+      const result = await response.json();
+      if (!response.ok || !result.book) throw Error();
+      setBook(result.book);select(sample);type(result.book.filter.query);
+    } catch { setBook(undefined);fail("orgUnavailable"); }
+    finally { lock(false); }
+  }
+  const started = useRef(false);
+  useEffect(()=>{
+    if (started.current) return;
+    started.current=true;
+    void load(empty,initial);
+  },[]);
+  function change(values:Partial<OrderFilter>) {
+    if (book) void load({...book.filter,page:1,query,...values});
+  }
+  const order = book?.filter.order;
+  function signed(raw:string|null) {
+    return raw===null ? "—" : (Number(raw)>0?"+":"")+decimal(raw,2);
+  }
+  const scenario = book?.filter.scenario;
+  const [consolidate,setConsolidate] = useState(false);
+  const converted = consolidate && !!book?.canConvert;
+  const selected = book?.filter.department;
+  function departmentName(code:string) {
+    if (!code) return t("poNoDept");
+    return demo && ["B2","U3","Q1"].includes(code) ? code+" · "+t("po"+code) : code;
+  }
+  function balances(values:Report["values"]) {
+    return values.filter(v=>v.converted===converted).map(v=>
+      <section className="po-money" key={v.currency}>
+        <strong>{v.currency}</strong>
+        <div>
+          <span>{t("poOrdered")}<b>{decimal(v.amount,2)}</b></span>
+          <span>{t("poReceived")}<b>{v.fulfilled===null?"—":decimal(v.fulfilled,2)}</b></span>
+          <span>{t("poOutstanding")}<b>{v.outstanding===null?"—":decimal(v.outstanding,2)}</b></span>
+        </div>
+      </section>);
+  }
+  return <section className="workspace order-book" aria-busy={busy}>
+    <button disabled={busy} onClick={close}><ChevronLeft size={16}/>{t("spend")}</button>
+    <h2>{t("poBook")}</h2>
+    {focus ? <strong>{t(focus.kind)} · {focus.code}</strong> : <div className="po-tabs">
+      {[false,true].map(sample=><button key={String(sample)} disabled={busy}
+        aria-pressed={!!book && demo===sample} onClick={()=>load(empty,sample)}>
+        {sample ? "Hermin Co. · "+t("demo") : t("poOwn")}
+      </button>)}
+    </div>}
+    {!book && !busy && !issue && <p>{t("poPick")}</p>}
+    {issue && <strong role="alert">{t(issue)}</strong>}
+    {busy && <small role="status">{t("poLoading")}</small>}
+    {book && <>
+      {demo && <strong className="po-demo">{t("poSample")}</strong>}
+      {demo && !order && <button className="po-field" aria-pressed={!!scenario} disabled={busy}
+        onClick={()=>change({scenario:!scenario,alert:"all",priceCheck:"all"})}>{t("poField")}</button>}
+      {scenario && <aside className="po-scenario">
+        <small>{t("poScenario")}</small>
+        {!order && <select aria-label={t("poAlerts")} disabled={busy} value={book.filter.alert}
+          onChange={e=>change({alert:e.target.value as OrderFilter["alert"]})}>
+          <option value="all">{t("poEvery")}</option>
+          <option value="late">{t("poLate")}</option>
+        </select>}
+      </aside>}
+      {order ? <>
+        <button disabled={busy} onClick={()=>load(back ?? empty)}><ChevronLeft size={17}/>{t("poResults")}</button>
+        <h3>{order.source} · {order.number}</h3>
+        <small>{t("poComplete")}</small>
+      </> : <>
+        <form onSubmit={e=>{e.preventDefault();change({});}}>
+          <input disabled={busy} type="search" maxLength={200} aria-label={t("poFind")}
+            placeholder={t("poFind")} value={query} onChange={e=>type(e.target.value)}/>
+          <button disabled={busy} aria-label={t("search")}><Search size={16}/></button>
+        </form>
+        <div className="po-tabs">
+          <select aria-label={t("all")} disabled={busy} value={book.filter.year} onChange={e=>change({year:e.target.value})}>
+            <option value="">{t("all")}</option>{book.years.map(y=><option key={y}>{y}</option>)}
+          </select>
+          <select aria-label={t("rateCurrency")} disabled={busy} value={book.filter.currency} onChange={e=>change({currency:e.target.value})}>
+            <option value="">{t("poCurrencies")}</option>{book.currencies.map(c=><option key={c}>{c}</option>)}
+          </select>
+        </div>
+        <select className="price-check" aria-label={t("ppvTitle")} disabled={busy}
+          value={book.filter.priceCheck} onChange={e=>change({priceCheck:e.target.value as OrderFilter["priceCheck"]})}>
+          {["all","variance","above","below","equal","unknown"].map(k=>
+            <option key={k} value={k}>{t("ppv_"+k)}</option>)}
+        </select>
+        <select className="receipt-filter" aria-label={t("receiptState")} disabled={busy}
+          value={book.filter.delivery ?? "all"} onChange={e=>change({delivery:e.target.value as OrderFilter["delivery"]})}>
+          {["all","open","none","partial","complete","excess","review"].map(k=>
+            <option key={k} value={k}>{t("receipt_"+k)}</option>)}
+        </select>
+        <select aria-label={t("poMatch")} disabled={busy} value={book.filter.status}
+          onChange={e=>change({status:e.target.value as OrderFilter["status"]})}>
+          {["all","missing","unlinked"].map(k=><option key={k} value={k}>{t("po_"+k)}</option>)}
+        </select>
+        <button disabled={busy} onClick={()=>load({...empty,scenario})}>{t("poReset")}</button>
+      </>}
+      <div className="po-summary">
+        <small>{t("orders")} · {book.orders} &nbsp; {t("orderLines")} · {book.lines}</small>
+        {book.lines>0 && <>
+          <div className="po-tabs">
+            <button aria-pressed={!converted} onClick={()=>setConsolidate(false)}>{t("poNative")}</button>
+            <button disabled={!book.canConvert} aria-pressed={converted} onClick={()=>setConsolidate(true)}>
+              {t("poBase")} {book.base}
+            </button>
+          </div>
+          {balances(book.values)}
+          <small>{t(converted?"poAnnual":book.canConvert?"poScope":"poNoFx")} {t("poValuation")}</small>
+        </>}
+      </div>
+      {!!book.lines && <section className="ppv-panel">
+        <strong>{t("ppvTitle")}</strong>
+        {book.values.filter(v=>v.converted===converted).map(v=>
+          <div className="po-money" key={v.currency}>
+            <strong>{v.currency} · {t("ppvCount")} {v.checked} / {v.lines}</strong>
+            {v.checked>0 && <div>
+              <span>{t("ppvCost")}<b>{signed(v.above)}</b></span>
+              <span>{t("ppvBenefit")}<b>{signed(v.below)}</b></span>
+              <span>{t("ppvNet")}<b>{signed(v.delta)}</b></span>
+            </div>}
+          </div>)}
+        <small>{t(scenario?"ppvDemo":"ppvNote")}</small>
+      </section>}
+      {selected!==undefined && <button className="dept-clear" disabled={busy}
+        onClick={()=>change({department:undefined})}>
+        <ChevronLeft size={16}/>{t("poAllDepts")} · {departmentName(selected)}
+      </button>}
+      {!!book.lines && <details className="po-departments">
+        <summary>{t("poDepts")} ({book.departments.length})</summary>
+        <small>{t("poUsage")}</small>
+        {book.departments.map(d=><section className="dept-row" key={d.code}>
+          {!order && selected===undefined ?
+            <button disabled={busy} onClick={()=>change({department:d.code})}>
+              {departmentName(d.code)} <ChevronRight size={16}/>
+            </button> : <strong>{departmentName(d.code)}</strong>}
+          <small>{t("qtyOrdered")} · {d.quantities.map(q=>decimal(q.ordered)+" "+q.unit).join(" · ")}</small>
+          {balances(d.values)}
+        </section>)}
+      </details>}
+      {book.quantities.map(q=><section className="qty-balance" key={q.unit}>
+        <strong>{t("qtyTitle")} · {q.unit}</strong>
+        <div>
+          <span>{t("qtyOrdered")}<b>{decimal(q.ordered)}</b></span>
+          <span>{t("poReceipts")}<b>{q.received===null?"—":decimal(q.received)}</b></span>
+          <span>{t("qtyOpen")}<b>{q.remaining===null?"—":decimal(q.remaining)}</b></span>
+        </div>
+        {q.review>0 ? <small>{q.review} · {t("qtyCheck")}</small> :
+          Number(q.excess)>0 && <small>{t("qtyExcess")} · {decimal(q.excess!)} {q.unit}</small>}
+      </section>)}
+      {!!book.lines && <small>{t("qtyNote")}</small>}
+      {!book.lines && <p>{t("poNone")}</p>}
+      <div key={JSON.stringify(book.filter)} className="po-list">
+        {book.rows.map(r=><details key={r.id} open={order ? true : undefined}>
+          <summary>
+            <b>{r.number} / {String(r.line).padStart(5,"0")}</b> · {fr?r.date.split("-").reverse().join("/"):r.date}
+            <span>{r.supplier} · {r.site}</span>
+            <span>{r.description || r.name || r.raw || "—"}</span>
+            {!r.raw?.trim() && <small>{t("po_missing")}</small>}
+            <strong>{decimal(r.qty)} {r.unit} · {decimal(r.amount,2)} {r.currency}</strong>
+            <small className="receipt-state" data-state={r.state}>
+              {t("receipt_"+r.state)}
+              {r.remaining!==null && Number(r.remaining)>0 && " · "+t("qtyOpen")+" "+decimal(r.remaining)+" "+r.unit}
+              {r.state==="excess" && r.excess!==null && " · +"+decimal(r.excess)+" "+r.unit}
+            </small>
+            {r.late && <small className="po-alert">{t("poLate")} · {fr?r.due?.split("-").reverse().join("/"):r.due}</small>}
+            {r.variance && Number(r.variance)!==0 && <small className="po-alert">
+              {t("ppvImpact")} · {signed(r.impact)} {r.currency} · {signed(r.percent)} %
+            </small>}
+          </summary>
+          <dl>
+            <dt>{t("poDept")}</dt><dd>{departmentName(r.department)}</dd>
+            <dt>ERP</dt><dd>{r.source}</dd>
+            <dt>{t("supplier")}</dt><dd>{r.vendor} · {r.supplier}</dd>
+            <dt>{t("poRaw")}</dt><dd>{r.raw || "—"}</dd>
+            <dt>{t("poMapped")}</dt><dd>{r.code ? r.code+" · "+r.name : t("po_unlinked")}</dd>
+            <dt>{t("poPrice")}</dt><dd>{r.price ? decimal(r.price)+" "+r.currency+" / "+r.per+" "+r.uom : "—"}</dd>
+            {r.due && <><dt>{t("poDue")}</dt><dd>{fr?r.due.split("-").reverse().join("/"):r.due}</dd></>}
+            {r.reason && <><dt>{t("ppv_unknown")}</dt><dd>{t("ppv_"+r.reason)}</dd></>}
+            {r.reference && r.variance && <>
+              {r.revision!==null && <><dt>{t("ppvRevision")}</dt><dd>{r.revision}</dd></>}
+              <dt>{t("ppvImpact")}</dt><dd>{signed(r.impact)} {r.currency} · {signed(r.percent)} %</dd>
+              <dt>{t("poRef")}</dt><dd>{decimal(r.reference,2)} {r.currency} / {r.per} {r.uom}</dd>
+              <dt>{t("poDelta")}</dt><dd>{Number(r.variance)>0?"+":""}{decimal(r.variance,2)} {r.currency} / {r.per} {r.uom}</dd>
+            </>}
+            <dt>{t("poReceipts")}</dt><dd>{r.receipts.map(g=>decimal(g.qty)+" "+g.unit).join(" · ") || "—"}</dd>
+            <dt>{t("qtyOpen")}</dt><dd>{r.remaining===null?"—":decimal(r.remaining)+" "+r.unit}</dd>
+          </dl>
+          {!r.raw?.trim() && <ItemMatch key={organization+r.id+String(demo)+r.code} line={r.id}
+            demo={demo} organization={organization} expectedUser={expectedUser}
+            refresh={()=>load(book.filter)}/>}
+          {r.state==="review" && <p>{t("qtyCheck")}</p>}
+          {!order && <button className="po-open" disabled={busy} onClick={()=>{
+            remember(book.filter);void load({...empty,scenario,order:{source:r.source,number:r.number}});
+          }}>{t("poOpen")}<ChevronRight size={16}/></button>}
+        </details>)}
+      </div>
+      {book.pages>1 && <div className="po-pages">
+        <button aria-label={t("prevSup")} disabled={busy || book.filter.page===1}
+          onClick={()=>load({...book.filter,page:book.filter.page-1})}><ChevronLeft/></button>
+        {book.filter.page} / {book.pages}
+        <button aria-label={t("nextSup")} disabled={busy || book.filter.page===book.pages}
+          onClick={()=>load({...book.filter,page:book.filter.page+1})}><ChevronRight/></button>
+      </div>}
+    </>}
+  </section>;
+}

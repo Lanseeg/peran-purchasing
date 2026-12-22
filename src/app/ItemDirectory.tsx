@@ -1,19 +1,23 @@
-import { useState } from "react";
+import { DeskTools, SpendView, StarButton } from "./DeskTools";
+import { Sourcing } from "./Sourcing";
+import { useState, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, Plus, Search } from "lucide-react";
 import type { Item, ItemChange, ItemFilter } from "../db/items";
 import type { Overview } from "../db/workspace";
 
 export type ItemActions = {
+  expectedUser:string;
   search:(filter:ItemFilter)=>void;
   save?:(change:ItemChange)=>Promise<string|void>;
 };
 
 export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;actions:ItemActions}) {
   const {t} = useTranslation();
+  const {target} = useContext(DeskTools);
   const {rows,filter,matches,pages} = data.item;
   const [query,type] = useState(filter.query);
-  const [draft,open] = useState<Item|"new">();
+  const [draft,open] = useState<Item|"new"|undefined>(()=>rows.find(r=>r.code===target));
   const [issue,fail] = useState("");
   const [notice,notify] = useState("");
   const current = draft==="new" ? undefined : draft;
@@ -73,6 +77,10 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
         actions.save && <button className="primary" disabled={busy} type="submit">{t("saveEntry")}</button>}
       {actions.save && <button type="button" disabled={busy} onClick={()=>show()}>{t("cancel")}</button>}
     </form>
+    {current && <SpendView focus={{kind:"item",code:current.code}}/>}
+    {current && <Sourcing key={actions.expectedUser} side="item" code={current.code}
+      organization={data.id} expectedUser={actions.expectedUser} writable={!!actions.save}
+      busy={busy} refresh={()=>actions.search(filter)}/>}
   </section>;
 
   return <section className="item-book">
@@ -94,10 +102,10 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
     {(filter.query || filter.scope) && <button disabled={busy} onClick={()=>find({query:"",scope:""})}>
       {t("clearSearch")}
     </button>}
-    {rows.map(row=><button className="item-row" key={row.id} disabled={busy} onClick={()=>show(row)}>
+    {rows.map(row=><div className="star-row" key={row.id}><StarButton kind="item" code={row.code}/><button className="item-row" disabled={busy} onClick={()=>show(row)}>
       <b>{row.code}</b><span>{row.name}</span>
       <small>{row.sub ? paths.get(row.sub) : t("unclassified")}</small><ChevronRight size={17}/>
-    </button>)}
+    </button></div>)}
     {!matches && <p>{t(data.counts.item?"noArticleMatch":"empty_item")}</p>}
     {pages>1 && <div className="item-pages">
       <button disabled={busy || filter.page===1} aria-label={t("prevSup")}

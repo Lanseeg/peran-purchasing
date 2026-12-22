@@ -75,7 +75,7 @@ export function SupplierPeople({organization,expectedUser,record,writable,busy,l
     <label>{t(label)}{required && " *"}<input name={key} readOnly={key==="code" && !!selected}
       defaultValue={String(selected ? Object.entries(selected).find(([name])=>name===key)?.[1] ?? "" : "")}
       maxLength={max} required={required} type={type}/></label>;
-  return <section className="people">
+  return <section className="people" aria-busy={busy}>
     <div className="supplier-filters">
       {(["location","contact"] as const).map(key=>
         <button key={key} disabled={busy || adding} aria-pressed={!!book && section===key}

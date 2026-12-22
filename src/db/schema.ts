@@ -180,6 +180,31 @@ export const supplierItems = peran.table("supplier_items", {
   }),
 ]).enableRLS();
 
+export const sourcingTerms = peran.table("sourcing_terms", {
+  organizationId: uuid("organization_id").notNull(),
+  supplierId: uuid("supplier_id").notNull(),
+  siteId: uuid("site_id").notNull(),
+  itemId: uuid("item_id").notNull(),
+  version: integer("version").notNull(),
+  price: numeric("price",{precision:18,scale:6}).notNull(),
+  currency: text("currency").notNull(),
+  unit: text("unit").notNull(),
+  moq: numeric("moq",{precision:18,scale:6}),
+  multiple: numeric("multiple",{precision:18,scale:6}),
+  days: integer("days"),
+  incoterm: text("incoterm"),
+  preferred: boolean("preferred").notNull().default(false),
+  qualification: text("qualification").notNull(),
+  validUntil: date("valid_until"),
+  recordedAt: timestamp("recorded_at",{withTimezone:true}).notNull().default(sql`clock_timestamp()`),
+}, t => [
+  primaryKey({columns:[t.organizationId,t.supplierId,t.siteId,t.itemId,t.version]}),
+  foreignKey({
+    columns:[t.organizationId,t.supplierId,t.siteId,t.itemId],
+    foreignColumns:[supplierItems.organizationId,supplierItems.supplierId,supplierItems.siteId,supplierItems.itemId],
+  }),
+]).enableRLS();
+
 export const classificationRules = peran.table("classification_rules", {
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
@@ -222,6 +247,7 @@ export const purchaseOrderLines = peran.table("purchase_order_lines", {
   lineNo: integer("line_no").notNull(),
   siteId: uuid("site_id").notNull(),
   sourceItem: text("source_item"),
+  departmentCode: text("department_code"),
   description: text("description"),
   itemId: uuid("item_id"),
   quantity: quantity(),
@@ -401,4 +427,24 @@ export const favoriteItems = peran.table("favorite_items", {
     columns: [t.organizationId, t.itemId],
     foreignColumns: [items.organizationId, items.id],
   }).onDelete("cascade"),
+]).enableRLS();
+
+export const itemMatches = peran.table("item_matches", {
+  organizationId: uuid("organization_id").notNull(),
+  sourceKey: sourceKey(),
+  lineId: uuid("line_id").notNull(),
+  supplierId: uuid("supplier_id").notNull(),
+  siteId: uuid("site_id").notNull(),
+  label: text("label").notNull(),
+  itemId: uuid("item_id").notNull(),
+  remembered: boolean("remembered").notNull(),
+  decidedBy: uuid("decided_by").notNull(),
+  decidedAt: timestamp("decided_at", {withTimezone:true}).defaultNow().notNull(),
+}, t => [
+  primaryKey({columns:[t.organizationId,t.lineId]}),
+  foreignKey({columns:[t.organizationId,t.sourceKey,t.lineId],
+    foreignColumns:[purchaseOrderLines.organizationId,purchaseOrderLines.sourceKey,purchaseOrderLines.id]}),
+  foreignKey({columns:[t.organizationId,t.itemId],foreignColumns:[items.organizationId,items.id]}),
+  foreignKey({columns:[t.organizationId,t.supplierId],foreignColumns:[suppliers.organizationId,suppliers.id]}),
+  foreignKey({columns:[t.organizationId,t.siteId],foreignColumns:[sites.organizationId,sites.id]}),
 ]).enableRLS();

@@ -23,11 +23,13 @@ export async function directory(tx: TransactionSql, org: string, input?: Partial
   const rows = await tx<Supplier[]>`
     select s.code,s.name,s.archived,s.revision,
       (select count(*)::int from peran.purchase_orders o
-        where o.organization_id=s.organization_id and o.supplier_id=s.id) orders,
+        where o.organization_id=s.organization_id and o.supplier_id=s.id and exists
+          (select from peran.purchase_order_lines l where l.organization_id=o.organization_id
+            and l.order_id=o.id and not l.is_deleted)) orders,
       (select count(distinct si.item_id)::int from peran.supplier_items si
         where si.organization_id=s.organization_id and si.supplier_id=s.id) articles
     from (select * from peran.suppliers where ${where}
-          order by code limit 25 offset ${(page-1)*25}) s order by s.code`;
+          order by (code=${query}) desc,code limit 25 offset ${(page-1)*25}) s order by s.code`;
   return {rows, matches, pages, filter:{query,archived,page}};
 }
 
