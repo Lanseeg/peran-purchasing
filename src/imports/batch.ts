@@ -1,0 +1,82 @@
+import {dateText,numberText} from "./formats.ts";
+import {reconcile,type Field,type Profile} from "./models.ts";
+
+export type InputRow={n:number;values:Partial<Record<Field,string|number>>};
+export function extract(rows:unknown[][],p:Profile) {
+  const headers=Array.from(rows[p.header-1]??[],x=>String(x??""));
+  const {map,exact}=reconcile(headers,p);
+  if(!exact) throw Error("layout");
+  const out:InputRow[]=[];
+  for(let i=p.header;i<rows.length;i++){
+    const row=rows[i];
+    if(!row.some(x=>String(x??"").trim())) continue;
+    if(row.slice(headers.length).some(x=>String(x??"").trim())) throw Error("layout");
+    const values:InputRow["values"]={};
+    map.forEach((field,j)=>{
+      if(!field||field==="ignore") return;
+      const v=row[j];
+      values[field]=v instanceof Date?v.toISOString().slice(0,10):typeof v==="number"?v:String(v??"").trim();
+    });
+    out.push({n:i+1,values});
+  }
+  return out;
+}
+type Clean=Partial<Record<Field,string>>;
+export type Entry={n:number;key:string;v:Clean};
+export type Issue={n:number;reason:string;field?:string};
+const needed:Record<Profile["kind"],Field[]>={
+  items:["item"],suppliers:["vendor"],orders:["order","line","vendor","date","qty","unit","amount","currency"],
+  book:["order","line","open","unit"],receipts:["receipt","position","year","order","line","date","qty","unit"]
+};
+export function prepare(input:InputRow[],p:Profile){
+  if(!Array.isArray(input)||!input.length||input.length>20000) throw Error("size");
+  const issues:Issue[]=[],duplicates:number[]=[],groups=new Map<string,Entry[]>();
+  let last=p.header;
+  for(const {n,values} of input){
+    if(!Number.isInteger(n)||n<=last||n>20030||!values) throw Error("layout");
+    last=n;
+    const v:Clean={};
+    for(const field of p.map){
+      if(!field||field==="ignore") continue;
+      const raw=values[field];
+      if(raw===undefined||raw==="") continue;
+      if(typeof raw!=="string" && typeof raw!=="number") throw Error("layout");
+      let text=String(raw).trim();
+      if(!text) continue;
+      if(text.length>500 || /[\x00-\x1f]/.test(text)){issues.push({n,reason:"invalid",field});continue;}
+      if(["date","due"].includes(field)){
+        const a=dateText(text,"dmy"),b=dateText(text,"mdy");
+        text=(p.formats.calendar==="mdy"?b:p.formats.calendar==="dmy"||a===b?a:null)??"";
+      }
+      if(["qty","open","amount","price","per"].includes(field)){
+        const a=numberText(raw,"comma"),b=numberText(raw,"dot");
+        text=(p.formats.decimal==="dot"?b:p.formats.decimal==="comma"||a===b?a:null)??"";
+        if(!/^[+-]?\d{1,18}(?:\.\d{1,6})?$/.test(text)) text="";
+        else text=text.replace(/^\+/,"").replace(/^(-?)0+(?=\d)/,"$1").replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"");
+      }
+      if(["line","position","per","year"].includes(field)){
+        text=/^\d+$/.test(text)&&+text>0&&+text<=2147483647?String(+text):"";
+        if(field==="year" && text.length!==4) text="";
+      }
+      if(["unit","currency","site"].includes(field)) text=text.toUpperCase();
+      if(field==="currency" && !/^[A-Z]{3}$/.test(text)) text="";
+      if(!text) issues.push({n,reason:"invalid",field});
+      else v[field]=text;
+    }
+    for(const field of needed[p.kind]) if(!v[field]) issues.push({n,reason:"missing",field});
+    if(v.site&&v.site!==p.site) issues.push({n,reason:"site"});
+    if(p.kind==="orders" && (Number(v.qty)<=0 || (!!v.price!==!!v.per))) issues.push({n,reason:"priceQty"});
+    if(p.kind==="receipts" && Number(v.qty)===0 || p.kind==="book" && Number(v.open)<0) issues.push({n,reason:"invalid",field:"qty"});
+    const key=JSON.stringify(p.kind==="items"?[v.item]:p.kind==="suppliers"?[v.vendor]:
+      p.kind==="receipts"?[v.year,v.receipt,v.position]:[v.order,v.line]);
+    if(!groups.has(key)) groups.set(key,[]);
+    groups.get(key)!.push({n,key,v});
+  }
+  const entries:Entry[]=[];
+  for(const group of groups.values()){
+    if(new Set(group.map(x=>JSON.stringify(x.v))).size>1){
+      for(const row of group) issues.push({n:row.n,reason:"conflict"});
+    } else {entries.push(group[0]);duplicates.push(...group.slice(1).map(x=>x.n));}
+  }
+  return {entries,duplicates,issues};
+}

@@ -17,6 +17,7 @@ type Line = {
   qty:string;unit:string;amount:string;currency:string;price:string|null;per:number|null;uom:string|null;
   state:ReceiptState;remaining:string|null;excess:string|null;
   reason:string|null;revision:number|null;impact:string|null;percent:string|null;
+  erpOpen:string|null;erpDate:string|null;
   simulated:string|null;due:string|null;late:boolean;reference:string|null;variance:string|null;
   receipts:{qty:string;unit:string}[];
 };
@@ -62,6 +63,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
     join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
     join peran.sites p on p.organization_id=l.organization_id and p.id=l.site_id
     left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
+    left join peran.open_positions pos on pos.organization_id=l.organization_id and pos.line_id=l.id
     ${fixtures}
     -- One aggregate per line, even with multiple receipts and reversals.
     cross join lateral (
@@ -209,7 +211,8 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
     ) r),'[]'::json )
       when a.simulated::numeric=0 then '[]'::json
       else json_build_array(json_build_object('qty',a.simulated,'unit',a.unit)) end as receipts from (
-      select receipt.state,sim.simulated::text,to_char(sim.due,'YYYY-MM-DD') as due,
+      select receipt.state,sim.simulated::text,to_char(coalesce(sim.due,pos.due),'YYYY-MM-DD') as due,
+        pos.remaining::text as "erpOpen",to_char(pos.observed_at,'YYYY-MM-DD') as "erpDate",
         flags.late,basis.ref::text as reference,flags.variance::text,check_price.reason,
         case when sim.reference is null then term.version end revision,
         round(ppv.impact,2)::text impact,round(100*flags.variance/nullif(basis.ref,0),2)::text percent,

@@ -1,4 +1,5 @@
 export const fields = {
+  target:["perancode","codeperan"],department:["department","service","serviceutilisateur"],
   order:["ebeln","bestellung","einkaufsbeleg","docachat","documentdachats","purchaseorder","purchasingdoc","pedido","commande","purchasingdocument","documentachat","documentdachat","ncommande","order","ponumber"],
   line:["ebelp","position","purchasingdocumentitem","purchaseorderitem","postecommande","posicion","poste","ligne","lignecommande","poitem","orderline","lineno"],
   item:["matnr","materialnummer","referencearticle","codigoarticulo","artref","refart","article","codearticle","material","materialnumber","itemcode","sku"],

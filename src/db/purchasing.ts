@@ -1,7 +1,7 @@
 import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
-export type Slice = {category?:string;sub?:string;focus?:Focus};
+export type Slice = {quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -18,16 +18,18 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const org = demo ? "dd08d32b-78fb-4666-a68d-5b63a633c701" : scope.organization;
   if (!["EUR","USD","GBP"].includes(target)) target="EUR";
   const {category,sub} = slice;
+  const quantity=slice.quantity===true;
   const focus = checkFocus(slice.focus);
   for (const id of [category,sub]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
     throw Error("INVALID_ORDER");
-  const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : category ? "sub" : "category";
+  const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : category ? "sub" :
+    slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
   const node = kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
     kind==="sub" ? tx`b.id,b.name,''::text as code` :
     tx`c.id,c.name,f.name as code`;
   const rows = await tx<Row[]>`
     with base as (
-      select ${node},o.id as po,o.currency,l.net_amount as amount,date_trunc('year',o.ordered_on::timestamp)::date as yr
+      select ${node},o.id as po,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
       from peran.purchase_orders o
       join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
@@ -54,8 +56,9 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     ), measured as (
       select *,bool_or(converted is null) over () as fallback from valued
     ), priced as (
-      select id,name,code,po,fallback,case when fallback then currency else ${target} end as iso,
-        case when fallback then amount else converted end as cost from measured
+      select id,name,code,po,case when ${quantity} then false else fallback end as fallback,
+        case when ${quantity} then order_unit when fallback then currency else ${target} end as iso,
+        case when ${quantity} then quantity when fallback then amount else converted end as cost from measured
     )
     select case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
       coalesce(name,'') as name,coalesce(code,'') as code,iso as currency,

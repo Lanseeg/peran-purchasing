@@ -107,6 +107,7 @@ function App() {
     if (popup) dialog.current?.showModal();
     else dialog.current?.close();
   }, [popup]);
+  const [batchKey,restart]=useState(0);
   const [upload,setUpload] = useState<File>();
   const [profiles,saveProfiles] = useState<Profile[]>([]);
   useEffect(()=>{saveProfiles([]);setUpload(undefined);},[workspace?.id,identity?.id]);
@@ -130,7 +131,7 @@ function App() {
   }
   function load(f?: File) {
     if (!active || !f) return;
-    setUpload(f);D("erpDesk");
+    restart(i=>i+1);setUpload(f);D("erpDesk");
   }
   async function legacy(f:File) {
     setUpload(undefined);
@@ -218,7 +219,7 @@ function App() {
       onDrop={(e) => {
         e.preventDefault();
         G(false);
-        if (active && !popup) {
+        if (active && (!popup || popup==="erpDesk")) {
           if (e.dataTransfer.files.length === 1) load(e.dataTransfer.files[0]);
           else {
             E("format");
@@ -302,6 +303,7 @@ function App() {
       ) : (
         <>
           <nav>
+            <button onClick={()=>D("erpDesk")}><UploadCloud/>{t("batch_center")}</button>
             {keys.map((key) => {
               const { Icon } = modules[key];
               return (
@@ -450,8 +452,9 @@ function App() {
           <X />
         </button>
         <h2>{popup ? t(popup === "sign" && identity ? "account" : popup) : ""}</h2>
-        {popup==="erpDesk" && upload ? <ProfileLibrary organization={workspace?.id??""} user={identity?.id??""} file={upload} profiles={profiles}
-          legacy={()=>legacy(upload)} save={p=>saveProfiles(old=>[p,...old.filter(q=>
+        {popup==="erpDesk" ? <ProfileLibrary key={batchKey} pick={()=>file.current?.click()}
+          refresh={()=>{void session.request("workspace");}} organization={workspace?.id??""} user={identity?.id??""} file={upload} profiles={profiles}
+          legacy={()=>{if(upload)void legacy(upload);}} save={p=>saveProfiles(old=>[p,...old.filter(q=>
             q.site!==p.site || q.source!==p.source || q.kind!==p.kind || q.variant!==p.variant)])}/> :
         popup==="favorites" && !workspace ? <LocalFavorites data={data} visit={(k,n)=>{cancel();Y("");visit(k,n);}}/> :
         popup==="favorites" && workspace ? <div className="desk-list">

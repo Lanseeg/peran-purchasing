@@ -205,6 +205,7 @@ export function OrderBook({initial,focus,organization,expectedUser,close}:Props)
             <dt>{t("poRaw")}</dt><dd>{r.raw || "—"}</dd>
             <dt>{t("poMapped")}</dt><dd>{r.code ? r.code+" · "+r.name : t("po_unlinked")}</dd>
             <dt>{t("poPrice")}</dt><dd>{r.price ? decimal(r.price)+" "+r.currency+" / "+r.per+" "+r.uom : "—"}</dd>
+            {r.erpOpen!==null && <><dt>{t("batch_book")} · {r.erpDate}</dt><dd>{decimal(r.erpOpen)} {r.unit}</dd></>}
             {r.due && <><dt>{t("poDue")}</dt><dd>{fr?r.due.split("-").reverse().join("/"):r.due}</dd></>}
             {r.reason && <><dt>{t("ppv_unknown")}</dt><dd>{t("ppv_"+r.reason)}</dd></>}
             {r.reference && r.variance && <>

@@ -1,7 +1,7 @@
 import type { TransactionSql } from "postgres";
 import {duplicates,fields,reconcile,required,type Profile} from "../imports/models.ts";
 
-export type Revision=Profile & {archived:boolean;date:string};
+export type Revision=Profile & {id:string;archived:boolean;date:string};
 export type Change={action:"save"|"archive"|"restore";profile:Profile};
 type Member={id:string;role:string};
 const schema="peran-profile-1";
@@ -50,10 +50,10 @@ export async function profileLibrary(tx:TransactionSql,org:Member,change?:Change
         ${JSON.stringify(payload)}::text::jsonb,auth.uid())
       on conflict do nothing returning id`.then(rows=>{if(!rows.length) throw Error("PROFILE_CONFLICT");});
   }
-  const rows=await tx`select column_map,created_at from peran.import_profiles
+  const rows=await tx`select id,column_map,created_at from peran.import_profiles
     where organization_id=${org.id} and locale='und' and column_map->>'schema'=${schema}
     order by revision desc,created_at desc`;
   const history:Revision[]=rows.map(r=>({...validate(r.column_map.profile),
-    archived:r.column_map.archived===true,date:new Date(r.created_at).toISOString()}));
+    id:r.id,archived:r.column_map.archived===true,date:new Date(r.created_at).toISOString()}));
   return {history,writable};
 }

@@ -1,3 +1,4 @@
+import {Pareto} from "./Pareto";
 import { Amount } from "./Indicators";
 import { Display } from "./Personal";
 import { useContext, useState } from "react";
@@ -43,6 +44,7 @@ export function Spend({ data, filtered, year, select, visit }: View) {
   const flip = ()=>setMode(mode==="amount"?"percent":"amount");
   const [selected,pick] = useState<string>();
   const [key, K] = useState<"supplier" | "category">("category");
+  const [ranking,rank]=useState<"supplier"|"item"|"category">("item");
   const years = group(data, "year"),
     max = Math.max(1, ...years.map((a) => a[1]));
   const sum = total(filtered),
@@ -79,6 +81,18 @@ export function Spend({ data, filtered, year, select, visit }: View) {
           ))}
         </select>
       </div>
+      <details className="local-abc">
+        <summary>Pareto ABC</summary>
+        <select value={ranking} onChange={e=>rank(e.target.value as typeof ranking)}>
+          {(["item","supplier","category"] as const).map(k=><option key={k} value={k}>{t(k==="category"?"categoryLevel":k)}</option>)}
+        </select>
+        <Pareto key={year+ranking} parts={group(filtered,ranking).map(([label,value],index)=>({index,label,value}))}
+          format={money} visit={i=>{
+            const label=group(filtered,ranking)[i][0];
+            if(ranking==="category"){K("category");pick(label);}
+            else visit(ranking,label);
+          }}/>
+      </details>
       <h3>{t("trend")}</h3>
       <div className="bars">
         {years.map(([x, v]) => (

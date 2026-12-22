@@ -1060,3 +1060,31 @@ dialog.erp-dialog {
   .profile-history details { margin-left: 12px; font-size: 14px; }
   .primary:disabled { opacity: .48; }
 }
+
+dialog.erp-dialog {
+  .import-tabs {display:flex;flex-wrap:wrap;gap:6px;margin:12px 0;}
+  .import-tabs button,.batch-review button:not(.primary) {padding:10px;border-radius:8px;background:var(--bg);}
+  .import-tabs [aria-pressed=true] {box-shadow:inset 0 0 0 1px var(--orange);color:var(--orange);}
+  .center-drop {padding:18px;border:1px dashed var(--orange);width:100%;margin-bottom:16px;border-radius:10px;}
+  .batch-review {display:grid;gap:13px;grid-template-columns:minmax(0,1fr);}
+  .batch-review details {background:var(--bg);padding:10px;border-radius:10px;max-height:300px;overflow:auto;}
+  .batch-totals {display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:7px;margin:10px 0;}
+  .batch-totals span {display:grid;gap:6px;background:var(--bg);padding:11px;border-radius:8px;font-size:13px;}
+  .batch-totals b {font-size:19px;color:var(--orange);}
+  .batch-confirm {display:flex;align-items:center;}
+  .batch-confirm input {width:20px;height:20px;accent-color:var(--orange);}
+}
+.abc-toggle,.local-abc summary {background:var(--bg);border-radius:8px;padding:10px;cursor:pointer;color:var(--orange);}
+.abc {display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin:10px 0;}
+.abc svg {display:block;width:100%;overflow:visible;}
+.abc g {cursor:pointer;}
+.abc [data-band=A] {--abc:#ec8944;}
+.abc [data-band=B] {--abc:#39b6aa;}
+.abc [data-band=C] {--abc:#8c91e5;}
+.abc rect {fill:var(--abc);}
+.abc-legend,.abc .rev-actions {display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;}
+.abc-legend span,.abc-row b {border-bottom:3px solid var(--abc);padding:4px;font-size:13px;}
+.abc button.abc-row {display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;text-align:left;
+  padding:7px 0;border-bottom:1px solid var(--border);font-size:14px;width:100%;}
+.abc-row span:last-child {text-align:right;}
+.abc-row small {display:block;color:var(--muted);}

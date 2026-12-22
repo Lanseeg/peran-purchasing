@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connect } from "../../../db/connection.mts";
 import { purchasing } from "../../../db/purchasing";
+import { runBatch } from "../../../db/batches";
 import { profileLibrary } from "../../../db/profile-library";
 import { itemMatch } from "../../../db/item-match";
 import { orderBook } from "../../../db/order-book";
@@ -57,7 +58,7 @@ export async function POST(request: Request) {
           !body.email.trim() || !body.password) return reply({ issue: "authFailed" }, 400);
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (error || !user?.email || user.is_anonymous) {
@@ -69,6 +70,17 @@ export async function POST(request: Request) {
     try {
       const { db, close } = connect();
       try {
+        if(body.action==="batch"){
+          if(body.expectedUser!==user.id || typeof body.organization!=="string") throw Error("DENIED");
+          try {
+            return reply(await db.$client.begin("isolation level serializable",tx=>
+              runBatch(tx,body.organization,user.id,body)));
+          } catch(e) {
+            const reason=e instanceof Error?e.message:"";
+            if(reason==="DENIED") throw e;
+            return reply({issue:["stale","linked","stamp","size","layout"].includes(reason)?reason:"blocked"},409);
+          }
+        }
         if (body.action==="profiles") {
           if (body.expectedUser!==user.id) throw Error("DENIED");
           return reply(await db.$client.begin(body.change?"read write":"read only",async tx=>{

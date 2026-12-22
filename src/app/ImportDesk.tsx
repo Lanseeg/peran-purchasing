@@ -1,10 +1,11 @@
+import type {Draft} from "./BatchReview";
 import {useEffect,useState,useRef} from "react";
 import {useTranslation} from "react-i18next";
 import {fields,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
 import type {Scan,Layout} from "../imports/formats";
 import type {Preview} from "../imports/reader.worker";
 
-type Props={file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(p:Profile)=>Promise<boolean>;legacy:()=>void};
+type Props={file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(d:Draft)=>Promise<boolean>;legacy:()=>void};
 export function ImportDesk(props:Props) {
   const {t}=useTranslation();
   const [step,go]=useState(0);
@@ -19,6 +20,7 @@ export function ImportDesk(props:Props) {
     worker.onerror=()=>fail("erpError");
     reader.current=worker;
     worker.onmessage=({data})=>{
+      if(data.draft){void props.save(data.draft);return;}
       if(data.error) fail(data.error);
       else if(data.token) show(data);
       else {row(data.header);set(data);}
@@ -183,9 +185,9 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
     <div className="rev-actions"><button disabled={busy} onClick={()=>go(1)}>{t("revBack")}</button>
     {writable && <button className="primary" disabled={busy||!valid} onClick={async()=>{
       if (!valid || !kind) return;
-      const ok=await save({formats:{decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
-        itemScope,vendorScope,version:(current?.version??0)+1});if(ok) done(true);
-    }}>{t(remote?"libSave":"erpSave")} · v{(current?.version??0)+1}</button>}</div>
+      worker.postMessage({profile:{formats:{decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
+        itemScope,vendorScope,version:(current?.version??0)+1}});
+    }}>{t(remote?"batch_prepare":"batch_local")}</button>}</div>
     </>}
   </>;
 }

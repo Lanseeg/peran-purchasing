@@ -1,3 +1,4 @@
+import {testBatches} from "./batches.mts";
 import {profileLibrary} from "../src/db/profile-library.ts";
 import { itemMatch } from "../src/db/item-match.ts";
 import { purchasing } from "../src/db/purchasing.ts";
@@ -131,6 +132,8 @@ try {
     const termsPolicies = termsSql.indexOf("alter table peran.sourcing_terms");
     assert.ok(termsPolicies>0);
     await tx.unsafe(termsSql.slice(0,termsPolicies)).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261218000317_peran_imports.sql", "utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261222121749_peran_import_journal.sql","utf8")).simple();
     const balance = (delivery:"open"|"partial"|"review"|"excess"|"complete"|"none")=>
       orderBook(tx,{organization:a.id},{delivery});
     assert.equal(Number((await balance("none")).rows[0].remaining),100);
@@ -242,7 +245,6 @@ try {
     await assert.rejects(tx.savepoint(t => rate(t,"USD","1.20")), {code:"42501"});
     await tx`reset role`;
     console.log("OK · FX missing rates, history, simulation, three periods, delegation and revocation");
-    await tx.unsafe(readFileSync("supabase/migrations/20261218000317_peran_imports.sql", "utf8")).simple();
     const [profile] = await tx`insert into peran.import_profiles
       (organization_id,source_key,report,variant,revision,locale,header_row,column_map,created_by)
       values (${a.id},'ERP:100','ME2N','Standard',1,'fr',1,'{"line":"Poste"}',${u.id}) returning id`;
@@ -349,7 +351,7 @@ try {
     assert.equal((await tx.unsafe(demoReport))[0].lines,0);
     await tx`reset role`;
     const tables = await tx`select tablename from pg_tables where schemaname='peran' and rowsecurity`;
-    assert.equal(tables.length, 25);
+    assert.equal(tables.length, 28);
     await tx`set local role authenticated`;
     await tx`select set_config('request.jwt.claim.sub', ${u.id}, true)`;
     assert.equal((await tx`select * from peran.supplier_items`).length, 2);
@@ -358,6 +360,10 @@ try {
     await tx`select set_config('request.jwt.claim.sub', ${v.id}, true)`;
     assert.deepEqual((await tx`select code from peran.suppliers`).map(r => r.code), ['0001']);
     for (const table of tables) {
+      if(["import_journal","erp_links"].includes(table.tablename)){
+        await assert.rejects(tx.savepoint(t=>t`select * from peran.${t(table.tablename)}`),{code:"42501"});
+        continue;
+      }
       if (['organizations','memberships','sites','suppliers'].includes(table.tablename)) continue;
       assert.equal((await tx`select * from peran.${tx(table.tablename)}`).length, 0);
     }
@@ -804,6 +810,8 @@ try {
     assert.equal((await profileLibrary(tx,owner)).history.length,0);
     console.log("OK · profile versions, sites, conflict, archive, recovery and RLS");
     }
+    await tx`reset role`;
+    await testBatches(tx,a.id,admin.id,viewer.id);
     throw rollback;
   });
 } catch (e) {

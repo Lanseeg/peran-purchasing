@@ -1,3 +1,5 @@
+import {extract,prepare} from "./batch.ts";
+import type {Profile} from "./models.ts";
 import Papa from "papaparse";
 import read,{readSheetNames} from "read-excel-file/web-worker";
 
@@ -5,8 +7,14 @@ import {findHeader,scan} from "./formats.ts";
 import type {Mapping} from "./models.ts";
 let records:unknown[][]=[];
 export type Preview = {header:number;encoding:string;sheets:string[];count:number;rows:string[][];width:number};
-self.onmessage=async ({data}:{data:{file:File;sheet:number}|{header:number;map:Mapping[];token:string}})=>{
+self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{header:number;map:Mapping[];token:string}})=>{
   try {
+    if("profile" in data){
+      const rows=extract(records,data.profile);
+      const {issues,duplicates}=prepare(rows,data.profile);
+      self.postMessage({draft:{profile:data.profile,rows,issues,duplicates}});
+      return;
+    }
     if("token" in data){
       self.postMessage({token:data.token,result:scan(records,data.header,data.map)});
       return;
