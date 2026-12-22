@@ -11,6 +11,7 @@ type Run={id:string;name:string;site:string;source_key:string;revision:number;cr
 async function call(a:Access,body:{undo?:string;batch?:Batch}){
   const res=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({action:"batch",organization:a.organization,expectedUser:a.user,...body})});
+  if(res.status===413) throw Error("payload");
   const result=await res.json();
   if(!res.ok) throw Error(result.issue??"blocked");
   return result;
@@ -75,7 +76,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
       if(data.applied){done(true);a.refresh();}
       else if(data.preview){set(data.preview);dirty(false);accept(false);show(0);}
       else throw Error();
-    }catch(e){fail(e instanceof Error && ["stale","stamp","size","layout"].includes(e.message)?e.message:"blocked");dirty(true);}
+    }catch(e){fail(e instanceof Error && ["stale","stamp","size","layout","payload"].includes(e.message)?e.message:"blocked");dirty(true);}
     finally{lock(false);}
   }
   const issues=result?.issues??d.issues;

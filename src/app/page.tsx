@@ -585,7 +585,7 @@ function App() {
             </button>{" "}
             <button onClick={cancel}>{t("cancel")}</button>
           </>
-        ) : popup === "sign" && process.env.NODE_ENV === "development" ? (
+        ) : popup === "sign" && session.enabled ? (
           <AuthPanel session={session} />
         ) : popup === "sign" || popup === "register" ? (
           <>

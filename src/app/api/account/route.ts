@@ -1,4 +1,5 @@
 import "server-only";
+import {access,allowed,readJson} from "../../../db/workspace-access";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { connect } from "../../../db/connection.mts";
@@ -22,11 +23,15 @@ const reply = (data: object, status = 200) =>
   Response.json(data, { status, headers: { "Cache-Control": "private, no-store" } });
 
 export async function POST(request: Request) {
-  if (process.env.NODE_ENV !== "development") return reply({}, 404);
-  const origin = request.headers.get("origin");
-  if (!origin || !/^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/.test(origin) ||
-      new URL(origin).host !== request.headers.get("host") ||
-      request.headers.get("content-type") !== "application/json") return reply({}, 403);
+  const policy=access(process.env,request.headers);
+  if(typeof policy==="number") return reply({},policy);
+  const hosted=policy==="hosted";
+  const cookieName=hosted?"__Host-peran-auth":"pp-development-auth";
+  let body;
+  try { body=await readJson(request,hosted?4_000_000:32_000_000); }
+  catch(e){ return e instanceof RangeError ? reply({issue:"size"},413) : reply({},400); }
+  if(hosted && body.demo===true) return reply({},403);
+  if(hosted && !process.env.PERAN_DATABASE_URL) return reply({issue:"authConfig"},503);
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
@@ -34,8 +39,17 @@ export async function POST(request: Request) {
     return reply({ issue: "authConfig" }, 503);
 
   try {
-    const body = await request.json();
+
     const jar = await cookies();
+    // Supabase may rotate tokens during getUser. Delay publication until access is verified.
+    const writes:Array<()=>void>=[];
+    const publish=()=>writes.splice(0).forEach(write=>write());
+    const clear=()=>{
+      for(const {name} of jar.getAll()){
+        if(name===cookieName || name.startsWith(cookieName+"."))
+          jar.set(name,"",{path:"/",secure:hosted,httpOnly:true,sameSite:"strict",maxAge:0});
+      }
+    };
     // Bound Auth only. A timeout must never start a second business mutation.
     const deadline = AbortSignal.timeout(7000);
     let unavailable = false;
@@ -55,20 +69,21 @@ export async function POST(request: Request) {
           throw e;
         }
       } },
-      cookieOptions: { name: "pp-development-auth" },
+      cookieOptions: { name: cookieName },
       cookies: {
         getAll: () => jar.getAll(),
         setAll: entries => {
-          for (const { name, value, options } of entries) {
+          writes.push(()=>{for (const { name, value, options } of entries) {
             jar.set(name, value, { ...options, httpOnly: true, sameSite: "strict",
-              secure: false, path: "/", maxAge: options.maxAge === 0 ? 0 : 28800 });
-          }
+              secure: hosted, path: "/", maxAge: options.maxAge === 0 ? 0 : 28800 });
+          }});
         },
       },
     });
     if (body.action === "logout") {
       const { error } = await auth.signOut({ scope: "local" });
       if (error) return reply({ issue: "logoutError" }, 502);
+      publish(); clear();
       return reply({ account: null });
     }
     if (body.action === "login") {
@@ -82,10 +97,16 @@ export async function POST(request: Request) {
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
     if (error || !user?.email || user.is_anonymous) {
+      if (hosted) clear();
       if (error?.name === "AuthSessionMissingError" && body.action === "check")
         return reply({account:null});
       return reply({issue:"authUnverified"}, 401);
     }
+    if(hosted && !allowed(process.env,user.id)){
+      clear();
+      return reply({issue:"authRestricted"},403);
+    }
+    publish();
     // Never return tokens, raw Auth metadata or a privileged database handle.
     try {
       const { db, close } = connect();

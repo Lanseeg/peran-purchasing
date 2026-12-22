@@ -1,5 +1,6 @@
 "use client";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { WorkspaceEnabled } from "./WorkspaceEnabled";
+import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { SupplierInput } from "../db/create-supplier";
@@ -13,6 +14,7 @@ type Membership = Personal & { id: string; name: string; role: "admin" | "buyer"
 type Account = { id: string; email: string; organizations: Membership[] };
 
 export function useAccount() {
+  const enabled=useContext(WorkspaceEnabled);
   const [account, setAccount] = useState<Account | null>(null);
   const [chosen, choose] = useState("");
   const [busy, setBusy] = useState(false);
@@ -28,7 +30,7 @@ export function useAccount() {
   const selected = account?.organizations.find(o => o.id === chosen) ?? account?.organizations[0];
 
   async function request(action: "login" | "check" | "logout" | "personal" | "workspace" | "createSupplier" | "editSupplier" | "segment" | "item", fields?: FormData, change?: Change | SupplierInput | Edit | SegmentChange | ItemChange, filter?:Filter, itemFilter?:ItemFilter, nextOrg?:string) {
-    if (running.current || process.env.NODE_ENV !== "development") return "supplierRetry";
+    if (running.current || !enabled) return "supplierRetry";
     const switching = !!nextOrg && selected?.id !== nextOrg;
     let scope = action==="workspace" && selected && account
       ? {user:account.id,org:nextOrg ?? selected.id} : target.current;
@@ -108,14 +110,14 @@ export function useAccount() {
   }
 
   useEffect(() => {
-    if (process.env.NODE_ENV !== "development") return;
+    if (!enabled) return;
     void request("check");
     const offline = () => warn(true);
     window.addEventListener("offline",offline);
     return () => window.removeEventListener("offline",offline);
   }, []);
 
-  return { account, selected, workspace, leave, unavailable, warn, switchOrg: (id:string) => request("workspace",undefined,undefined,undefined,undefined,id), request, issue, busy, saved };
+  return { enabled, account, selected, workspace, leave, unavailable, warn, switchOrg: (id:string) => request("workspace",undefined,undefined,undefined,undefined,id), request, issue, busy, saved };
 }
 
 export function AuthLoader(){

@@ -14,7 +14,8 @@ export function connect() {
       (!local && !parsed.password)) throw new Error("INVALID_URI");
   // Scope the optional CA to this connection. The project root is the working directory.
   const path = resolve("certs", "supabase.crt");
-  const ca = !local && existsSync(path) ? readFileSync(path, "utf8") : undefined;
+  const pem = process.env.PERAN_DB_CA_PEM?.trim().replace(/\\n/g,"\n");
+  const ca = pem || (!local && existsSync(path) ? readFileSync(path, "utf8") : undefined);
   const client = postgres(uri, {
     ssl: local ? false : { rejectUnauthorized: true, ...(ca ? { ca } : {}) },
     prepare: false,

@@ -1,3 +1,6 @@
+import {headers} from "next/headers";
+import {mode} from "../db/workspace-access";
+import {WorkspaceGate} from "./WorkspaceEnabled";
 import "@fontsource-variable/roboto-condensed";
 import "@fontsource-variable/manrope";
 import "./style.scss";
@@ -6,10 +9,11 @@ export const metadata = {
   title: "Peran Purchasing",
   description: "Espace de démonstration achats • Purchasing workspace",
 };
-export default function Root({ children }: { children: React.ReactNode }) {
+export default async function Root({ children }: { children: React.ReactNode }) {
+  const enabled=!!mode(process.env,(await headers()).get("host"));
   return (
     <html lang="fr">
-      <body>{children}</body>
+      <body><WorkspaceGate enabled={enabled}>{children}</WorkspaceGate></body>
     </html>
   );
 }
