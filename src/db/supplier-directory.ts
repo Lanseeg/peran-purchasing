@@ -4,6 +4,7 @@ export type Filter = { query: string; archived: boolean; page: number };
 export type Supplier = {
   code:string; name:string; archived:boolean; revision:number; orders:number; articles:number;
 };
+export type Bulk = {operation:"archiveMany"; rows:{code:string;revision:number}[]};
 export type Edit = {code:string; revision:number} & (
   {operation:"rename"; name:string} | {operation:"archive" | "restore"}
 );
@@ -30,11 +31,25 @@ export async function directory(tx: TransactionSql, org: string, input?: Partial
         where si.organization_id=s.organization_id and si.supplier_id=s.id) articles
     from (select * from peran.suppliers where ${where}
           order by (code=${query}) desc,code limit 25 offset ${(page-1)*25}) s order by s.code`;
-  return {rows, matches, pages, filter:{query,archived,page}};
+  const firstImport=!matches && !archived && !query &&
+    !(await tx`select 1 from peran.suppliers where organization_id=${org} limit 1`).length;
+  return {firstImport,rows, matches, pages, filter:{query,archived,page}};
 }
 
 export async function editSupplier(tx:TransactionSql, org:string, value:unknown) {
   if (!value || typeof value !== "object") throw Error("INVALID_SUPPLIER");
+  if ((value as Bulk).operation==="archiveMany") {
+    const {rows}=value as Bulk;
+    if(!Array.isArray(rows) || !rows.length || rows.length>25 ||
+      rows.some(r=>!r || typeof r.code!=="string" || !r.code || !Number.isSafeInteger(r.revision) || r.revision<1) ||
+      new Set(rows.map(r=>r.code)).size!==rows.length) throw Error("INVALID_SUPPLIER");
+    const targets=rows.map(({code,revision})=>({code,revision}));
+    const changed=await tx`update peran.suppliers s set archived=true
+      from jsonb_to_recordset(${JSON.stringify(targets)}::text::jsonb) d(code text,revision int)
+      where s.organization_id=${org} and not s.archived and s.code=d.code and s.revision=d.revision returning s.code`;
+    if(changed.length!==rows.length) throw Error("STALE_SUPPLIER");
+    return;
+  }
   const input = value as Edit;
   const {code,revision,operation} = input;
   if (typeof code !== "string" || !code || !Number.isSafeInteger(revision) || revision < 1 ||

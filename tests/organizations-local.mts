@@ -811,6 +811,7 @@ try {
     console.log("OK · profile versions, sites, conflict, archive, recovery and RLS");
     }
     await tx`reset role`;
+    await tx.unsafe(readFileSync("supabase/migrations/20261222231639_peran_supplier_insights.sql","utf8")).simple();
     await testBatches(tx,a.id,admin.id,viewer.id);
     throw rollback;
   });

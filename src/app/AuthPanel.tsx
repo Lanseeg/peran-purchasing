@@ -4,7 +4,7 @@ import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
 
 import type { SupplierInput } from "../db/create-supplier";
-import type { Filter, Edit } from "../db/supplier-directory";
+import type { Filter, Bulk, Edit } from "../db/supplier-directory";
 import type { ItemChange, ItemFilter } from "../db/items";
 import type { SegmentChange } from "../db/segments";
 import type { Overview } from "../db/workspace";
@@ -29,7 +29,7 @@ export function useAccount() {
   const [unavailable, warn] = useState(false);
   const selected = account?.organizations.find(o => o.id === chosen) ?? account?.organizations[0];
 
-  async function request(action: "login" | "check" | "logout" | "personal" | "workspace" | "createSupplier" | "editSupplier" | "segment" | "item", fields?: FormData, change?: Change | SupplierInput | Edit | SegmentChange | ItemChange, filter?:Filter, itemFilter?:ItemFilter, nextOrg?:string) {
+  async function request(action: "login" | "check" | "logout" | "personal" | "workspace" | "createSupplier" | "editSupplier" | "segment" | "item", fields?: FormData, change?: Change | SupplierInput | Edit | Bulk | SegmentChange | ItemChange, filter?:Filter, itemFilter?:ItemFilter, nextOrg?:string) {
     if (running.current || !enabled) return "supplierRetry";
     const switching = !!nextOrg && selected?.id !== nextOrg;
     let scope = action==="workspace" && selected && account

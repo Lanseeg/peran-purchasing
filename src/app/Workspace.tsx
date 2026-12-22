@@ -9,12 +9,12 @@ import { SupplierDirectory, type DirectoryActions } from "./SupplierDirectory";
 import type { Module } from "./registry";
 
 const headers = {
-  supplier: ["Code fournisseur", "Nom"],
+  supplier: ["LIFNR","NAME1","STRAS","PSTLZ","ORT01","LAND1","TELF1","SMTP_ADDR","STCEG","ZTERM","INCO1","BRSCH"],
   item: ["Code article", "Désignation", "Sous-catégorie"],
   families: ["Famille", "Catégorie", "Sous-catégorie"],
 };
 const english = {
-  supplier: ["Supplier code", "Name"],
+  supplier: headers.supplier,
   item: ["Item code", "Description", "Subcategory"],
   families: ["Family", "Category", "Subcategory"],
 };
@@ -45,9 +45,9 @@ export function Workspace({ data, panel, open, creation, actions, classify, arti
       busy={actions.busy} save={classify} refresh={()=>actions.search(data.supplier.filter)}/> :
     panel === "supplier" ? <SupplierDirectory key={data.id} data={data.supplier} actions={actions}/> :
     <ItemDirectory key={data.id} data={data} busy={actions.busy} actions={articles}/>}
-    <a className="template" download={"peran-"+panel+".csv"}
+    {(panel!=="supplier" || (creation && data.supplier.firstImport)) && <a className="template" download={"peran-"+panel+".csv"}
       href={"data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+csv)}>
-      <Download size={18}/>{t("blankTemplate")}
-    </a>
+      <Download size={18}/>{t(panel==="supplier"?"firstSAP":"blankTemplate")}
+    </a>}
   </section>;
 }

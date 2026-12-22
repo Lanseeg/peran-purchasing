@@ -1,3 +1,4 @@
+import {SupplierReview} from "./SupplierReview";
 import { DeskTools, SpendView, StarButton } from "./DeskTools";
 import { Sourcing } from "./Sourcing";
 import { SupplierPeople } from "./SupplierPeople";
@@ -5,12 +6,12 @@ import { useState, useContext } from "react";
 import { useTranslation } from "react-i18next";
 import { Archive, ChevronLeft, ChevronRight, Pencil, RotateCcw, Search } from "lucide-react";
 import type { Overview } from "../db/workspace";
-import type { Edit, Filter, Supplier } from "../db/supplier-directory";
+import type { Bulk, Edit, Filter, Supplier } from "../db/supplier-directory";
 
 export type DirectoryActions = {
   busy:boolean; organization:string; expectedUser:string;
   search:(filter:Filter)=>void;
-  edit?:(change:Edit)=>Promise<string | void>;
+  edit?:(change:Edit|Bulk)=>Promise<string | void>;
 };
 
 export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; actions:DirectoryActions}) {
@@ -26,7 +27,16 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
   const [name, rename] = useState("");
   const [error, fail] = useState("");
   const [notice, notify] = useState("");
-  function reset() { select(undefined); setOperation(undefined); fail(""); notify(""); }
+  const [picked,pick]=useState<Supplier[]>([]);
+  const [confirm,ask]=useState(false);
+  const multiple=!!edit && !filter.archived && rows.length>0;
+  async function archive(){
+    if(!edit || busy || !picked.length) return;
+    const issue=await edit({operation:"archiveMany",rows:picked.map(({code,revision})=>({code,revision}))});
+    if(issue){fail(issue);ask(false);pick([]);return;}
+    reset();notify(t("done_archive")+" · "+picked.length);
+  }
+  function reset() { pick([]);ask(false); select(undefined); setOperation(undefined); fail(""); notify(""); }
   function find(next:Partial<Filter>) {
     reset();
     const params = {...filter,page:1,...next};
@@ -48,15 +58,17 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
       <button disabled={busy} onClick={reset}><ChevronLeft size={17}/>{t("supplier")}</button>
       <small>{record.code} · {t(record.archived ? "archivedSup" : "activeSup")}</small>
       <h2>{record.name}</h2>
+      {!stale && !operation && <SupplierPeople key={expectedUser} record={record}
+        organization={organization} expectedUser={expectedUser} writable={!!edit} busy={busy} lock={lock}/>}
       <div className="supplier-stats">
         <span>{t("linkedItems")} <b>{record.articles}</b></span>
         <span>{t("linkedOrders")} <b>{record.orders}</b></span>
       </div>
+      {!stale && !operation && <SupplierReview key={JSON.stringify([expectedUser,record.code])}
+        organization={organization} expectedUser={expectedUser} code={record.code} writable={!!edit&&!record.archived} busy={busy}/>}
       {!stale && !operation && <SpendView focus={{kind:"supplier",code:record.code}}/>}
       {!stale && !operation && <Sourcing key={"sources-"+expectedUser} side="supplier" code={record.code}
         organization={organization} expectedUser={expectedUser} busy={busy}/>}
-      {!stale && !operation && <SupplierPeople key={expectedUser} record={record}
-        organization={organization} expectedUser={expectedUser} writable={!!edit} busy={busy} lock={lock}/>}
       {stale ? <>
         <strong role="alert">{t("supplierConflict")}</strong>
         <button disabled={busy} onClick={()=>find(filter)}>{t("refreshData")}</button>
@@ -91,7 +103,21 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
     </div>
     {notice && <p role="status">{notice}</p>}
     {filter.query && <button disabled={busy} onClick={()=>find({query:""})}>{t("clearSearch")} · {filter.query}</button>}
-    {rows.map(row=><div className="star-row" key={row.code}><StarButton kind="supplier" code={row.code}/><button disabled={busy} className="directory-row" onClick={()=>select(row)}>
+    {error && <button role="alert" onClick={()=>find(filter)}>{t(error)} · {t("refreshData")}</button>}
+    {multiple && <div className="bulk-tools">
+      {confirm ? <>
+        <strong>{t("archiveSup")} · {picked.length}</strong><small>{picked.map(r=>r.code).join(", ")} · {t("archiveNote")}</small>
+        <button disabled={busy} onClick={()=>ask(false)}>{t("cancel")}</button>
+        <button className="primary" disabled={busy} onClick={archive}>{t("confirm_archive")}</button>
+      </>:<>
+        <button disabled={busy} onClick={()=>pick(picked.length===rows.length?[]:rows)}>{t(picked.length===rows.length?"unpick":"pickPage")}</button>
+        {picked.length>0 && <button disabled={busy} onClick={()=>ask(true)}><Archive size={16}/>{t("archiveSup")} · {picked.length}</button>}
+      </>}
+    </div>}
+    {rows.map(row=><div className={multiple?"star-row pick-row":"star-row"} key={row.code}>
+      {multiple && <input type="checkbox" aria-label={row.code+" · "+row.name} disabled={busy||confirm}
+        checked={picked.some(r=>r.code===row.code)} onChange={e=>pick(e.target.checked?[...picked,row]:picked.filter(r=>r.code!==row.code))}/>}
+      <StarButton kind="supplier" code={row.code}/><button disabled={busy} className="directory-row" onClick={()=>{reset();select(row);}}>
       <b>{row.code}</b><span>{row.name}</span><ChevronRight size={17}/>
     </button></div>)}
     {!rows.length && <p>{t(filter.query?"noMatchSup":filter.archived?"noArchiveSup":"empty_supplier")}</p>}

@@ -1088,3 +1088,28 @@ dialog.erp-dialog {
   padding:7px 0;border-bottom:1px solid var(--border);font-size:14px;width:100%;}
 .abc-row span:last-child {text-align:right;}
 .abc-row small {display:block;color:var(--muted);}
+
+.supplier-directory {
+  .pick-row { grid-template-columns: 24px 38px minmax(0,1fr); }
+  .pick-row input { cursor: pointer; height: 18px; accent-color: var(--orange); }
+  .bulk-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+  .bulk-tools small { width: 100%; }
+  .bulk-tools button { padding: 8px 12px; border: 1px solid var(--border); border-radius: 9px; }
+}
+.supplier-detail .supplier-review {
+  background: var(--panel); padding: 14px; border-radius: 12px;
+  display: grid; min-width: 0; gap: 12px;
+  .review-top,.grade-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 7px; }
+  .relation-grid,.review-inputs { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(150px,100%),1fr)); gap: 7px; }
+  .relation-grid div { background: var(--bg); padding: 10px; border-radius: 9px; }
+  .relation-grid b { display: block; font-size: 19px; color: var(--orange); font-variant-numeric: tabular-nums; }
+  select,button { padding: 8px 10px; border-radius: 8px; background: var(--bg); color: inherit; }
+  .review-inputs label { display: grid; align-content: end; gap: 6px; font-size: 13px; }
+  .edit-review,.save-review { color: var(--orange); border: 1px solid currentColor; }
+  summary { cursor: pointer; font-weight: 700; }
+  details section { margin-top: 15px; }
+  .grade-row { padding-block: 6px; font-size: 13px; border-bottom: 1px solid var(--border); }
+  .grade-row div { display: flex; gap: 4px; }
+  .grade-row [aria-pressed=true] { background: var(--orange); color: #191919; font-weight: bold; }
+  progress { display: block; width: 100%; margin: 8px 0; accent-color: var(--orange); }
+}

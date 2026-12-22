@@ -1,4 +1,5 @@
 import "server-only";
+import {review} from "../../../db/supplier-review";
 import {access,allowed,readJson} from "../../../db/workspace-access";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
@@ -92,7 +93,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -121,6 +122,15 @@ export async function POST(request: Request) {
             if(reason==="DENIED") throw e;
             return reply({issue:["stale","linked","stamp","size","layout"].includes(reason)?reason:"blocked"},409);
           }
+        }
+        if (body.action==="supplierReview") {
+          if(body.expectedUser!==user.id) throw Error("DENIED");
+          return reply(await db.$client.begin(body.change?"read write":"read only",async tx=>{
+            const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if(!org || (body.change && (!["admin","buyer"].includes(org.role) ||
+              org.id==="dd08d32b-78fb-4666-a68d-5b63a633c701"))) throw Error("DENIED");
+            return review(tx,org.id,body.code,body.year,body.change);
+          }));
         }
         if (body.action==="profiles") {
           if (body.expectedUser!==user.id) throw Error("DENIED");

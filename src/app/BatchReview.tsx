@@ -117,6 +117,9 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
       <small>{t("batch_note")}</small>
       <div className="review-list">{result.notes.slice(page*20,page*20+20).map(r=><div key={r.n}>
         <span>{r.n} · {r.label}</span><b>{t("batch_"+r.kind)} {r.before&&r.before+" → "}{r.after}</b>
+        {r.details && <details><summary>ERP · {r.details.length}</summary>
+          {r.details.map(d=><p key={d.field}>{t("field_"+d.field)} · {d.before && d.before+" → "}{d.after}</p>)}
+        </details>}
       </div>)}</div>
       {result.notes.length>20&&<div className="rev-actions">
         <button disabled={!page} onClick={()=>show(page-1)}>←</button>{page+1} / {Math.ceil(result.notes.length/20)}

@@ -4,13 +4,13 @@ import {prepare,type InputRow} from "../imports/batch.ts";
 import type {Profile} from "../imports/models.ts";
 
 type Tx=TransactionSql;
-type Table="sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
+type Table="supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
 type Values=Record<string,string|number|null>;
 type Mutation={table:Table;id:string;before:string|null;values:Values};
 type Event={id:string;table:Table;before:string|null;after:string};
 type Choice=Record<string,string>;
 export type Batch={profile:string;rows:InputRow[];stamp:string;choices:Choice;confirm?:string};
-type Note={n:number;kind:string;label:string;before?:string;after?:string};
+type Note={details?:{field:string;before:string|null;after:string|null}[];n:number;kind:string;label:string;before?:string;after?:string};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const key=(...v:unknown[])=>JSON.stringify(v);
 const micro=(raw:string)=>{
@@ -22,8 +22,10 @@ function money(n:bigint){
   return (n<BigInt(0)?"-":"")+s.slice(0,-6)+"."+s.slice(-6);
 }
 const invalid=(why="invalid"):never=>{throw Error(why);};
+const attributes=["street","postcode","city","country","phone","email","vat","terms","incoterm","industry"] as const;
 const columns:Partial<Record<Table,string[]>>={
   purchase_order_lines:["quantity","net_amount","net_price","price_unit","price_uom","source_as_of","department_code","item_id"],
+  supplier_erp:[...attributes,"observed_at"],
   open_positions:["remaining","due","observed_at"]
 };
 // Only a server-owned transaction can reach these tables. Never accept table names or SQL from a request.
@@ -147,6 +149,27 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const codes=new Map(items.map(i=>[i.code.toUpperCase(),i.code]));
   const day=(date:Date|string)=>new Date(date).toISOString().slice(0,10);
   const badRows=new Set(issues.map(i=>i.n));
+  const imported=p.kind==="suppliers" && attributes.some(k=>p.map.includes(k)) ?
+    await tx`select e.*,to_jsonb(e)::text snapshot from peran.supplier_erp e where organization_id=${org}
+      and site_id=${siteId} and source_key=${source} and external_code=any(${entries.map(e=>e.v.vendor??"")}::text[])` : [];
+  const previous=new Map(imported.map(e=>[e.external_code,e]));
+  function enrich(entry:typeof entries[number],supplier_id:string){
+    const {n,v}=entry;
+    if(p.kind!=="suppliers" || !attributes.some(k=>v[k])) return;
+    const prior=previous.get(v.vendor);
+    const values:Values={observed_at:stamp.toISOString()};
+    for(const k of attributes) values[k]=v[k]??prior?.[k]??null;
+    const changed=attributes.filter(k=>values[k]!== (prior?.[k]??null));
+    if(!changed.length) return;
+    const note=notes[notes.length-1];
+    if(prior){
+      if(prior.supplier_id!==supplier_id || +new Date(prior.observed_at)>=+stamp){issue(n,"stale");return;}
+      changes.push({id:prior.id,table:"supplier_erp",before:prior.snapshot,values});
+
+    }else create("supplier_erp",{supplier_id,source_key:source,site_id:siteId,external_code:v.vendor!,...values});
+    if(note.kind==="same") note.kind="update";
+    note.details=changed.map(field=>({field,before:prior?.[field]??null,after:v[field]??null}));
+  }
   const originals=new Map([...vendors,...items].map(i=>[i.id,i]));
   for(const {n,key:ref,v} of entries){
     if(badRows.has(n)) continue;
@@ -161,7 +184,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
         const original=originals.get(existing);
         if(!original || original.archived || (v.target && original.code!==v.target) || (!v.target && title && original.name!==title))
           issue(n,"catalog");
-        else notes.push({n,label,kind:"same"});
+        else {notes.push({n,label,kind:"same"});enrich({n,key:ref,v},existing);}
         continue;
       }
       if(v.target && (!scoped(kind)||!found||found.archived) || !v.target && (found||!title||code.length>80||title.length>160)){
@@ -171,6 +194,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       if(scoped(kind)) create("erp_links",{site_id:siteId,source_key:source,kind,external_code:external,
         item_id:kind==="items"?id:null,supplier_id:kind==="suppliers"?id:null});
       notes.push({n,label,kind:found?"link":"new",after:code});
+      enrich({n,key:ref,v},id);
       continue;
     }
     let order=byOrder.get(v.order);

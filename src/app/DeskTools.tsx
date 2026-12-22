@@ -78,7 +78,7 @@ export function SpendView({focus}:{focus?:Focus}) {
     </div>}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
     !report ? <div role="status" className="wait-zone">{t("poLoading")}</div> : <>
-      {!report.totals.length && <p>{t(focus?"noLinkedOrders":"ownEmpty")}</p>}
+      {focus && !report.totals.length && <p>{t("noLinkedOrders")}</p>}
       {report.totals[0]?.fallback && <small>{t("rateGap")}</small>}
       {report.totals.map(total=>{
         const parts = report.rows.filter(r=>r.currency===total.currency);
