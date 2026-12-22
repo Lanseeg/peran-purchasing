@@ -401,6 +401,8 @@
   "account": "My account",
   "authEmail": "Email address",
   "authPassword": "Password",
+  "authNetwork": "The server cannot reach Supabase Auth. The local demo is still available.",
+  "authRetry": "Retry session check",
   "authWait": "Checking…",
   "organization": "Organization",
   "role_admin": "Administrator",

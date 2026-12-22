@@ -36,7 +36,25 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const jar = await cookies();
+    // Bound Auth only. A timeout must never start a second business mutation.
+    const deadline = AbortSignal.timeout(7000);
+    let unavailable = false;
+    const offline = () => reply({issue:"authNetwork"}, 503);
     const { auth } = createServerClient(url, key, {
+      global: { fetch: async (input, init) => {
+        const signal = init?.signal ? AbortSignal.any([deadline, init.signal]) : deadline;
+        try {
+          const response = await fetch(input, {...init, signal, cache:"no-store"});
+          unavailable = response.status >= 500;
+          return response;
+        } catch (e) {
+          unavailable = true;
+          const cause = (e as {cause?:{code?:string}})?.cause?.code;
+          console.warn("[Peran Auth]", deadline.aborted ? "TIMEOUT" :
+            typeof cause==="string" && /^[A-Z0-9_]{2,60}$/.test(cause) ? cause : "NETWORK");
+          throw e;
+        }
+      } },
       cookieOptions: { name: "pp-development-auth" },
       cookies: {
         getAll: () => jar.getAll(),
@@ -57,10 +75,12 @@ export async function POST(request: Request) {
       if (typeof body.email !== "string" || typeof body.password !== "string" ||
           !body.email.trim() || !body.password) return reply({ issue: "authFailed" }, 400);
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
+      if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
     } else if (body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
+    if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
     if (error || !user?.email || user.is_anonymous) {
       if (error?.name === "AuthSessionMissingError" && body.action === "check")
         return reply({account:null});

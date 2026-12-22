@@ -278,7 +278,7 @@ function App() {
                 {t("openWorkspace")} <ArrowRight />
               </button>
             )}
-            <button className={selected ? "demo-choice" : "tour"} disabled={authBusy} onClick={start}>
+            <button className={selected ? "demo-choice" : "tour"} onClick={start}>
               {!selected && <small>{t(identity ? "demo" : "no")}</small>}
               {t("tour")} <ArrowRight />
             </button>
@@ -297,7 +297,10 @@ function App() {
                   }}>{t("logout")}</button>
                 : <button disabled={authBusy} onClick={() => D("sign")}>{t("sign")}</button>}
             </div>
+            {authBusy && !popup && <p role="status">{t("authWait")}</p>}
             {session.issue && !popup && <p role="alert">{t(session.issue)}</p>}
+            {session.issue==="authNetwork" && !popup && !authBusy &&
+              <button onClick={()=>void session.request("check")}>{t("authRetry")}</button>}
           </div>
         </section>
       ) : (

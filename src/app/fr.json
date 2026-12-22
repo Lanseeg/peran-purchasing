@@ -401,6 +401,8 @@
   "account": "Mon compte",
   "authEmail": "Adresse e-mail",
   "authPassword": "Mot de passe",
+  "authNetwork": "Le serveur ne parvient pas à joindre Supabase Auth. La démo locale reste disponible.",
+  "authRetry": "Réessayer la vérification",
   "authWait": "Vérification en cours…",
   "organization": "Organisation",
   "role_admin": "Administrateur",

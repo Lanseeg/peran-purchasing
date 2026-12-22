@@ -24,6 +24,7 @@ export function useAccount() {
   const target = useRef<{user:string; org:string} | null>(null);
   function leave() { currentItems.current = undefined; currentFilter.current = undefined; target.current = null; setWorkspace(null); }
   const running = useRef(false);
+  const lastCheck = useRef(0);
   const selected = account?.organizations.find(o => o.id === chosen) ?? account?.organizations[0];
 
   async function request(action: "login" | "check" | "logout" | "personal" | "workspace" | "createSupplier" | "editSupplier" | "segment" | "item", fields?: FormData, change?: Change | SupplierInput | Edit | SegmentChange | ItemChange, filter?:Filter, itemFilter?:ItemFilter) {
@@ -33,6 +34,7 @@ export function useAccount() {
     const scope = target.current;
     if (action === "check" && scope) action = "workspace";
     running.current = true;
+    lastCheck.current = Date.now();
     setBusy(true);
     report("");
     markSaved(false);
@@ -40,7 +42,7 @@ export function useAccount() {
       const response = await fetch("/api/account", {
         method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, change, itemFilter:itemFilter ?? currentItems.current, filter:filter ?? currentFilter.current, organization:scope?.org ?? selected?.id, expectedUser:scope?.user ?? account?.id, email: fields?.get("email"), password: fields?.get("password") }),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(action === "check" ? 10000 : 20000),
       });
       const result = await response.json();
       if ((action === "segment" || action === "item") && [400,409].includes(response.status)) return result.issue;
@@ -67,7 +69,7 @@ export function useAccount() {
       }
     } catch {
       if (action !== "logout") { leave(); setAccount(null); }
-      report(action === "logout" ? "logoutError" : "authUnverified");
+      report(action === "logout" ? "logoutError" : action === "check" || action === "login" ? "authNetwork" : "authUnverified");
       return "supplierRetry";
     } finally {
       running.current = false;
@@ -77,8 +79,10 @@ export function useAccount() {
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
-    function restore() { void request("check"); }
-    restore();
+    function restore() {
+      if (Date.now() - lastCheck.current > 60000) void request("check");
+    }
+    void request("check");
     window.addEventListener("focus", restore);
     return () => window.removeEventListener("focus", restore);
   }, []);
