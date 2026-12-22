@@ -8,7 +8,7 @@ import { Display } from "./Personal";
 import { OrderBook } from "./OrderBook";
 
 type Tools = {
-  update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
+  warn:(value:boolean)=>void;update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
   star:(entry:Focus,add:boolean)=>void; list:(sub:string)=>void;
   jump:(entry:Focus,archived?:boolean)=>void;
 };
@@ -25,10 +25,10 @@ export function StarButton({kind,code}:Focus) {
 
 type Step = {label:string;slice:Slice};
 const colors = ["#f58540","#3cbcb2","#728fda","#c787bc","#dcb053","#76ac75"];
-export function SpendView({focus,empty=false}:{focus?:Focus;empty?:boolean}) {
-  const {organization,expectedUser,currency,jump,busy,update} = useContext(DeskTools);
+export function SpendView({focus}:{focus?:Focus}) {
+  const {organization,expectedUser,currency,jump,busy,update,warn} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
-  const [demo,choose] = useState(!focus && empty);
+  const demo = false;
   const [steps,navigate] = useState<Step[]>([]);
   const {chart} = useContext(Display);
   const [percent,toggle] = useState(chart==="percent");
@@ -44,14 +44,14 @@ export function SpendView({focus,empty=false}:{focus?:Focus;empty?:boolean}) {
   const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,focus:target,quantity:abc&&byQty}});
   useEffect(()=>{
     const request = new AbortController();
-    const timeout = setTimeout(()=>{fail(true);request.abort();},20000);
+    const timeout = setTimeout(()=>{fail(true);warn(true);request.abort();},20000);
     set(undefined); fail(false);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body,signal:request.signal})
       .then(async r=>{
         if (!r.ok) throw Error();
         const data = await r.json();
         if (!request.signal.aborted) set(data.book);
-      }).catch(()=>{if (!request.signal.aborted) fail(true);}).finally(()=>clearTimeout(timeout));
+      }).catch(()=>{if (!request.signal.aborted) {fail(true);warn(true);}}).finally(()=>clearTimeout(timeout));
     return ()=>{clearTimeout(timeout);request.abort();};
   },[body,retry,update]);
   const locale = i18n.language==="fr"?"fr-FR":"en-GB";
@@ -59,13 +59,8 @@ export function SpendView({focus,empty=false}:{focus?:Focus;empty?:boolean}) {
     minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v));
   function go(next:Step[]) { set(undefined);navigate(next);reload(n=>n+1); }
   if (orders) return <OrderBook organization={organization} expectedUser={expectedUser}
-    initial={demo} focus={target} close={()=>open(false)}/>;
+    warn={warn} initial={demo} focus={target} close={()=>open(false)}/>;
   return <section className="spend-view">
-    {!focus && <div className="source-tabs">
-      {[false,true].map(sample=><button key={String(sample)} aria-pressed={demo===sample}
-        onClick={()=>{choose(sample);go([]);}}>{sample?"Hermin Co. · "+t("demo"):t("poOwn")}</button>)}
-    </div>}
-    {demo && <small className="demo-caption">{t("poSample")}</small>}
     <button className="abc-toggle" aria-pressed={abc} onClick={()=>{if(byQty)set(undefined);chartABC(!abc);}}>Pareto ABC</button>
     {abc && <div className="source-tabs">
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>

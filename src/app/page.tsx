@@ -4,7 +4,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { i18n, languages } from "./i18n";
 import {
   Settings,
-  Power, RefreshCw, Home, Star,
+  Power, RefreshCw, TriangleAlert, Star,
   CircleHelp,
   Sun,
   Moon,
@@ -19,6 +19,7 @@ import {
   Download,
   Languages,
 } from "lucide-react";
+import { Shortcuts } from "./Shortcuts";
 import { DeskTools, StarButton } from "./DeskTools";
 import type { Focus } from "../db/purchasing";
 import { Workspace } from "./Workspace";
@@ -30,7 +31,7 @@ import { ProfileLibrary } from "./ProfileLibrary";
 import type { Profile } from "../imports/models.ts";
 import { ingest, sample } from "./import";
 import { CatalogProvider } from "./Families";
-import { keys, modules, type Module } from "./registry";
+import { modules, type Module } from "./registry";
 import { LocalFavorites, useMoney } from "./analytics";
 import { useDesktop } from "./useDesktop";
 type Dataset = { data: Data; name: string };
@@ -56,7 +57,7 @@ function App() {
     [popup, D] = useState(""),
     [drag, G] = useState(false);
   const [links, setLinks] = useState<Partial<Record<"item" | "supplier", { name: string; id: number }>>>({});
-  const active = demoOpen || Boolean(workspace);
+  const active = (demoOpen && !identity) || Boolean(workspace);
   const desk = useDesktop(active);
   const [sets, S] = useState<Dataset[]>([]),
     [index, I] = useState(0),
@@ -65,7 +66,7 @@ function App() {
     [error, E] = useState("");
   // Only an explicit desktop shortcut calls attention to a window.
   const [cue,signal] = useState<{key:Module;id:number}>();
-  const [windows, W] = useState<Module[]>(["spend", "supplier"]),
+  const [windows, W] = useState<Module[]>([]),
     [mini, M] = useState<Module[]>([]);
   const dialog = useRef<HTMLDialogElement>(null),
     file = useRef<HTMLInputElement>(null),
@@ -74,7 +75,7 @@ function App() {
     filtered = year ? data.filter((row) => String(row.year) === year) : data;
   const prefs = selected?.preferences;
   useEffect(() => {
-    if (database) A(true);
+    if (database) { reset(0); A(true); }
   }, [database]);
   useEffect(() => {
     let light = false, lang = "fr";
@@ -110,7 +111,23 @@ function App() {
   const [batchKey,restart]=useState(0);
   const [upload,setUpload] = useState<File>();
   const [profiles,saveProfiles] = useState<Profile[]>([]);
-  useEffect(()=>{saveProfiles([]);setUpload(undefined);},[workspace?.id,identity?.id]);
+  const storage="pp.shortcuts.v1."+(identity?.id??"guest")+"."+(workspace?.id??"demo");
+  const [revision,reflow]=useState(0);
+  const [deskOwner, setDeskOwner]=useState("");
+  function resetApps(){
+    try {localStorage.removeItem(storage);}catch{}
+    reflow(v=>v+1);
+  }
+  useEffect(()=>{
+    saveProfiles([]);setUpload(undefined);setDeskOwner(storage);
+    if(identity || workspace){
+      A(false); S([]); reset(0); W([]); cancel();
+    }
+  },[workspace?.id,identity?.id]);
+  useEffect(()=>{
+    if(!identity && (popup==="settings" || popup==="exit")) cancel();
+  },[identity?.id]);
+
   function cancel() {
     setUpload(undefined);
     sequence.current++;
@@ -126,6 +143,7 @@ function App() {
     M([]);
   }
   function start() {
+    reset(0);
     cancel();
     A(true);
   }
@@ -204,7 +222,7 @@ function App() {
   );
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
-    <DeskTools.Provider value={{update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
+    <DeskTools.Provider value={{warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
       busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
       star:(entry,star)=>void session.request("personal",undefined,{...entry,star})}}>
     <div aria-busy={authBusy} data-motion={prefs?.animations!==false}
@@ -232,7 +250,22 @@ function App() {
         <b className="brand">
           PERAN <span>PURCHASING</span>
         </b>
-        {workspace ? <b className="workspace-name">{selected?.name}</b> : active && (
+        {(workspace || session.unavailable) && <button className="sync-data"
+          disabled={authBusy} title={t(session.unavailable?"deskUnavailable":"refreshData")}
+          aria-label={t(session.unavailable?"deskUnavailable":"refreshData")}
+          onClick={()=>void session.request(workspace?"workspace":"check")}>
+          {session.unavailable ? <TriangleAlert className="sync-warning"/> : <RefreshCw size={20}/>}
+        </button>}
+        {workspace && identity && <div className="workspace-name">
+          {identity.organizations.length>1 ?
+            <select aria-label={t("organization")} value={workspace.id} disabled={authBusy}
+              onChange={e=>void session.switchOrg(e.target.value)}>
+              {identity.organizations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
+            </select> : <strong>{selected?.name}</strong>}
+        </div>}
+        {active && <button className="header-star" title={t("favorites")} aria-label={t("favorites")}
+          onClick={()=>D("favorites")}><Star size={22} fill={selected?.favorites.length?"currentColor":"none"}/></button>}
+        {!workspace && active && (
           <>
             <small className="badge">{index ? t("localFile") : database ? "PostgreSQL" : t("demo")}</small>
             <select
@@ -250,18 +283,14 @@ function App() {
             </select>
           </>
         )}
-        {selected && demoOpen && !workspace && !database && <button className="back-org" title={t("openWorkspace")}
-          disabled={authBusy} onClick={async()=>{if (!await session.request("workspace")) {A(false);S([]);reset(0);}}}><Home/></button>}
-        {languageSelect}
+        {!identity && languageSelect}
         <button title={t("help")} onClick={() => D("help")}>
           <CircleHelp />
         </button>
-        <button title={t("settings")} onClick={() => D("settings")}>
+        <button title={t(identity?"deskSettings":"settings")} onClick={() => D("settings")}>
           <Settings />
         </button>
-        {workspace ? (
-          <button title={t("backHome")} disabled={authBusy} onClick={() => { session.leave(); reset(0); }}><Home /></button>
-        ) : active && (
+        {workspace ? <button title={t("logout")} disabled={authBusy} onClick={()=>D("exit")}><Power/></button> : active && (
           <button title={t("exit")} onClick={() => D("exit")}>
             <Power />
           </button>
@@ -272,24 +301,25 @@ function App() {
           <div className="login">
             <h1>{selected?.name ?? t("title")}</h1>
             {selected && <p className="account-role">{t("role_" + selected.role)}</p>}
-            {selected && !database && (
+            {selected && (
               <button className="tour open-workspace" disabled={authBusy}
                 onClick={() => { reset(0); void session.request("workspace"); }}>
                 {t("openWorkspace")} <ArrowRight />
               </button>
             )}
-            <button className={selected ? "demo-choice" : "tour"} onClick={start}>
+            {!identity && <button className="tour" onClick={start}>
               {!selected && <small>{t(identity ? "demo" : "no")}</small>}
               {t("tour")} <ArrowRight />
-            </button>
-            {process.env.NODE_ENV === "development" && (
+            </button>}
+            {identity && !selected && !session.issue && <p>{t("noOrganization")}</p>}
+            {!identity && process.env.NODE_ENV === "development" && (
               <a className="db-link" href={database ? "/" : "/demo-db"}>
                 {t(database ? "localDesk" : "dbDesk")} <ArrowRight size={16} />
               </a>
             )}
             <div className="pair">
               {identity
-                ? <button disabled={authBusy} onClick={() => D("sign")}>{t("account")}</button>
+                ? <button disabled={authBusy} onClick={() => D("settings")}>{t("deskSettings")}</button>
                 : <button onClick={() => D("register")}>{t("register")}</button>}
               {identity
                 ? <button disabled={authBusy} onClick={async () => {
@@ -305,32 +335,12 @@ function App() {
         </section>
       ) : (
         <>
-          <nav>
-            <button onClick={()=>D("erpDesk")}><UploadCloud/>{t("batch_center")}</button>
-            {keys.map((key) => {
-              const { Icon } = modules[key];
-              return (
-                <button
-                  key={key}
-                  aria-pressed={windows.includes(key) && !mini.includes(key)}
-                  onClick={() => open(key)}
-                >
-                  <Icon />
-                  {t(key)}
-                </button>
-              );
-            })}
-            <button className="desk-favorites" onClick={()=>D("favorites")}>
-              <Star/>{t("favorites")}{workspace && " · "+(selected?.favorites.length ?? 0)}</button>
-            {workspace ? <button onClick={() => D("sign")}><Settings />{t("account")}</button> :
-            <button onClick={() => D("tools")}>
-              <Wrench />
-              {t("tools")}
-            </button>}
-          </nav>
+          <Shortcuts key={storage+"."+revision} storage={storage} floating={desk.floating}
+            opened={windows.filter(k=>!mini.includes(k))} open={open}
+            reset={resetApps} favorites={()=>D("favorites")}/>
           <CatalogProvider>
           <main ref={desk.main} className={desk.floating ? "floating" : ""}>
-            {windows
+            {(workspace && deskOwner!==storage ? [] : windows)
               .filter((k) => !mini.includes(k))
               .map((k) => {
                 const { Panel, Icon } = modules[k];
@@ -422,16 +432,14 @@ function App() {
           </main>
           </CatalogProvider>
           <footer>
-            {mini.map((k) => (
+            {deskOwner===storage && mini.map((k) => (
               <button key={k} onClick={() => open(k)}>
                 {t(k)}
               </button>
             ))}
-            {workspace && <button className="refresh-workspace" disabled={authBusy}
-              onClick={() => session.request("workspace")}><RefreshCw size={17}/>{t(authBusy ? "authWait" : "refreshData")}</button>}
-            <button className="drop" onClick={() => file.current?.click()}>
-              <UploadCloud />
-              {t(workspace?"localDrop":"drop")} <small>CSV · XLSX</small>
+            {!workspace && <button title={t("tools")} onClick={()=>D("tools")}><Wrench/></button>}
+            <button className="drop" onClick={()=>{restart(i=>i+1);setUpload(undefined);D("erpDesk");}}>
+              <UploadCloud />{t("deskImport")} <small>CSV · XLSX</small>
             </button>
           </footer>
         </>
@@ -454,7 +462,7 @@ function App() {
         <button className="close" disabled={authBusy} title={t("close")} onClick={cancel}>
           <X />
         </button>
-        <h2>{popup ? t(popup === "sign" && identity ? "account" : popup) : ""}</h2>
+        <h2>{popup ? t(popup === "settings" && identity ? "deskSettings" : popup) : ""}</h2>
         {popup==="erpDesk" ? <ProfileLibrary key={batchKey} pick={()=>file.current?.click()}
           refresh={()=>{void session.request("workspace");}} organization={workspace?.id??""} user={identity?.id??""} file={upload} profiles={profiles}
           legacy={()=>{if(upload)void legacy(upload);}} save={p=>saveProfiles(old=>[p,...old.filter(q=>
@@ -469,11 +477,12 @@ function App() {
         </div> : popup==="busy" ? <div className="wait-zone" role="status">{t("busy")}</div> :
         popup === "settings" ? (
           <>
-            {identity && <button className="primary" onClick={() => D("sign")}>{t("account")}</button>}
+            {identity && <AuthPanel session={session}/>}
             {active && (
               <button
                 className="primary"
                 onClick={() => {
+                  resetApps();
                   desk.reset();
                   W(["spend", "supplier"]);
                   M([]);
@@ -484,14 +493,20 @@ function App() {
               </button>
             )}
             {workspace && <p>{t("moneyHelp")}</p>}
-            <p>{t("language")}</p>
+            {!identity && <><p>{t("language")}</p>
             {languageSelect}
             <p>{t("theme")}</p>
             <button className="primary" onClick={theme}>
               {t(light ? "dark" : "light")}
-            </button>
+            </button></>}
           </>
-        ) : popup === "exit" ? (
+        ) : popup==="exit" && workspace ? <>
+          <p>{t("deskSignOut")}</p>
+          <button className="primary" disabled={authBusy} onClick={async()=>{
+            await session.request("logout");cancel();reset(0);
+          }}>{t("logout")}</button>
+          <button disabled={authBusy} onClick={cancel}>{t("cancel")}</button>
+        </> : popup === "exit" ? (
           <>
             <p>{t("local")}</p>
             <button

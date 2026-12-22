@@ -24,27 +24,48 @@ export function useAccount() {
   const target = useRef<{user:string; org:string} | null>(null);
   function leave() { currentItems.current = undefined; currentFilter.current = undefined; target.current = null; setWorkspace(null); }
   const running = useRef(false);
-  const lastCheck = useRef(0);
+  const [unavailable, warn] = useState(false);
   const selected = account?.organizations.find(o => o.id === chosen) ?? account?.organizations[0];
 
-  async function request(action: "login" | "check" | "logout" | "personal" | "workspace" | "createSupplier" | "editSupplier" | "segment" | "item", fields?: FormData, change?: Change | SupplierInput | Edit | SegmentChange | ItemChange, filter?:Filter, itemFilter?:ItemFilter) {
+  async function request(action: "login" | "check" | "logout" | "personal" | "workspace" | "createSupplier" | "editSupplier" | "segment" | "item", fields?: FormData, change?: Change | SupplierInput | Edit | SegmentChange | ItemChange, filter?:Filter, itemFilter?:ItemFilter, nextOrg?:string) {
     if (running.current || process.env.NODE_ENV !== "development") return "supplierRetry";
-    if (action === "workspace" && selected && account)
-      target.current = {user:account.id,org:selected.id};
-    const scope = target.current;
-    if (action === "check" && scope) action = "workspace";
+    const switching = !!nextOrg && selected?.id !== nextOrg;
+    let scope = action==="workspace" && selected && account
+      ? {user:account.id,org:nextOrg ?? selected.id} : target.current;
     running.current = true;
-    lastCheck.current = Date.now();
     setBusy(true);
     report("");
     markSaved(false);
     try {
-      const response = await fetch("/api/account", {
+      let response = await fetch("/api/account", {
         method: "POST", cache: "no-store", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action, change, itemFilter:itemFilter ?? currentItems.current, filter:filter ?? currentFilter.current, organization:scope?.org ?? selected?.id, expectedUser:scope?.user ?? account?.id, email: fields?.get("email"), password: fields?.get("password") }),
+        body: JSON.stringify({ action, change, itemFilter:switching ? undefined : itemFilter ?? currentItems.current, filter:switching ? undefined : filter ?? currentFilter.current, organization:scope?.org ?? selected?.id, expectedUser:scope?.user ?? account?.id, email: fields?.get("email"), password: fields?.get("password") }),
         signal: AbortSignal.timeout(action === "check" ? 10000 : 20000),
       });
-      const result = await response.json();
+      let result = await response.json();
+      // Restore only a membership returned for this authenticated user.
+      if ((action==="check" || action==="login") && response.ok && result.account?.organizations.length) {
+        const owner: Account = result.account;
+        let preferred = "";
+        try { preferred = localStorage.getItem("pp.org."+owner.id) ?? ""; } catch {}
+        const org = owner.organizations.find(o=>o.id===preferred) ?? owner.organizations[0];
+        scope = {user:owner.id,org:org.id};
+        action = "workspace";
+        response = await fetch("/api/account", {
+          method:"POST", cache:"no-store", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({action,organization:org.id,expectedUser:owner.id}),
+          signal:AbortSignal.timeout(20000)
+        });
+        result = await response.json();
+      }
+      if (response.status>=500 && action==="workspace" && workspace && account &&
+          (!result.account || result.account.id===account.id)) {
+        warn(true);
+        report(result.issue || "orgUnavailable");
+        return "supplierRetry";
+      }
+      if (response.ok && (action==="logout" || action==="check")) warn(false);
+      if (response.status>=500) warn(true);
       if ((action === "segment" || action === "item") && [400,409].includes(response.status)) return result.issue;
       if (action === "editSupplier" && [409,400].includes(response.status))
         return response.status === 409 ? "supplierConflict" : "invalidSupplier";
@@ -53,8 +74,12 @@ export function useAccount() {
       if (action === "logout" && !response.ok) return report("logoutError");
       if (action === "personal" && result.issue === "noRecord") return report("noRecord");
       if (action === "personal" && response.ok) markSaved(true);
-      if ((action === "item" || action === "segment" || action === "workspace" || action === "createSupplier" || action === "editSupplier") && scope && target.current === scope &&
+      if ((action === "item" || action === "segment" || action === "workspace" || action === "createSupplier" || action === "editSupplier") && scope &&
           result.workspace?.id === scope.org && result.account?.id === scope.user) {
+        target.current = scope;
+        choose(scope.org);
+        warn(false);
+        try { localStorage.setItem("pp.org."+scope.user,scope.org); } catch {}
         currentItems.current = result.workspace.item.filter;
         currentFilter.current = result.workspace.supplier.filter;
         setWorkspace(result.workspace);
@@ -62,12 +87,14 @@ export function useAccount() {
         leave();
       }
       setAccount(result.account ?? null);
-      if (!result.account || action === "login") choose("");
+      if (!result.account) choose("");
       if (result.issue || !response.ok) {
         report(result.issue || "authUnverified");
         return "supplierRetry";
       }
     } catch {
+      warn(true);
+      if (action === "workspace" && workspace) { report("orgUnavailable"); return "supplierRetry"; }
       if (action !== "logout") { leave(); setAccount(null); }
       report(action === "logout" ? "logoutError" : action === "check" || action === "login" ? "authNetwork" : "authUnverified");
       return "supplierRetry";
@@ -79,20 +106,18 @@ export function useAccount() {
 
   useEffect(() => {
     if (process.env.NODE_ENV !== "development") return;
-    function restore() {
-      if (Date.now() - lastCheck.current > 60000) void request("check");
-    }
     void request("check");
-    window.addEventListener("focus", restore);
-    return () => window.removeEventListener("focus", restore);
+    const offline = () => warn(true);
+    window.addEventListener("offline",offline);
+    return () => window.removeEventListener("offline",offline);
   }, []);
 
-  return { account, selected, workspace, leave, choose: (id:string) => { leave(); markSaved(false); report(""); choose(id); }, request, issue, busy, saved };
+  return { account, selected, workspace, leave, unavailable, warn, switchOrg: (id:string) => request("workspace",undefined,undefined,undefined,undefined,id), request, issue, busy, saved };
 }
 
 export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>}) {
   const { t } = useTranslation();
-  const {account, selected, choose, request, issue, busy} = session;
+  const {account, selected, request, issue, busy} = session;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -106,17 +131,12 @@ export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>})
       {account ? <>
         <strong role="status">{account.email}</strong>
         {selected ? <>
-          <label>{t("organization")}
-            <select value={selected.id} disabled={busy} onChange={e => choose(e.target.value)}>
-              {account.organizations.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
-            </select>
-          </label>
+          <strong>{selected.name}</strong>
           <strong className="account-role">{t("role_" + selected.role)}</strong>
           <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
             personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
           {session.saved && <small role="status">{t("savedPersonal")}</small>}
         </> : !issue && <p>{t("noOrganization")}</p>}
-        <button type="button" value="check" disabled={busy} onClick={() => request("check")}>{t("recheck")}</button>
         <button type="button" value="logout" className="primary" disabled={busy} onClick={() => request("logout")}>{t("logout")}</button>
       </> : <form method="post" onSubmit={submit}>
         <label>{t("authEmail")}

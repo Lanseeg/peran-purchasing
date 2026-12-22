@@ -5,10 +5,10 @@ import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { OrderBook as Report, OrderFilter } from "../db/order-book";
 
-type Props = {initial:boolean;focus?:Focus;organization:string;expectedUser:string;close:()=>void};
+type Props = {warn:(value:boolean)=>void;initial:boolean;focus?:Focus;organization:string;expectedUser:string;close:()=>void};
 const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
-export function OrderBook({initial,focus,organization,expectedUser,close}:Props) {
+export function OrderBook({warn,initial,focus,organization,expectedUser,close}:Props) {
   const {t,i18n} = useTranslation();
   const fr = i18n.language==="fr";
   const [book,setBook] = useState<Report>();
@@ -33,7 +33,7 @@ export function OrderBook({initial,focus,organization,expectedUser,close}:Props)
       const result = await response.json();
       if (!response.ok || !result.book) throw Error();
       setBook(result.book);select(sample);type(result.book.filter.query);
-    } catch { setBook(undefined);fail("orgUnavailable"); }
+    } catch { warn(true);setBook(undefined);fail("orgUnavailable"); }
     finally { lock(false); }
   }
   const started = useRef(false);
@@ -71,12 +71,7 @@ export function OrderBook({initial,focus,organization,expectedUser,close}:Props)
   return <section className="workspace order-book" aria-busy={busy}>
     <button disabled={busy} onClick={close}><ChevronLeft size={16}/>{t("spend")}</button>
     <h2>{t("poBook")}</h2>
-    {focus ? <strong>{t(focus.kind)} · {focus.code}</strong> : <div className="po-tabs">
-      {[false,true].map(sample=><button key={String(sample)} disabled={busy}
-        aria-pressed={!!book && demo===sample} onClick={()=>load(empty,sample)}>
-        {sample ? "Hermin Co. · "+t("demo") : t("poOwn")}
-      </button>)}
-    </div>}
+    {focus && <strong>{t(focus.kind)} · {focus.code}</strong>}
     {!book && !busy && !issue && <p>{t("poPick")}</p>}
     {issue && <strong role="alert">{t(issue)}</strong>}
     {busy && <small role="status">{t("poLoading")}</small>}

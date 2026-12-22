@@ -27,7 +27,7 @@ export function Workspace({ data, panel, open, creation, actions, classify, arti
 }) {
   const { t,i18n } = useTranslation();
   if (panel === "spend") return <section className="workspace">
-    <SpendView key={data.id+String(!data.counts.lines)} empty={!data.counts.lines}/>
+    <SpendView key={data.id+String(!data.counts.lines)}/>
     <h3>{t("poOwn")} · {t("catalogLabel")}</h3>
     <div className="directory-links">
       {(["supplier","item","families"] as const).map(key =>

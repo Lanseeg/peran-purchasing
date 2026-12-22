@@ -46,7 +46,7 @@ export function ImportDesk(props:Props) {
       <small>{data.encoding} · {t("erpDetected")} {data.header}</small></>}
       <MappingForm step={step} go={i=>{go(i);document.querySelector("dialog.erp-dialog")?.scrollTo(0,0);}} worker={reader.current!} analysis={analysis} {...props} key={sheet+"-"+header} data={data} header={header}/>
     </>}
-    {step===0 && <details><summary>{t("revOther")}</summary>
+    {!props.remote && step===0 && <details><summary>{t("revOther")}</summary>
       <button className="legacy" onClick={props.legacy}>{t("erpLegacy")}</button></details>}
   </section>;
 }
