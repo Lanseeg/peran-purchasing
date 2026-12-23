@@ -2,7 +2,7 @@ import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 export type Preferences = {
-  currency?:"EUR"|"USD"|"GBP";
+  currency?:"EUR"|"USD"|"GBP"|"CNY"|"JPY"|"CHF";
   language: "fr" | "en"; theme: "dark" | "light"; animations: boolean; chart: "amount" | "percent";
 };
 export type Favorite = { archived?:boolean; kind: "supplier" | "item"; code: string; name: string };
@@ -41,7 +41,7 @@ export function PersonalPanel({ personal, busy, save }: {
       </label>
       <label>{t("displayMoney")}
         <select value={draft.currency ?? "EUR"} onChange={e=>setDraft({...draft,currency:e.target.value as Preferences["currency"]})}>
-          {["EUR","USD","GBP"].map(c=><option key={c}>{c}</option>)}
+          {["EUR","USD","GBP","CNY","JPY","CHF"].map(c=><option key={c}>{c}</option>)}
         </select>
       </label>
       <label>{t("numberMotion")}<input type="checkbox" checked={draft.animations}

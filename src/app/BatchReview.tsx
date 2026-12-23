@@ -9,8 +9,17 @@ export type Access={organization:string;user:string;refresh:()=>void};
 type Run={id:string;name:string;site:string;source_key:string;revision:number;created_at:string;
   reversed_at:string|null;summary:Simulation["summary"]};
 async function call(a:Access,body:{undo?:string;batch?:Batch}){
+  const payload={action:"batch",organization:a.organization,expectedUser:a.user,...body};
+  let json=JSON.stringify(payload);
+  if(body.batch && json.length>500000 && typeof CompressionStream!=="undefined"){
+    const stream=new Blob([JSON.stringify(body.batch)]).stream().pipeThrough(new CompressionStream("gzip"));
+    const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
+    let binary="";
+    for(let i=0;i<bytes.length;i+=16384)binary+=String.fromCharCode(...bytes.subarray(i,i+16384));
+    json=JSON.stringify({...payload,batch:undefined,compressed:btoa(binary)});
+  }
   const res=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({action:"batch",organization:a.organization,expectedUser:a.user,...body})});
+    body:json});
   if(res.status===413) throw Error("payload");
   const result=await res.json();
   if(!res.ok) throw Error(result.issue??"blocked");
@@ -22,6 +31,9 @@ function Totals({summary:s}:{summary:Simulation["summary"]}){
     {s.newSite && <span>{t("batch_siteNew")}<b>{s.newSite}</b></span>}
     {(["created","updated","same","linked","duplicates"] as const).map(k=>
       <span key={k}>{t("batch_"+k)}<b>{s[k]}</b></span>)}
+    {(["addedSites","addedSuppliers","addedItems","addedGroups","deleted","returns","uncoded"] as const).map(k=>
+      s[k]?<span key={k}>{t("sap_"+k)}<b>{s[k]}</b></span>:null)}
+    {s.sourceEuro!=null && <span>{t("sapEUR")}<b>{Number(s.sourceEuro).toLocaleString(i18n.language,{minimumFractionDigits:2,maximumFractionDigits:2})} EUR</b></span>}
     {Object.entries(s.totals).map(([iso,amount])=><span key={iso}>{t("batch_delta")}
       <b>{Number(amount).toLocaleString(i18n.language,{signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:6})} {iso}</b>
     </span>)}
@@ -59,6 +71,7 @@ export function ImportHistory(a:Access){
 
 export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft:Draft;id?:string}){
   const {t}=useTranslation();
+  const [bootstrap,seed]=useState(false);
   const [stamp,date]=useState("");
   const [choices,choose]=useState<Record<string,string>>({});
   const [result,set]=useState<Simulation>();
@@ -72,7 +85,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     if(!id||!stamp||busy)return;
     lock(true);fail("");
     try{
-      const data=await call(a,{batch:{profile:id,stamp:new Date(stamp).toISOString(),rows:d.rows,choices,confirm}});
+      const data=await call(a,{batch:{profile:id,bootstrap,stamp:new Date(stamp).toISOString(),rows:d.rows,choices,confirm}});
       if(data.applied){done(true);a.refresh();}
       else if(data.preview){set(data.preview);dirty(false);accept(false);show(0);}
       else throw Error();
@@ -92,11 +105,17 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
       {issues.length>40 && <small>{t("batch_limit")}</small>}
     </details>}
     {id && !d.issues.length && <>
+      {d.profile.kind==="orders" && <>
+        <label className="seed-label"><input type="checkbox" className="sap-seed" disabled={busy} checked={bootstrap}
+          onChange={e=>{seed(e.target.checked);dirty(true);accept(false);}}/>{t("sapCreate")}</label>
+        <small>{t("sapPolicy")}</small>
+      </>}
       <label>{t("batch_stamp")}<input type="datetime-local" disabled={busy} value={stamp} onChange={e=>{
         date(e.target.value);dirty(true);
       }}/></label>
+      {!stamp && <small>{t("sapStamp")}</small>}
       <small>{t("batch_consent")}</small>
-      {result?.suggestions.map(s=><label key={s.n}>{t("line")} {s.n} · {s.label}
+      {result?.suggestions.filter(s=>choices[s.n]===undefined).slice(0,100).map(s=><label key={s.n}>{t("line")} {s.n} · {s.label}
         <select value={choices[s.n]===undefined?"?":choices[s.n]===""?"-":"+"+choices[s.n]} disabled={busy}
           onChange={e=>{
             const v=e.target.value,next={...choices};
@@ -108,12 +127,15 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
           {s.options.map(c=><option key={c} value={"+"+c}>{c}</option>)}
         </select>
       </label>)}
+      {Object.keys(choices).length>0 && <button disabled={busy} onClick={()=>{choose({});dirty(true);}}>{t("poReset")} · {Object.keys(choices).length}</button>}
+      {result && result.suggestions.length>100 && <small>{t("sapChoices")}</small>}
       <button className="primary simulate" disabled={busy||!stamp} onClick={()=>send()}>{t("batch_simulate")}</button>
     </>}
     {busy&&<small role="status">{t("authWait")}</small>}
     {error&&<p role="alert">{t("batch_"+error)}</p>}
     {result&&!changed&&<>
       <Totals summary={result.summary}/>
+      {result.truncated && <small>{t("sapTruncated")}</small>}
       <small>{t("batch_note")}</small>
       <div className="review-list">{result.notes.slice(page*20,page*20+20).map(r=><div key={r.n}>
         <span>{r.n} · {r.label}</span><b>{t("batch_"+r.kind)} {r.before&&r.before+" → "}{r.after}</b>

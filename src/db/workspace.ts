@@ -16,8 +16,8 @@ export async function overview(tx: TransactionSql, id: string, filter?: Filter, 
   const [counts] = await tx<Overview["counts"][]>`
     select
       (select count(*)::int from peran.suppliers where organization_id=m.organization_id and not archived) supplier,
-      (select count(*)::int from peran.items where organization_id=m.organization_id) item,
-      (select count(*)::int from peran.families where organization_id=m.organization_id) families,
+      (select count(*)::int from peran.items where organization_id=m.organization_id and not archived) item,
+      (select count(*)::int from peran.families where organization_id=m.organization_id and not archived) families,
       (select count(distinct order_id)::int from peran.purchase_order_lines
         where organization_id=m.organization_id and not is_deleted) orders,
       (select count(*)::int from peran.purchase_order_lines
@@ -25,6 +25,8 @@ export async function overview(tx: TransactionSql, id: string, filter?: Filter, 
     from peran.memberships m
     where m.user_id=auth.uid() and m.active and m.organization_id=${id}`;
   if (!counts) throw Error("DENIED");
+  // A new organisation can jump from zero to thousands of rows before ANALYZE.
+  await tx`set local enable_nestloop = off`;
   const totals = await tx<Overview["totals"]>`
     select o.currency,sum(l.net_amount)::text amount
     from peran.purchase_orders o join peran.purchase_order_lines l

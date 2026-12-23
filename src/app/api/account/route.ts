@@ -1,4 +1,7 @@
 import "server-only";
+import {gunzip} from "node:zlib";
+import {promisify} from "node:util";
+import {breakdown} from "../../../db/erp-breakdown";
 import {matrix} from "../../../db/kraljic";
 import {review} from "../../../db/supplier-review";
 import {access,allowed,readJson} from "../../../db/workspace-access";
@@ -94,7 +97,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "kraljic" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "erpBreakdown" && body.action !== "kraljic" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -116,6 +119,13 @@ export async function POST(request: Request) {
         if(body.action==="batch"){
           if(body.expectedUser!==user.id || typeof body.organization!=="string") throw Error("DENIED");
           try {
+            if(body.compressed!==undefined){
+              if(body.undo || body.batch || typeof body.compressed!=="string")throw Error("layout");
+              try{
+                const raw=await promisify(gunzip)(Buffer.from(body.compressed,"base64"),{maxOutputLength:96000000});
+                body.batch=JSON.parse(raw.toString("utf8"));
+              }catch{throw Error("size");}
+            }
             return reply(await db.$client.begin("isolation level serializable",tx=>
               runBatch(tx,body.organization,user.id,body)));
           } catch(e) {
@@ -123,6 +133,14 @@ export async function POST(request: Request) {
             if(reason==="DENIED") throw e;
             return reply({issue:["stale","linked","stamp","size","layout"].includes(reason)?reason:"blocked"},409);
           }
+        }
+        if (body.action==="erpBreakdown") {
+          if(body.expectedUser!==user.id || body.demo) throw Error("DENIED");
+          return reply(await db.$client.begin("isolation level repeatable read read only",async tx=>{
+            const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if(!org)throw Error("DENIED");
+            return breakdown(tx,org.id,body.field,body.year);
+          }));
         }
         if (body.action==="kraljic") {
           if(body.expectedUser!==user.id || body.demo) throw Error("DENIED");
@@ -221,7 +239,7 @@ export async function POST(request: Request) {
         return reply({account:{ id:user.id, email:user.email, organizations }, workspace});
       } finally { await close(); }
     } catch (error) {
-      if (error instanceof Error && error.message === "INVALID_ORDER" && body.action==="kraljic")
+      if (error instanceof Error && error.message === "INVALID_ORDER" && ["kraljic","erpBreakdown"].includes(body.action))
         return reply({},400);
       if (error instanceof Error && error.message === "ACTIVE_CONTACTS")
         return reply({issue:"activeContactsBlock"}, 409);

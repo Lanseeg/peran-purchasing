@@ -4,12 +4,12 @@ import {prepare,type InputRow} from "../imports/batch.ts";
 import type {Profile} from "../imports/models.ts";
 
 type Tx=TransactionSql;
-type Table="supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
-type Values=Record<string,string|number|null>;
+type Table="families"|"categories"|"subcategories"|"supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
+type Values=Record<string,string|number|boolean|null|Record<string,string>>;
 type Mutation={table:Table;id:string;before:string|null;values:Values};
 type Event={id:string;table:Table;before:string|null;after:string};
 type Choice=Record<string,string>;
-export type Batch={profile:string;rows:InputRow[];stamp:string;choices:Choice;confirm?:string};
+export type Batch={bootstrap?:boolean;profile:string;rows:InputRow[];stamp:string;choices:Choice;confirm?:string};
 type Note={details?:{field:string;before:string|null;after:string|null}[];n:number;kind:string;label:string;before?:string;after?:string};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const key=(...v:unknown[])=>JSON.stringify(v);
@@ -24,14 +24,16 @@ function money(n:bigint){
 const invalid=(why="invalid"):never=>{throw Error(why);};
 const attributes=["street","postcode","city","country","phone","email","vat","terms","incoterm","industry"] as const;
 const columns:Partial<Record<Table,string[]>>={
-  purchase_order_lines:["quantity","net_amount","net_price","price_unit","price_uom","source_as_of","department_code","item_id"],
+  purchase_order_lines:["quantity","net_amount","net_price","price_unit","price_uom","source_as_of","department_code","item_id","is_deleted","erp_fields"],
   supplier_erp:[...attributes,"observed_at"],
   open_positions:["remaining","due","observed_at"]
 };
 // Only a server-owned transaction can reach these tables. Never accept table names or SQL from a request.
 async function execute(tx:Tx,org:string,changes:Mutation[]){
   const events:Event[]=[];
-  for(const table of new Set(changes.map(c=>c.table))){
+  // Parent rows must exist before children, even when discovered later in the file.
+  const order:Table[]=["sites","families","categories","subcategories","items","suppliers","erp_links","supplier_erp","purchase_orders","purchase_order_lines","open_positions","goods_receipts"];
+  for(const table of order){
     const target=tx("peran."+table);
     for(const updating of [false,true]){
       const group=changes.filter(c=>c.table===table && Boolean(c.before)===updating);
@@ -77,13 +79,16 @@ async function undo(tx:Tx,org:string,user:string,id:string){
       if((await tx`select 1 from ${fav} where organization_id=${org}
         and ${tx(table==="items"?"item_id":"supplier_id")}=any(${all.map(e=>e.id)}::uuid[]) limit 1`).length) invalid("linked");
     }
+    // Compare old journal entries using the defaults introduced by 12B.
+    const extra=table==="items"?tx`'{"archived":false}'::jsonb`:
+      table==="purchase_order_lines"?tx`'{"erp_fields":{}}'::jsonb`:tx`'{}'::jsonb`;
     const match=tx`jsonb_to_recordset(${JSON.stringify(all)}::text::jsonb) e(id uuid,before text,after text)`;
     const deleted=await tx`delete from ${target} t using ${match}
-      where t.organization_id=${org} and t.id=e.id and e.before is null and to_jsonb(t)=e.after::jsonb returning t.id`;
+      where t.organization_id=${org} and t.id=e.id and e.before is null and to_jsonb(t)=(${extra} || e.after::jsonb) returning t.id`;
     const cols=columns[table];
     const restored=cols?await tx`update ${target} t set (${tx.unsafe(cols.join(","))})=row(${tx.unsafe(cols.map(k=>"d."+k).join(","))})
-      from ${match} cross join lateral jsonb_populate_record(null::${target},e.before::jsonb) d
-      where t.organization_id=${org} and t.id=e.id and e.before is not null and to_jsonb(t)=e.after::jsonb returning t.id`:[];
+      from ${match} cross join lateral jsonb_populate_record(null::${target},${extra} || e.before::jsonb) d
+      where t.organization_id=${org} and t.id=e.id and e.before is not null and to_jsonb(t)=(${extra} || e.after::jsonb) returning t.id`:[];
     if(deleted.length+restored.length!==all.length) invalid("stale");
   }
   await tx`update peran.import_journal set reversed_at=now(),reversed_by=${user} where organization_id=${org} and run_id=${id}`;
@@ -117,16 +122,24 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const create=(table:Table,values:Values)=>{
     const id=randomUUID();changes.push({table,id,before:null,values});return id;
   };
-  const [site]=await tx`select id from peran.sites where organization_id=${org} and code=${p.site}`;
-  const siteId=site?.id??create("sites",{code:p.site,name:p.site});
+  const multi=p.kind==="orders" && p.site==="*";
+  const bootstrap=p.kind==="orders" && input.bootstrap===true;
+  const sites=new Map((await tx`select id,code from peran.sites where organization_id=${org}`).map(s=>[s.code,s.id]));
+  function ensureSite(code:string){
+    if(!sites.has(code))sites.set(code,create("sites",{code,name:code}));
+    return sites.get(code)!;
+  }
+  const site=sites.has(p.site);
+  let siteId=multi?null:ensureSite(p.site);
+  let siteCode=p.site;
   const vendors=await tx`select id,code,name,archived from peran.suppliers where organization_id=${org}`;
-  const items=await tx`select id,code,name from peran.items where organization_id=${org}`;
-  const links=await tx`select * from peran.erp_links where organization_id=${org} and source_key=${source} and site_id=${siteId}`;
+  const items=await tx`select id,code,name,archived from peran.items where organization_id=${org}`;
+  const links=await tx`select * from peran.erp_links where organization_id=${org} and source_key=${source}`;
   const catalog=new Map([...vendors.map(s=>[key("suppliers",s.code),s] as const),...items.map(i=>[key("items",i.code),i] as const)]);
-  const alias=new Map(links.map(l=>[key(l.kind,l.external_code),l.item_id??l.supplier_id]));
+  const alias=new Map(links.map(l=>[key(l.site_id,l.kind,l.external_code),l.item_id??l.supplier_id]));
   const scoped=(kind:string)=> (kind==="items"?p.itemScope:p.vendorScope)==="local";
   function resolve(kind:string,code:string){
-    return scoped(kind)?alias.get(key(kind,code)):catalog.get(key(kind,code))?.id;
+    return scoped(kind)?alias.get(key(siteId,kind,code)):catalog.get(key(kind,code))?.id;
   }
   const numbers=entries.map(e=>e.v.order??"");
   const orders=await tx`select * from peran.purchase_orders where organization_id=${org}
@@ -141,12 +154,12 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const positions=p.kind==="book"?await tx`select b.*,to_jsonb(b)::text snapshot from peran.open_positions b
     where organization_id=${org} and line_id=any(${lines.map(l=>l.id)}::uuid[])`:[];
   const open=new Map(positions.map(b=>[b.line_id,b]));
-  const rules=await tx`select m.label,m.supplier_id,i.code from peran.item_matches m join peran.items i
+  const rules=await tx`select m.site_id,m.label,m.supplier_id,i.code from peran.item_matches m join peran.items i
     on i.organization_id=m.organization_id and i.id=m.item_id where m.organization_id=${org}
-    and m.source_key=${source} and m.site_id=${siteId} and m.remembered`;
+    and m.source_key=${source} and m.remembered and not i.archived`;
   const spend=new Map<string,bigint>();
-  const archived=new Set(vendors.filter(v=>v.archived).map(v=>v.id));
-  const codes=new Map(items.map(i=>[i.code.toUpperCase(),i.code]));
+  const archived=new Set([...vendors,...items].filter(v=>v.archived).map(v=>v.id));
+  const codes=new Map(items.filter(i=>!i.archived).map(i=>[i.code.toUpperCase(),i.code]));
   const day=(date:Date|string)=>new Date(date).toISOString().slice(0,10);
   const badRows=new Set(issues.map(i=>i.n));
   const imported=p.kind==="suppliers" && attributes.some(k=>p.map.includes(k)) ?
@@ -169,6 +182,48 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     }else create("supplier_erp",{supplier_id,source_key:source,site_id:siteId,external_code:v.vendor!,...values});
     if(note.kind==="same") note.kind="update";
     note.details=changed.map(field=>({field,before:prior?.[field]??null,after:v[field]??null}));
+  }
+  const nodes=bootstrap ? await tx`
+    select 'families' kind,id,null::uuid parent,name,archived from peran.families where organization_id=${org}
+    union all select 'categories',id,family_id,name,archived from peran.categories where organization_id=${org}
+    union all select 'subcategories',id,category_id,name,archived from peran.subcategories where organization_id=${org}` : [];
+  const paths=new Map(nodes.map(n=>[key(n.kind,n.parent,n.name),n.id]));
+  const inactive=new Set(nodes.filter(r=>r.archived).map(r=>r.id));
+  const created=new Map<string,string>();
+  function groupFor(v:typeof entries[number]["v"],n:number){
+    let parent:string|null=null;
+    if(v.materialGroup){
+      for(const [table,name] of [["families","ERP · "+source],["categories",v.materialGroup+ (v.groupName?" · "+v.groupName:"")],["subcategories",v.materialGroup]] as const){
+        const path=key(table,parent,name);
+        if(name.length>200){issue(n,"catalog");return null;}
+        const values:Values={name};
+        if(table==="categories")values.family_id=parent;
+        if(table==="subcategories")values.category_id=parent;
+        if(!paths.has(path)) paths.set(path,create(table,values));
+        parent=paths.get(path);
+        if(inactive.has(parent)){issue(n,"catalog");return null;}
+      }
+    }
+    return parent;
+  }
+  function seed(kind:"items"|"suppliers",external:string,title:string|undefined,v:typeof entries[number]["v"],n:number){
+    const code=scoped(kind)?[source,siteCode,external].map(encodeURIComponent).join(":"):external;
+    const k=key(kind,code);
+    const signature=key(title,kind==="items"?v.materialGroup:null);
+    if(created.has(k) && created.get(k)!==signature){issue(n,"catalog");return;}
+    const known=resolve(kind,external);
+    if(known || !bootstrap)return known;
+    if(!title || code.length>80 || title.length>200 || catalog.has(k)){issue(n,"catalog");return;}
+    const parent=kind==="items"?groupFor(v,n):null;
+    const id=create(kind,kind==="items"?{code,name:title,subcategory_id:parent}:{code,name:title});
+    created.set(k,signature);
+    catalog.set(k,{id,code,name:title,archived:false});
+    if(scoped(kind)){
+      create("erp_links",{site_id:siteId,source_key:source,kind,external_code:external,
+        item_id:kind==="items"?id:null,supplier_id:kind==="suppliers"?id:null});
+      alias.set(key(siteId,kind,external),id);
+    }
+    return id;
   }
   const originals=new Map([...vendors,...items].map(i=>[i.id,i]));
   for(const {n,key:ref,v} of entries){
@@ -197,9 +252,10 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       enrich({n,key:ref,v},id);
       continue;
     }
+    if(multi){siteCode=v.site!;siteId=ensureSite(siteCode);}
     let order=byOrder.get(v.order);
     const line=byLine.get(key(order?.id,Number(v.line)));
-    if(line && (line.site_id!==siteId || line.is_deleted)){issue(n,"site");continue;}
+    if(line && (line.site_id!==siteId || (line.is_deleted && (p.kind!=="orders" || !p.map.includes("deleted"))))){issue(n,"site");continue;}
     if(p.kind==="book" || p.kind==="receipts"){
       if(!line || line.order_unit!==v.unit){issue(n,"unknownLine");continue;}
       if(p.kind==="receipts"){
@@ -223,7 +279,9 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       }
       continue;
     }
-    const supplier=resolve("suppliers",v.vendor!);
+    if(line?.erp_fields?.returned && !p.map.includes("returned")){issue(n,"conflict");continue;}
+    if(bootstrap && !v.item)groupFor(v,n);
+    const supplier=seed("suppliers",v.vendor!,v.name,v,n);
     if(!supplier||archived.has(supplier)){issue(n,"vendor",v.vendor);continue;}
     if(order && (order.supplier_id!==supplier || day(order.ordered_on)!==v.date || order.currency!==v.currency)){
       issue(n,"header");continue;
@@ -232,12 +290,13 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       const o={source_key:source,order_number:v.order!,supplier_id:supplier,ordered_on:v.date!,currency:v.currency!};
       order={...o,id:create("purchase_orders",o)};byOrder.set(v.order,order);
     }
-    let itemId=v.item?resolve("items",v.item):line?.item_id;
+    let itemId=v.item?seed("items",v.item,v.label,v,n):line?.item_id;
+    if(itemId && archived.has(itemId) && !line){issue(n,"item");continue;}
     if(line && (line.source_item!==(v.item??null) || line.description!==(v.label??null) || line.order_unit!==v.unit ||
         (line.item_id && itemId!==line.item_id))){issue(n,"conflict");continue;}
-    if(!itemId){
+    if(!itemId && !(bootstrap && !v.item)){
       const text=(v.label??"").trim().toUpperCase().replace(/\s+/g," ");
-      const options=[...new Set([...rules.filter(r=>r.supplier_id===supplier&&r.label===text).map(r=>r.code),
+      const options=[...new Set([...rules.filter(r=>r.site_id===siteId&&r.supplier_id===supplier&&r.label===text).map(r=>r.code),
         ...text.split(/[^\p{L}\p{N}_./+-]+/u).map(x=>codes.get(x)).filter(Boolean)])];
       suggestions.push({n,label:v.item||text,options});
       const pick=input.choices?.[String(n)];
@@ -247,10 +306,18 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
         if(!itemId){issue(n,"item");continue;}
       }
     }
-    const values={quantity:v.qty!,net_amount:v.amount!,net_price:v.price??line?.net_price??null,
+    const extras:Record<string,string>={...line?.erp_fields};
+    const stored=["docType","docCategory","purchOrg","buyerGroup","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
+    for(const k of stored)if(p.map.includes(k)){
+      if(v[k])extras[k]=v[k]!;else delete extras[k];
+    }
+    if(line && !p.map.includes("eur") && micro(line.net_amount)!==micro(v.amount!))delete extras.eur;
+    const deleted=!!v.deleted;
+    const values={is_deleted:deleted,erp_fields:extras,quantity:v.qty!,net_amount:v.amount!,net_price:v.price??line?.net_price??null,
       price_unit:v.per?+v.per:line?.price_unit??null,price_uom:v.price?v.unit!:line?.price_uom??null,
       source_as_of:stamp.toISOString(),department_code:v.department??line?.department_code??null,item_id:itemId??null};
-    const same=line && micro(line.quantity)===micro(v.qty!) && micro(line.net_amount)===micro(v.amount!) &&
+    const same=line && line.is_deleted===deleted &&
+      key(Object.entries(line.erp_fields??{}).sort())===key(Object.entries(extras).sort()) && micro(line.quantity)===micro(v.qty!) && micro(line.net_amount)===micro(v.amount!) &&
       line.item_id===values.item_id && line.department_code===values.department_code &&
       (!v.price || (line.net_price!==null && line.net_price.replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")===v.price && line.price_unit===values.price_unit && line.price_uom===values.price_uom));
     if(same){notes.push({n,label,kind:"same"});continue;}
@@ -258,11 +325,17 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     if(line) changes.push({table:"purchase_order_lines",id:line.id,before:line.snapshot,values});
     else create("purchase_order_lines",{...values,source_key:source,order_id:order.id,line_no:+v.line!,site_id:siteId,
       source_item:v.item??null,description:v.label??null,order_unit:v.unit!});
-    spend.set(v.currency!,(spend.get(v.currency!)??BigInt(0))+micro(v.amount!)-micro(line?.net_amount??"0"));
-    notes.push({n,label,kind:line?"update":"new",before:line?.net_amount,after:v.amount+" "+v.currency});
+    spend.set(v.currency!,(spend.get(v.currency!)??BigInt(0))+(deleted?BigInt(0):micro(v.amount!))-(line?.is_deleted?BigInt(0):micro(line?.net_amount??"0")));
+    notes.push({n,label,kind:line?"update":"new",before:line?.is_deleted?"0":line?.net_amount,after:(deleted?"0":v.amount)+" "+v.currency});
   }
   const totals=Object.fromEntries([...spend].map(([k,v])=>[k,money(v)]));
-  const summary={totals,newSite:site?null:p.site,duplicates:duplicates.length,created:notes.filter(r=>r.kind==="new").length,
+  const made=(table:Table)=>changes.filter(c=>c.table===table && !c.before).length;
+  const summary={totals,newSite:site||multi?null:p.site,
+    addedItems:made("items"),addedSuppliers:made("suppliers"),addedGroups:made("categories"),addedSites:made("sites"),
+    sourceEuro:p.kind==="orders"&&entries.length&&entries.every(e=>e.v.eur!==undefined)?
+      money(entries.reduce((n,e)=>n+(e.v.deleted?BigInt(0):micro(e.v.eur!)),BigInt(0))):null,
+    deleted:entries.filter(e=>e.v.deleted).length,returns:entries.filter(e=>e.v.returned).length,
+    uncoded:p.kind==="orders"?entries.filter(e=>!e.v.item).length:0,duplicates:duplicates.length,created:notes.filter(r=>r.kind==="new").length,
     updated:notes.filter(r=>r.kind==="update").length,linked:notes.filter(r=>r.kind==="link").length,
     same:notes.filter(r=>r.kind==="same").length};
   const fingerprint=hash([p.site,p.kind,entries.map(e=>JSON.stringify(Object.entries(e.v).sort())).sort()]);
@@ -278,7 +351,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     [field,field.endsWith("_id")&&typeof x==="string"&&generated.has(x)?{created:generated.get(x)}:x])]);
   const signature=hash([model.id,input.rows,input.choices,input.stamp,notes,totals,plan]);
   const ready=!issues.length && altersData;
-  if(!input.confirm) return {preview:{summary,duplicates,issues,notes,suggestions,signature,ready}};
+  if(!input.confirm) return {preview:{summary,duplicates,issues,notes:notes.slice(0,5000),truncated:notes.length>5000,suggestions,signature,ready}};
   if(!ready||signature!==input.confirm) invalid("stale");
   const [run]=await tx`insert into peran.import_runs(organization_id,source_key,profile_id,file_sha256,
     source_as_of,created_by,row_count,status,applied_at,applied_by)

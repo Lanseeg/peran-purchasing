@@ -16,7 +16,7 @@ export function checkFocus(value?:Focus) {
 export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},target="EUR") {
   const demo = "demo" in scope;
   const org = demo ? "dd08d32b-78fb-4666-a68d-5b63a633c701" : scope.organization;
-  if (!["EUR","USD","GBP"].includes(target)) target="EUR";
+  if (!["EUR","USD","GBP","CNY","JPY","CHF"].includes(target)) target="EUR";
   const {category,sub} = slice;
   const quantity=slice.quantity===true;
   const focus = checkFocus(slice.focus);
@@ -27,6 +27,9 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const node = kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
     kind==="sub" ? tx`b.id,b.name,''::text as code` :
     tx`c.id,c.name,f.name as code`;
+  // Just after a bulk load, row estimates can still describe an empty catalogue.
+  // Keep the planner preference local to this reporting transaction.
+  if (!focus && !demo) await tx`set local enable_nestloop = off`;
   const rows = await tx<Row[]>`
     with base as (
       select ${node},o.id as po,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
@@ -67,7 +70,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     order by iso,sum(cost) desc,name`;
   // Catalogue links are independent of historical orders and can have zero spend.
   const linked = focus && !demo ? await tx<{code:string;name:string;archived:boolean}[]>`
-    select distinct ${focus.kind==="item" ? tx`s.code,s.name,s.archived` : tx`i.code,i.name,false as archived`}
+    select distinct ${focus.kind==="item" ? tx`s.code,s.name,s.archived` : tx`i.code,i.name,i.archived`}
     from peran.supplier_items l join peran.items i on i.id=l.item_id and i.organization_id=l.organization_id
     join peran.suppliers s on s.id=l.supplier_id and s.organization_id=l.organization_id
     where l.organization_id=${org} and ${focus.kind==="item" ? tx`i.code=${focus.code}` : tx`s.code=${focus.code}`}

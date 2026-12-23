@@ -3,7 +3,7 @@ import {aggregate,type Level} from "../app/kraljic.ts";
 
 export type MatrixResult=Awaited<ReturnType<typeof matrix>>;
 export async function matrix(tx:TransactionSql,org:string,level:Level,year:number|null,category:string|null,currency:string){
-  if(!["item","category"].includes(level) || !["EUR","USD","GBP"].includes(currency) ||
+  if(!["item","category"].includes(level) || !["EUR","USD","GBP","CNY","JPY","CHF"].includes(currency) ||
     (year!==null && (!Number.isInteger(year)||year<1||year>9999)) ||
     (category!==null && (level!=="item"||typeof category!=="string"||category.length>40||!category)))
     throw Error("INVALID_ORDER");

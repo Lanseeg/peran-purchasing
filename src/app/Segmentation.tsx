@@ -23,11 +23,12 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
   const parent = path.at(-1) ?? null;
   const trail = path.map((id,i)=>nodes.find(n=>n.level===levels[i] && n.id===id));
   const rows = nodes.filter(n=>n.level===levels[depth] && n.parent===parent);
-  const visible = rows.filter(n=>n.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const [archived,archive]=useState(false);
+  const visible = rows.filter(n=>n.archived===archived && n.name.toLowerCase().includes(query.trim().toLowerCase()));
   const count = rows.reduce((sum,n)=>sum+n.items,0);
 
   function navigate(ids:string[]) {
-    go(ids); edit(undefined); filter(""); fail(""); notify("");
+    archive(false);go(ids); edit(undefined); filter(""); fail(""); notify("");
   }
   function start(row?:Segment) {
     type(row?.name ?? ""); edit(row ?? "create"); fail(""); notify("");
@@ -55,7 +56,10 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
       {!depth && <span>{t("unclassified")} <b>{total-count}</b></span>}
     </div>
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
-    {save && (draft ? <form onSubmit={e=>{e.preventDefault();void submit();}}>
+    <button className="archive-entry" disabled={busy||!!draft} onClick={()=>{archive(!archived);filter("");}}>
+      {t(archived?"showActive":"showArchived")}</button>
+    {!draft && issue && <strong role="alert">{t(issue)}</strong>}
+    {save && !archived && (draft ? <form onSubmit={e=>{e.preventDefault();void submit();}}>
       <strong>{t(draft==="create"?additions[depth]:"editEntry")}{draft!=="create" && " · "+draft.name}</strong>
       <label>{t("segmentName")}
         <input autoFocus required maxLength={200} disabled={busy} value={name}
@@ -75,11 +79,16 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
     {visible.map(n=>{
       const content = <><strong>{n.name}</strong><small>{t("linkedItems")} · {n.items}</small></>;
       return <div key={n.id} className="segment-row">
-        {depth<2 ? <button className="segment-label" disabled={busy || !!draft}
+        {archived?<span className="segment-label">{content}</span>:depth<2 ? <button className="segment-label" disabled={busy || !!draft}
           onClick={()=>navigate([...path,n.id])}>{content}<ChevronRight size={18}/></button> :
           <button className="segment-label" disabled={busy || !!draft} onClick={()=>list(n.id)}>
             {content}<ChevronRight size={18}/></button>}
-        {save && <button className="segment-edit" disabled={busy || !!draft} onClick={()=>start(n)}
+        {save && <button className="archive-entry" disabled={busy||!!draft} onClick={async()=>{
+          if(!window.confirm(t("archiveQuestion")+" · "+n.name))return;
+          const error=await save({...n,operation:n.archived?"restore":"archive"});
+          fail(error||"");
+        }}>{t(archived?"restoreEntry":"archiveEntry")}</button>}
+        {save && !archived && <button className="segment-edit" disabled={busy || !!draft} onClick={()=>start(n)}
           aria-label={t("editEntry")+" "+n.name}><Pencil size={16}/></button>}
       </div>;
     })}

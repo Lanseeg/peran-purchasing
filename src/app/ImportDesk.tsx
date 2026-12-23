@@ -58,7 +58,8 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
   const [initial]=useState(()=>reconcile(headers).map);
   const [map,assign]=useState<Mapping[]>(initial);
   const [model,select]=useState(-1);
-  const [source,erp]=useState(""),[site,plant]=useState(""),[variant,name]=useState("");
+  const sap=initial.includes("docType") && initial.includes("order") && initial.includes("amount");
+  const [source,erp]=useState(""),[site,plant]=useState(sap && initial.includes("site")?"*":""),[variant,name]=useState(sap?"ME80FN":"");
   const [kind,report]=useState<Kind|"">(()=>identify(headers));
   const [itemScope,item]=useState(""),[vendorScope,vendor]=useState("");
   const [formats,setFormats]=useState<Layout>({decimal:"",calendar:""});
@@ -78,7 +79,9 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
   const [saved,done]=useState(false);
   const current=profiles[model];
   const diff=reconcile(headers,current);
-  const missing=kind?required[kind].filter(k=>!map.includes(k)):[];
+  const must:Mapping[]=kind==="orders"?["order","line","qty","unit","amount","date","vendor","currency",...(site.trim()==="*"?["site" as const]:[])]:kind?required[kind]:[];
+  const missing=must.filter(k=>!map.includes(k));
+  const invalidFlags=kind==="orders" && initial.some((v,i)=>(v==="deleted"||v==="returned")&&map[i]!==v);
   const clash=profiles.some((p,i)=>i!==model && p.source===clean(source) && p.site===clean(site)
     && p.kind===kind && clean(p.variant)===clean(variant));
   const retired=archived.some(p=>p.source===clean(source)&&p.site===clean(site)&&p.kind===kind&&clean(p.variant)===clean(variant));
@@ -86,12 +89,12 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
   const needs=map.map((v,i)=>!v || (v!=="ignore" && map.some((k,j)=>k===v&&i!==j)));
   const count=needs.filter(Boolean).length;
   const scopeMissing=(map.includes("item")&&!itemScope)||(map.includes("vendor")&&!vendorScope);
-  const valid=sourceReady && result && !checks.some(c=>c.blocked) && !missing.length && !count && !scopeMissing;
+  const valid=sourceReady && !invalidFlags && result && !checks.some(c=>c.blocked) && !missing.length && !count && !scopeMissing;
   function choose(i:number) {
     const p=profiles[i];
     setFormats(p?.formats??{decimal:"",calendar:""});
     filter(false);select(i);assign(reconcile(headers,p).map);
-    erp(p?.source??"");plant(p?.site??"");name(p?.variant??"");report(p?.kind??identify(headers));
+    erp(p?.source??"");plant(p?.site??(sap&&initial.includes("site")?"*":""));name(p?.variant??(sap?"ME80FN":""));report(p?.kind??identify(headers));
     item(p?.itemScope??"");vendor(p?.vendorScope??"");
   }
   if (saved) return <p role="status">{t("erpSaved")}</p>;
@@ -119,6 +122,7 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       </select></label>
       <label>{t("erpVariant")}<input disabled={!!current} placeholder="ME80FN" value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
     </div>
+    {kind==="orders" && <aside>{t("sapMulti")}</aside>}
     {diff.ambiguous && <small role="alert">{t("erpAmbiguous")}</small>}
     {clash && <small role="alert">{t("erpClash")}</small>}
     {retired && <small role="alert">{t("libRetired")}</small>}
@@ -130,6 +134,9 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       <button className="review-alt" aria-pressed={only} onClick={()=>filter(!only)}>{t(only?"revAll":"revOnly")}</button>
     </div>
     <small>{t("revHelp")}</small>
+    {kind==="orders" && <aside>{t("sapScope")}</aside>}
+    {invalidFlags && <strong role="alert">{t("sapFlags")}</strong>}
+    {map.includes("") && <button className="review-alt" onClick={()=>assign(map.map(v=>v||"ignore"))}>{t("skipUnknown")}</button>}
     {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
     <div className="model-grid">
       {(["item","vendor"] as const).map(k=>map.includes(k)&&<label key={k}>{t("erpScope")} · {t("field_"+k)}
@@ -158,10 +165,16 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
     <div className="map-list">
       {headers.map((h,i)=>only&&!needs[i]?null:<div className="map-row" data-issue={needs[i]} key={i}>
         <div><b>{i+1}. {h||"—"}</b>{current&&diff.added.includes(h)&&<em> · {t("revNew")}</em>}<small>{data.rows.slice(header,header+3).map(r=>r[i].slice(0,60)||"—").join(" · ")}</small></div>
+        <div className="pick-map">
         <select aria-label={h||String(i+1)} value={map[i]} onChange={e=>assign(map.map((v,j)=>j===i?e.target.value as Mapping:v))}>
           <option value="">{t("erpReview")}</option><option value="ignore">{t("erpIgnore")}</option>
           {Object.keys(fields).map(k=><option key={k} value={k}>{t("field_"+k)}</option>)}
         </select>
+        {map[i] && map[i]!=="ignore" && <details><summary title={t("help_"+map[i],{defaultValue:t("sapGeneric")})}>ⓘ {t("field_"+map[i])}</summary>
+          {t("help_"+map[i],{defaultValue:t("sapGeneric")})}</details>}
+        {map[i]!=="ignore" && !must.includes(map[i]) && !(kind==="orders" && ["deleted","returned"].includes(initial[i])) &&
+          <button type="button" className="review-alt" onClick={()=>assign(map.map((v,j)=>j===i?"ignore":v))}>{t("erpIgnore")}</button>}
+        </div>
       </div>)}
     </div>
     {diff.ambiguous && <small role="alert">{t("erpAmbiguous")}</small>}
@@ -181,8 +194,10 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       <span>{h}</span><b>→ {t(map[i]==="ignore"?"erpIgnore":"field_"+map[i])}
         {(map[i]==="item"||map[i]==="vendor")&&" · "+t((map[i]==="item"?itemScope:vendorScope)==="shared"?"erpShared":"erpSpecific")}</b>
     </div>)}</div>
+    {kind==="orders" && <aside>{t("sapPolicy")}</aside>}
     <p>{t(!writable?"libViewer":remote?"libInfo":"erpLocal")}</p>
     <div className="rev-actions"><button disabled={busy} onClick={()=>go(1)}>{t("revBack")}</button>
+    {!valid && <strong role="alert">{t("sapMissing")}</strong>}
     {writable && <button className="primary" disabled={busy||!valid} onClick={async()=>{
       if (!valid || !kind) return;
       worker.postMessage({profile:{formats:{decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,

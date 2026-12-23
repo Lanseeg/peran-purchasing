@@ -1,7 +1,7 @@
 import {extract,prepare} from "./batch.ts";
 import type {Profile} from "./models.ts";
 import Papa from "papaparse";
-import read,{readSheetNames} from "read-excel-file/web-worker";
+import {readReport} from "./xlsx";
 
 import {findHeader,scan} from "./formats.ts";
 import type {Mapping} from "./models.ts";
@@ -21,11 +21,10 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
     }
     const {file,sheet}=data;
     let encoding="XLSX";
-    if (!file.size || file.size>2*1024*1024) throw Error("size");
+    if (!file.size || file.size>12*1024*1024) throw Error("size");
     let rows:unknown[][],sheets:string[]=[];
     if (/\.xlsx$/i.test(file.name)) {
-      sheets=await readSheetNames(file);
-      rows=await read(file,{sheet,trim:false});
+      ({sheets,rows}=await readReport(file,sheet));
     } else if (/\.csv$/i.test(file.name)) {
       const bytes=new Uint8Array(await file.arrayBuffer());
       encoding=bytes[0]===255&&bytes[1]===254?"UTF-16LE":bytes[0]===254&&bytes[1]===255?"UTF-16BE":"UTF-8";
@@ -52,7 +51,7 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
     } else throw Error();
     while(rows.length && rows[rows.length-1].every(x=>!String(x??"").trim())) rows.pop();
     const width=rows.reduce((n,r)=>Math.max(n,r.length),0);
-    if (rows.length<2 || rows.length>20030 || width>150 || !width) throw Error("size");
+    if (rows.length<2 || rows.length>60030 || width>150 || !width) throw Error("size");
     // Send only the header candidates and examples, never the entire workbook.
     records=rows;
     const preview:Preview={header:findHeader(rows),encoding,sheets,count:rows.length,width,rows:rows.slice(0,35).map(row=>

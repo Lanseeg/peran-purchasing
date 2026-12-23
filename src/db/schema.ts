@@ -90,6 +90,7 @@ export const supplierContacts = peran.table("supplier_contacts", {
 ]).enableRLS();
 
 export const families = peran.table("families", {
+  archived: boolean("archived").default(false).notNull(),
   revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
@@ -100,6 +101,7 @@ export const families = peran.table("families", {
 ]).enableRLS();
 
 export const categories = peran.table("categories", {
+  archived: boolean("archived").default(false).notNull(),
   revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
@@ -115,6 +117,7 @@ export const categories = peran.table("categories", {
 ]).enableRLS();
 
 export const subcategories = peran.table("subcategories", {
+  archived: boolean("archived").default(false).notNull(),
   revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
   organizationId: organizationId(),
@@ -130,6 +133,7 @@ export const subcategories = peran.table("subcategories", {
 ]).enableRLS();
 
 export const items = peran.table("items", {
+  archived: boolean("archived").default(false).notNull(),
   revision: integer("revision").default(1).notNull(),
   notes: text("notes"),
   id: uuid("id").defaultRandom().primaryKey(),
@@ -256,6 +260,7 @@ export const purchaseOrderLines = peran.table("purchase_order_lines", {
   priceUnit: integer("price_unit"),
   priceUom: text("price_uom"),
   netAmount: numeric("net_amount", { precision: 24, scale: 6 }).notNull(),
+  erpFields: jsonb("erp_fields").default({}).notNull(),
   isDeleted: boolean("is_deleted").default(false).notNull(),
   sourceAsOf: timestamp("source_as_of", { withTimezone: true, mode: "string" }).notNull(),
 }, t => [

@@ -22,12 +22,16 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
   const [notice,notify] = useState("");
   const current = draft==="new" ? undefined : draft;
   const nodes = new Map(data.families.map(n=>[n.id,n]));
+  const active=(leaf:typeof data.families[number])=>{
+    const parent=nodes.get(leaf.parent!);
+    return !leaf.archived && !parent?.archived && !nodes.get(parent?.parent??"")?.archived;
+  };
   const paths = new Map(data.families.filter(n=>n.level==="sub").map(leaf=>{
     const category = nodes.get(leaf.parent!);
     const family = nodes.get(category?.parent ?? "");
     return [leaf.id,[family?.name,category?.name,leaf.name].join(" › ")] as const;
   }).sort((a,b)=>a[1].localeCompare(b[1])));
-  const options = Array.from(paths,([id,path])=><option key={id} value={id}>{path}</option>);
+  const options = Array.from(paths,([id,path])=><option disabled={!active(nodes.get(id)!)} key={id} value={id}>{path}</option>);
 
   function show(row?:Item|"new") { open(row); notify(""); fail(""); }
   function find(next:Partial<ItemFilter>) {
@@ -53,8 +57,13 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
   if (draft) return <section className="item-book">
     <button disabled={busy} onClick={()=>show()}><ChevronLeft size={16}/>{t("item")}</button>
     <h2>{current?.code ?? t("addArticle")}</h2>
+    {current && actions.save && <button className="archive-entry" disabled={busy} onClick={async()=>{
+      if(!window.confirm(t("archiveQuestion")+" · "+current.code))return;
+      const error=await actions.save?.({...current,operation:current.archived?"restore":"archive"});
+      if(error)fail(error);else show();
+    }}>{t(current.archived?"restoreEntry":"archiveEntry")}</button>}
     <form onSubmit={e=>{e.preventDefault();void submit(e.currentTarget);}}>
-      <fieldset disabled={busy || !actions.save}>
+      <fieldset disabled={busy || !actions.save || current?.archived}>
         <label>{t("articleRef")}
           <input required name="code" maxLength={80} readOnly={!!current} defaultValue={current?.code}/>
         </label>
@@ -74,17 +83,20 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
       {issue && <strong role="alert">{t(issue)}</strong>}
       {issue==="itemConflict" ?
         <button type="button" disabled={busy} onClick={()=>find(filter)}>{t("refreshData")}</button> :
-        actions.save && <button className="primary" disabled={busy} type="submit">{t("saveEntry")}</button>}
+        actions.save && !current?.archived && <button className="primary" disabled={busy} type="submit">{t("saveEntry")}</button>}
       {actions.save && <button type="button" disabled={busy} onClick={()=>show()}>{t("cancel")}</button>}
     </form>
     {current && <SpendView focus={{kind:"item",code:current.code}}/>}
     {current && <Sourcing key={actions.expectedUser} side="item" code={current.code}
-      organization={data.id} expectedUser={actions.expectedUser} writable={!!actions.save}
+      organization={data.id} expectedUser={actions.expectedUser} writable={!!actions.save&&!current.archived}
       busy={busy} refresh={()=>actions.search(filter)}/>}
   </section>;
 
   return <section className="item-book">
-    {actions.save && <button className="primary" disabled={busy} onClick={()=>show("new")}>
+    <button className="archive-entry" disabled={busy} onClick={()=>find({archived:!filter.archived,scope:"",query:""})}>
+      {t(filter.archived?"showActive":"showArchived")}</button>
+    {issue && <small role="alert">{t(issue)}</small>}
+    {actions.save && !filter.archived && <button className="primary" disabled={busy} onClick={()=>show("new")}>
       <Plus size={16}/>{t("addArticle")}
     </button>}
     {notice && <small role="status">{t("articleSaved")} · {notice}</small>}
@@ -98,7 +110,7 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
       <option value="">{t("allArticles")}</option>
       <option value="none">{t("unclassified")}</option>{options}
     </select>
-    <small>{t("item")} · {matches} / {data.counts.item}</small>
+    <small>{t("item")} · {matches} {!filter.archived && " / "+data.counts.item}</small>
     {(filter.query || filter.scope) && <button disabled={busy} onClick={()=>find({query:"",scope:""})}>
       {t("clearSearch")}
     </button>}

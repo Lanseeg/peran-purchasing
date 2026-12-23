@@ -1,3 +1,4 @@
+import {breakdown} from "../src/db/erp-breakdown.ts";
 import {testBatches} from "./batches.mts";
 import {profileLibrary} from "../src/db/profile-library.ts";
 import { itemMatch } from "../src/db/item-match.ts";
@@ -378,6 +379,7 @@ try {
     await tx.unsafe(readFileSync("supabase/migrations/20261218132200_peran_supplier_archive.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261219132425_peran_segmentation.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261219140456_peran_items.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261223183553_peran_me80fn.sql","utf8")).simple();
     const address = "owner@example.invalid";
     const [owner] = await tx`insert into auth.users(id,email) values(gen_random_uuid(),${address}) returning id`;
     await assert.rejects(firstAdmin(tx,owner.id,address), /ACCOUNT_MISMATCH/);
@@ -813,6 +815,25 @@ try {
     await tx`reset role`;
     await tx.unsafe(readFileSync("supabase/migrations/20261222231639_peran_supplier_insights.sql","utf8")).simple();
     await testBatches(tx,a.id,admin.id,viewer.id);
+    await myOrganizations(tx,admin.id);
+    {
+      const row=(await itemDirectory(tx,a.id,{query:"000042"})).rows[0];
+      await saveItem(tx,a.id,{...row,operation:"archive"});
+      assert.equal((await itemDirectory(tx,a.id,{query:"000042"})).matches,0);
+      const old=(await itemDirectory(tx,a.id,{query:"000042",archived:true})).rows[0];
+      await saveItem(tx,a.id,{...old,operation:"restore"});
+      const family=(await segments(tx,a.id)).find(n=>n.id===f.id)!;
+      await saveSegment(tx,a.id,{...family,operation:"archive"});
+      const inactive=(await segments(tx,a.id)).find(n=>n.id===f.id)!;
+      assert.equal(inactive.archived,true);
+      await saveSegment(tx,a.id,{...inactive,operation:"restore"});
+      await myOrganizations(tx,viewer.id);
+      assert.equal((await tx`update peran.items set archived=true where id=${row.id} returning id`).length,0);
+      await myOrganizations(tx,admin.id);
+      assert.equal((await breakdown(tx,a.id,"company",null)).rows.length>0,true);
+      console.log("OK · reversible soft archives, viewer rejection and ERP groups");
+    }
+    await tx`reset role`;
     throw rollback;
   });
 } catch (e) {

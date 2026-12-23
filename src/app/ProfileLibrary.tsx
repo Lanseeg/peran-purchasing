@@ -1,3 +1,4 @@
+import {ImportHelp} from "./ImportHelp";
 import {BatchReview,ImportHistory,type Draft} from "./BatchReview";
 import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
@@ -50,6 +51,7 @@ export function ProfileLibrary(props:Props){
       {["file","models",...(remote&&library?.writable?["history"]:[])].map(k=>
         <button key={k} aria-pressed={tab===k} disabled={busy} onClick={()=>go(k)}>{t("batch_"+k)}</button>)}
     </div>
+    {tab==="file" && !draft && <ImportHelp/>}
     {tab==="history" && <ImportHistory {...access}/>}
     {tab==="models" && !remote && <section>
       <p>{t("erpLocal")}</p>{!props.profiles.length&&<p>{t("libEmpty")}</p>}

@@ -1,3 +1,4 @@
+import {ErpReport} from "./ErpReport";
 import {Kraljic} from "./KraljicMatrix";
 import {UploadCloud} from "lucide-react";
 import {Pareto} from "./Pareto";
@@ -70,6 +71,7 @@ export function SpendView({focus}:{focus?:Focus}) {
   if (orders) return <OrderBook organization={organization} expectedUser={expectedUser}
     warn={warn} initial={demo} focus={target} close={()=>open(false)}/>;
   return <section className="spend-view">
+    {!focus && !steps.length && !abc && !failed && !!report && <ErpReport organization={organization} expectedUser={expectedUser} update={update}/>}
     {!focus && !steps.length && !abc && <Kraljic organization={organization} expectedUser={expectedUser}
       currency={currency} update={update} busy={busy} jump={jump}/>}
     <button className="abc-toggle" aria-pressed={abc} onClick={()=>{if(byQty)set(undefined);chartABC(!abc);}}>Pareto ABC</button>

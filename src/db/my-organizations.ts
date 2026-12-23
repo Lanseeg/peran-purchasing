@@ -15,7 +15,7 @@ export async function myOrganizations(tx: TransactionSql, subject: string) {
           join peran.suppliers s on s.organization_id=fs.organization_id and s.id=fs.supplier_id
           where fs.organization_id=o.id and fs.user_id=m.user_id
         union all
-        select 'item',i.code,i.name,false as archived from peran.favorite_items fi
+        select 'item',i.code,i.name,i.archived from peran.favorite_items fi
           join peran.items i on i.organization_id=fi.organization_id and i.id=fi.item_id
           where fi.organization_id=o.id and fi.user_id=m.user_id
       ) f) as favorites

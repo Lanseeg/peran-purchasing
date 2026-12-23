@@ -1,30 +1,53 @@
 export const fields = {
+  docType:["purchasingdoctype", "bsart", "typedocumentachat", "typededocumentdachat", "typedecommande", "purchasingdocumenttype", "bestellart", "clasededocumentodecompras"],
+  docCategory:["purchdoccategory", "bstyp", "categoriedudocument", "categoriedocumentachat", "purchasingdocumentcategory", "belegtyp"],
+  purchOrg:["purchasingorganization", "ekorg", "organisationachats", "organisationdachats", "purchasingorganisation", "einkaufsorganisation", "organizaciondecompras"],
+  buyerGroup:["purchasinggroup", "ekgrp", "groupeacheteurs", "groupedacheteurs", "groupeacheteur", "einkaufsgruppe","einkaufergruppe", "grupodecompras"],
+  company:["companycode", "bukrs", "societe", "codesociete", "buchungskreis", "sociedad"],
+  storage:["storagelocation", "lgort", "magasin", "lagerort", "almacen", "emplacementdestockage"],
+  materialGroup:["materialgroup", "matkl", "groupedemarchandises", "groupemarchandises", "groupemarchandise", "groupearticles", "warengruppe", "grupodearticulos"],
+  groupName:["materialgroupdesc", "wgbez", "materialgroupdescription", "designationgroupemarchandises", "libellegroupemarchandises", "warengruppenbezeichnung"],
+  itemCategory:["itemcategory", "pstyp", "categoriedeposte", "typeposte", "positionstyp", "tipodeposicion"],
+  account:["acctassignmentcat", "knttp", "accountassignmentcategory", "typedimputation", "categoriedimputation", "kontierungstyp"],
+  costCenter:["costcenter", "kostl", "centredecouts", "centredecout", "costcentre", "kostenstelle", "centrodecoste"],
+  rate:["exchangerate", "wkurs", "wechselkurs", "tauxdechange", "tipodecambio"],
+  eur:["netordervalueeur", "valeurnetteeur", "valeurnetteeneur", "valeurnettecommandeeur", "netvalueeur"],
+  openValue:["stilltobedeliveredvalue", "restealivrervaleur", "restealivrerenvaleur"],
+  invoiceQty:["stilltobeinvoicedqty", "resteafacturerqte", "resteafacturerquantite"],
+  invoiceValue:["stilltobeinvoicedvalue", "resteafacturervaleur"],
+  complete:["deliverycompleted", "elikz", "livraisonfinale", "endlieferung"],
+  deleted:["deletionindicator", "loekz", "indicateurdesuppression", "temoindesuppression", "codedesuppression", "loschkennzeichen"],
+  returned:["returnsitem", "retpo", "postederetour", "retour", "returnitem", "retourenposition"],
+  agreement:["outlineagreement", "konnr", "contratcadre", "rahmenvertrag"],
+  creator:["createdby", "ernam", "creepar", "erstelltvon"],
+
   target:["perancode","codeperan"],department:["department","service","serviceutilisateur"],
-  order:["ebeln","bestellung","einkaufsbeleg","docachat","documentdachats","purchaseorder","purchasingdoc","pedido","commande","purchasingdocument","documentachat","documentdachat","ncommande","order","ponumber"],
-  line:["ebelp","position","purchasingdocumentitem","purchaseorderitem","postecommande","posicion","poste","ligne","lignecommande","poitem","orderline","lineno"],
+  order:["docdachat", "numerodecommande","ebeln","bestellung","einkaufsbeleg","docachat","documentdachats","purchaseorder","purchasingdoc","pedido","commande","purchasingdocument","documentachat","documentdachat","ncommande","order","ponumber"],
+  line:["poste", "bestellposition","ebelp","position","purchasingdocumentitem","purchaseorderitem","postecommande","posicion","poste","ligne","lignecommande","poitem","orderline","lineno"],
   item:["matnr","materialnummer","referencearticle","codigoarticulo","artref","refart","article","codearticle","material","materialnumber","itemcode","sku"],
-  vendor:["lifnr","lieferant","proveedor","vendorcode","fournisseur","supplier","vendor","codefournisseur","suppliercode"],
+  vendor:["suppliernumber", "nfournisseur","lifnr","lieferant","proveedor","vendorcode","fournisseur","supplier","vendor","codefournisseur","suppliercode"],
   label:["txz01","kurztext","descripcion","designation","description","textesuccinct","shorttext","libelle"],
   street:["stras","street","rue","adresse","streetaddress"],postcode:["pstlz","postcode","zipcode","codepostal","postalcode"],
   city:["ort01","ville","city","localite"],country:["land1","pays","country","countrykey"],
   phone:["telf1","telephone","phone","telephone1"],email:["smtpaddr","email","courriel","emailaddress"],
   vat:["stceg","vatnumber","vatregistrationnumber","tvaintracommunautaire"],terms:["zterm","paymentterms","conditionsdepaiement"],
   incoterm:["inco1","incoterms","incoterm"],industry:["brsch","industry","branche","secteur"],
-  name:["name1","nom1","nom","name","raisonsociale","suppliername"],
+  name:["nomfournisseur", "nomdufournisseur", "vendorname","name1","nom1","nom","name","raisonsociale","suppliername"],
   site:["werks","werk","centro","division","site","plant"],
-  qty:["menge","bestellmenge","cantidad","quantite","qty","quantity","quantitecommandee","orderquantity"],
-  unit:["meins","bestellmengeneinheit","unite","unit","uom","unitedecommande"],
-  amount:["netwr","nettowert","valorneto","montant","netvalue","valeurnette","montantnet","amount"],
+  qty:["qtecommandee", "quantitecommande","menge","bestellmenge","cantidad","quantite","qty","quantity","quantitecommandee","orderquantity"],
+  unit:["orderunit", "unitedecommande", "bestellmengeneinheit","meins","bestellmengeneinheit","unite","unit","uom","unitedecommande"],
+  amount:["netordervalue", "valeurnettecommande", "netorderamount", "nettobestellwert","netwr","nettowert","valorneto","montant","netvalue","valeurnette","montantnet","amount"],
   currency:["waers","wahrung","moneda","devise","currency"],
-  date:["bedat","belegdatum","documentdate","datedudocument","fechadocumento","date","datecommande","orderdate","postingdate","datecomptable"],
+  date:["datedocument","bedat","belegdatum","documentdate","datedudocument","fechadocumento","date","datecommande","orderdate","postingdate","datecomptable"],
   receipt:["mblnr","materialbeleg","documentarticle","materialdocument","bonreception","receipt"],
   position:["zeile","materialbelegposition","postereception","receiptline","materialdocumentitem"],
   year:["mjahr","materialbelegjahr","exercice","materialdocumentyear","annee","year"],
   open:["stilltobedeliveredqty","stilltobedeliveredqtyunit","offenemenge","restealivrerqte","restealivrer","openquantity","openqty"],
-  due:["echeance","datedelivraison","deliverydate"],
+  due:["datedelivraison", "eindt", "lieferdatum","echeance","datedelivraison","deliverydate"],
   price:["netpr","nettopreis","prixnet","netprice"],
   per:["peinh","preiseinheit","par","priceunit"],
 } as const;
+export const dimensions = ["docType","docCategory","purchOrg","buyerGroup","company","site","storage","costCenter","materialGroup","groupName","itemCategory","account","complete","deleted","returned","agreement","incoterm","terms","creator","currency","unit","vendor","item"] as const;
 export type Field = keyof typeof fields;
 export const required = {
   orders:["order","line"], book:["order","line","open"], suppliers:["vendor"],
@@ -49,7 +72,7 @@ function contextMap(headers:string[]) {
 export function identify(headers:string[]):Kind|"" {
   const found=contextMap(headers);
   if (found.includes("receipt")) return "receipts";
-  if (found.includes("order") && found.includes("line")) return found.includes("open")?"book":"orders";
+  if (found.includes("order") && found.includes("line")) return found.includes("open") && !(found.includes("amount") && found.includes("qty") && found.includes("vendor"))?"book":"orders";
   if (found.includes("order") || found.includes("line")) return "";
   if (found.includes("vendor") && !found.includes("item") && found.includes("name")) return "suppliers";
   if (found.includes("item") && !found.includes("vendor")) return "items";

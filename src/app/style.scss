@@ -1150,3 +1150,24 @@ dialog.erp-dialog {
   .kr-content .kr-link { text-align: left; justify-content: flex-start; color: var(--orange); }
   .kr-link:hover { text-decoration: underline; }
 }
+
+.erp-help, .erp-report {
+  display: block; min-width: 0; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px;
+  summary { cursor: pointer; color: var(--orange); font-weight: 700; padding-block: 5px; }
+  p, strong { line-height: 1.5; font-size: 14px; }
+  textarea { display: block; width: 100%; min-height: 145px; color: inherit; background: var(--bg); padding: 10px; }
+}
+dialog.erp-dialog .pick-map {
+  min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; gap: 5px;
+  details { grid-column: 1 / -1; order: 2; font-size: 13px; }
+  summary { cursor: pointer; color: var(--orange); }
+}
+.archive-entry { color: var(--orange); padding: 8px; border-radius: 8px; background: var(--bg); }
+.erp-report {
+  .erp-summary { display: flex; flex-wrap: wrap; gap: 6px; margin-block: 9px; }
+  select, input { background: var(--bg); color: inherit; padding: 8px; border-radius: 8px; max-width: 100%; min-width: 0; }
+  .erp-metrics { max-height: 300px; overflow: auto; }
+  .erp-metrics div { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; padding: 9px 0; border-top: 1px solid var(--border); }
+}
+dialog.erp-dialog .seed-label { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--panel); border-radius: 9px; }
+dialog.erp-dialog .seed-label input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--orange); }

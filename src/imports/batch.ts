@@ -29,11 +29,11 @@ const needed:Record<Profile["kind"],Field[]>={
   book:["order","line","open","unit"],receipts:["receipt","position","year","order","line","date","qty","unit"]
 };
 export function prepare(input:InputRow[],p:Profile){
-  if(!Array.isArray(input)||!input.length||input.length>20000) throw Error("size");
+  if(!Array.isArray(input)||!input.length||input.length>60000) throw Error("size");
   const issues:Issue[]=[],duplicates:number[]=[],groups=new Map<string,Entry[]>();
   let last=p.header;
   for(const {n,values} of input){
-    if(!Number.isInteger(n)||n<=last||n>20030||!values) throw Error("layout");
+    if(!Number.isInteger(n)||n<=last||n>60030||!values) throw Error("layout");
     last=n;
     const v:Clean={};
     for(const field of p.map){
@@ -48,7 +48,7 @@ export function prepare(input:InputRow[],p:Profile){
         const a=dateText(text,"dmy"),b=dateText(text,"mdy");
         text=(p.formats.calendar==="mdy"?b:p.formats.calendar==="dmy"||a===b?a:null)??"";
       }
-      if(["qty","open","amount","price","per"].includes(field)){
+      if(["qty","open","amount","price","per","rate","eur","invoiceQty","invoiceValue","openValue"].includes(field)){
         const a=numberText(raw,"comma"),b=numberText(raw,"dot");
         text=(p.formats.decimal==="dot"?b:p.formats.decimal==="comma"||a===b?a:null)??"";
         if(!/^[+-]?\d{1,18}(?:\.\d{1,6})?$/.test(text)) text="";
@@ -64,7 +64,18 @@ export function prepare(input:InputRow[],p:Profile){
       else v[field]=text;
     }
     for(const field of needed[p.kind]) if(!v[field]) issues.push({n,reason:"missing",field});
-    if(v.site&&v.site!==p.site) issues.push({n,reason:"site"});
+    if(p.kind==="orders"){
+      if(p.site==="*" && (!v.site||v.site==="*"||v.site.length>60))issues.push({n,reason:"missing",field:"site"});
+      for(const field of ["deleted","returned"] as const){
+        const flag=v[field]?.toUpperCase();
+        if(flag && !(field==="deleted"?["L","X"]:["X"]).includes(flag))issues.push({n,reason:"invalid",field});
+        if(flag)v[field]=flag;
+      }
+      if(v.returned) for(const field of ["amount","eur"] as const){
+        const a=v[field]; if(a && a!=="0" && !a.startsWith("-"))v[field]="-"+a;
+      }
+    }
+    if(v.site&&v.site!==p.site && !(p.kind==="orders" && p.site==="*")) issues.push({n,reason:"site"});
     if(p.kind==="orders" && (Number(v.qty)<=0 || (!!v.price!==!!v.per))) issues.push({n,reason:"priceQty"});
     if(p.kind==="receipts" && Number(v.qty)===0 || p.kind==="book" && Number(v.open)<0) issues.push({n,reason:"invalid",field:"qty"});
     const key=JSON.stringify(p.kind==="items"?[v.item]:p.kind==="suppliers"?[v.vendor]:

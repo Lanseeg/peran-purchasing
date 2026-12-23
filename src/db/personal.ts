@@ -9,7 +9,7 @@ export async function savePersonal(tx: TransactionSql, org: string, input: unkno
     if ((theme !== "light" && theme !== "dark") || (language !== "fr" && language !== "en") ||
         typeof animations !== "boolean" || (chart !== "percent" && chart !== "amount")) throw Error("INVALID");
     const currency = p.currency;
-    if (currency!==undefined && currency!=="EUR" && currency!=="USD" && currency!=="GBP") throw Error("INVALID");
+    if (currency!==undefined && currency!=="EUR" && currency!=="USD" && currency!=="GBP" && currency!=="CNY" && currency!=="JPY" && currency!=="CHF") throw Error("INVALID");
     await tx`insert into peran.user_preferences
       (organization_id,user_id,theme,language,animations,chart_mode,display_currency)
       values (${org},auth.uid(),${theme},${language},${animations},${chart},${currency ?? null})

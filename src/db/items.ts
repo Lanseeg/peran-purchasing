@@ -1,10 +1,10 @@
 import type { TransactionSql } from "postgres";
 
-export type Item = {id:string;code:string;name:string;sub:string|null;notes:string|null;revision:number};
+export type Item = {archived:boolean;id:string;code:string;name:string;sub:string|null;notes:string|null;revision:number};
 export type ItemChange = Pick<Item,"code"|"name"|"sub"|"notes"> & (
-  {operation:"create"} | {operation:"edit";id:string;revision:number}
+  {operation:"create"} | {operation:"edit"|"archive"|"restore";id:string;revision:number}
 );
-export type ItemFilter = {query:string;scope:string;page:number};
+export type ItemFilter = {archived?:boolean;query:string;scope:string;page:number};
 const uuid = (v:unknown)=>typeof v==="string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(v);
 
 export async function itemDirectory(tx:TransactionSql, org:string, input?:Partial<ItemFilter>) {
@@ -12,14 +12,15 @@ export async function itemDirectory(tx:TransactionSql, org:string, input?:Partia
   const scope = typeof input?.scope==="string" && (input.scope==="none" || uuid(input.scope)) ? input.scope : "";
   const requested = typeof input?.page==="number" && Number.isSafeInteger(input.page) ? input.page : 1;
   const branch = !scope ? tx`true` : scope==="none" ? tx`subcategory_id is null` : tx`subcategory_id=${scope}`;
-  const where = tx`organization_id=${org} and ${branch}
+  const archived=input?.archived===true;
+  const where = tx`organization_id=${org} and archived=${archived} and ${branch}
     and (strpos(lower(code),lower(${query}))>0 or strpos(lower(name),lower(${query}))>0)`;
   const [{matches}] = await tx<{matches:number}[]>`select count(*)::int matches from peran.items where ${where}`;
   const pages = Math.max(1,Math.ceil(matches/25));
   const page = Math.max(1,Math.min(pages,requested));
-  const rows = await tx<Item[]>`select id,code,name,subcategory_id as sub,notes,revision
+  const rows = await tx<Item[]>`select id,code,name,archived,subcategory_id as sub,notes,revision
     from peran.items where ${where} order by (code=${query}) desc,code limit 25 offset ${(page-1)*25}`;
-  return {rows,matches,pages,filter:{query,scope,page}};
+  return {rows,matches,pages,filter:{query,scope,page,archived}};
 }
 
 export async function saveItem(tx:TransactionSql, org:string, input:ItemChange) {
@@ -32,8 +33,17 @@ export async function saveItem(tx:TransactionSql, org:string, input:ItemChange) 
   if (!name || name.length>200 || !code || code.length>80 || /\p{Cc}/u.test(code+name) ||
       (notes && (notes.length>2000 || notes.includes("\0"))) ||
       (sub!==null && !uuid(sub))) throw Error("INVALID_ITEM");
+  if(operation==="archive"||operation==="restore"){
+    if(!uuid(input.id)||!Number.isSafeInteger(input.revision))throw Error("INVALID_ITEM");
+    const [saved]=await tx`update peran.items set archived=${operation==="archive"}
+      where organization_id=${org} and id=${input.id} and revision=${input.revision} and archived=${operation==="restore"} returning id`;
+    if(!saved)throw Error("STALE_ITEM");
+    return;
+  }
   if (sub!==null) {
-    const [leaf] = await tx`select id from peran.subcategories where organization_id=${org} and id=${sub}`;
+    const [leaf] = await tx`select s.id from peran.subcategories s join peran.categories c on c.id=s.category_id
+      join peran.families f on f.id=c.family_id where s.organization_id=${org} and s.id=${sub}
+      and not (s.archived or c.archived or f.archived)`;
     if (!leaf) throw Error("INVALID_ITEM");
   }
   if (operation==="create") {
@@ -43,7 +53,7 @@ export async function saveItem(tx:TransactionSql, org:string, input:ItemChange) 
     if (!created) throw Error("DUPLICATE_ITEM");
   } else if (operation==="edit" && uuid(input.id) && Number.isSafeInteger(input.revision)) {
     const [updated] = await tx`update peran.items set name=${name},subcategory_id=${sub},notes=${notes}
-      where organization_id=${org} and id=${input.id} and code=${code} and revision=${input.revision}
+      where organization_id=${org} and not archived and id=${input.id} and code=${code} and revision=${input.revision}
       returning id`;
     if (!updated) throw Error("STALE_ITEM");
   } else throw Error("INVALID_ITEM");

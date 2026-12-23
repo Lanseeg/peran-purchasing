@@ -41,7 +41,7 @@ function group(){
 }
 export function scan(rows:unknown[][],header:number,map:Mapping[]) {
   const numbers=group(),dates=group();
-  const relevant=map.flatMap((k,i)=>["amount","qty","open","price","per","date","due"].includes(k)?
+  const relevant=map.flatMap((k,i)=>["amount","qty","open","price","per","rate","eur","invoiceQty","invoiceValue","openValue","date","due"].includes(k)?
     [{i,date:k==="date"||k==="due"}]:[]);
   for(let n=header;n<rows.length;n++) for(const {i,date} of relevant){
     const value=rows[n][i];
