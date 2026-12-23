@@ -37,7 +37,7 @@ export function findHeader(rows:unknown[][]) {
 }
 type Example={row:number;column:number;raw:string;first:string|null;second:string|null};
 function group(){
-  return {count:0,a:0,b:0,sample:null as Example|null,badA:null as Example|null,badB:null as Example|null};
+  return {count:0,native:0,a:0,b:0,sample:null as Example|null,badA:null as Example|null,badB:null as Example|null};
 }
 export function scan(rows:unknown[][],header:number,map:Mapping[]) {
   const numbers=group(),dates=group();
@@ -50,11 +50,23 @@ export function scan(rows:unknown[][],header:number,map:Mapping[]) {
     const first=date?dateText(value,"dmy"):numberText(value,"comma");
     const second=date?dateText(value,"mdy"):numberText(value,"dot");
     g.count++;
-    const example={row:n+1,column:i+1,raw:String(value).slice(0,80),first,second};
+    const native=date?value instanceof Date:typeof value==="number";
+    if(native)g.native++;
+    const example={row:n+1,column:i+1,raw:native&&date?(first??"—"):String(value).slice(0,80),first,second};
     if(first===null){g.a++;g.badA??=example;}
     if(second===null){g.b++;g.badB??=example;}
-    if(!g.sample || (g.sample.first===g.sample.second && first!==second)) g.sample=example;
+    // Prefer a cell that distinguishes the formats, then a fractional number.
+    if(!g.sample || (g.sample.first===g.sample.second && (first!==second ||
+      (!date && first?.includes(".") && !g.sample.first?.includes("."))))) g.sample=example;
   }
   return {numbers,dates};
 }
 export type Scan=ReturnType<typeof scan>;
+
+export function interpretation(g:Scan["numbers"]){
+  if(g.a && g.b)return "conflict";
+  if(g.a)return "second";
+  if(g.b)return "first";
+  if(g.sample && g.sample.first!==g.sample.second)return "choose";
+  return g.native===g.count?"native":"same";
+}

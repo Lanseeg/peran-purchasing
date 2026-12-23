@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {identify,reconcile} from "../src/imports/models.ts";
-import {numberText,dateText,scan,findHeader} from "../src/imports/formats.ts";
+import {numberText,dateText,scan,findHeader,interpretation} from "../src/imports/formats.ts";
 
 test("SAP titles and international labels",()=>{
   const header=["EBELN","EBELP","MATNR","NETWR","BEDAT"];
@@ -34,4 +34,19 @@ test("Ambiguity is retained and invalid cells beyond preview are reported",()=>{
   rows.push(...Array(100).fill(["",""]),["12.30","31/02/2026"]);
   assert.equal(scan(rows,1,["amount","date"]).dates.badA.row,103);
   assert.equal(scan(rows,1,["amount","ignore"]).dates.count,0);
+});
+
+test("Excel values require no source format and date previews never include time",()=>{
+  const {numbers,dates}=scan([[],[7500,new Date("2026-01-02T00:00:00Z")],[12.35,null]],1,["amount","date"]);
+  assert.equal(interpretation(numbers),"native");
+  assert.equal(numbers.sample.raw,"12.35");
+  assert.equal(interpretation(dates),"native");
+  assert.equal(dates.sample.raw,"2026-01-02");
+});
+test("File-wide format evidence, ambiguity and mixed formats",()=>{
+  const read=(...rows)=>Object.values(scan([[],...rows],1,["amount","date"])).map(interpretation);
+  assert.deepEqual(read(["7500","2026-01-02"]),["same","same"]);
+  assert.deepEqual(read(["1,234","04/05/2026"]),["choose","choose"]);
+  assert.deepEqual(read(["1,234","04/05/2026"],["12.35","21/05/2026"]),["second","first"]);
+  assert.deepEqual(read(["12,35","05/21/2026"],["12.35","21/05/2026"]),["conflict","conflict"]);
 });

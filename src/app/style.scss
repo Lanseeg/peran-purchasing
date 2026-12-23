@@ -1171,3 +1171,16 @@ dialog.erp-dialog .pick-map {
 }
 dialog.erp-dialog .seed-label { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--panel); border-radius: 9px; }
 dialog.erp-dialog .seed-label input { width: 20px; height: 20px; flex-shrink: 0; accent-color: var(--orange); }
+
+dialog.erp-dialog .source-formats {
+  display: grid;
+  gap: 8px;
+  .format-check {
+    margin: 0;
+    border-left: 3px solid var(--orange);
+    overflow-wrap: anywhere;
+    &[data-blocked="false"] { border-color: var(--border); }
+    select { width: 100%; min-width: 0; }
+    small b { color: var(--text); }
+  }
+}

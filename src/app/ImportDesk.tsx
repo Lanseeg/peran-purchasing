@@ -2,7 +2,7 @@ import type {Draft} from "./BatchReview";
 import {useEffect,useState,useRef} from "react";
 import {useTranslation} from "react-i18next";
 import {fields,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
-import type {Scan,Layout} from "../imports/formats";
+import {interpretation,type Scan,type Layout} from "../imports/formats";
 import type {Preview} from "../imports/reader.worker";
 
 type Props={file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(d:Draft)=>Promise<boolean>;legacy:()=>void};
@@ -53,7 +53,19 @@ export function ImportDesk(props:Props) {
 const kinds=Object.keys(required) as Kind[];
 const clean=(s:string)=>s.trim().toUpperCase();
 function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan}}) {
-  const {t}=useTranslation();
+  const {t,i18n}=useTranslation();
+  const locale=i18n.language.startsWith("fr")?"fr-FR":"en-US";
+  const day=new Intl.DateTimeFormat(locale,{dateStyle:"long",timeZone:"UTC"});
+  function showReading(field:string,s:string|null){
+    if(!s)return "—";
+    if(field==="calendar")return day.format(new Date(s+"T00:00:00Z"));
+    // Avoid rounding long amounts through Number().
+    const match=/^(-?)([0-9]+)(?:\.([0-9]+))?$/.exec(s);
+    if(!match)return s;
+    const fr=locale==="fr-FR";
+    return match[1]+match[2].replace(/\B(?=(\d{3})+(?!\d))/g,fr?" ":",")+
+      (match[3]?(fr?",":".")+match[3]:"");
+  }
   const headers=data.rows[header-1];
   const [initial]=useState(()=>reconcile(headers).map);
   const [map,assign]=useState<Mapping[]>(initial);
@@ -70,11 +82,19 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
     ["decimal",result?.numbers,"comma","dot"],
     ["calendar",result?.dates,"dmy","mdy"],
   ] as const).map(([field,g,a,b])=>{
-    const ambiguous=g?.sample && g.sample.first!==g.sample.second && !g.a && !g.b;
-    const value=formats[field] || (!g || ambiguous || (g.a && g.b) ? "" : g.a ? b : g.b ? a : "");
-    const bad=value===a?g?.badA:value===b?g?.badB:g?.a&&g.b?g.badA:null;
-    return {field,g,a,b,value,bad,blocked:!!bad || (!!ambiguous && !value)};
+    const mode=g?interpretation(g):"same";
+    const auto=mode==="first"?a:mode==="second"?b:"";
+    const neutral=mode==="native"||mode==="same";
+    const value=formats[field] || auto;
+    const bad=value===a?g?.badA:value===b?g?.badB:null;
+    const blocked=mode==="conflict" || !!bad || (mode==="choose"&&!value);
+    const label=(v:string)=>t(v==="comma"?"readComma":v==="dot"?"readDot":"fmt_"+v);
+    const status=neutral?t(mode==="native"?"readNative":"readSame"):
+      mode==="conflict"?t("readConflict"):!value?t("readBoth"):
+      t(mode==="choose"||bad?"readManual":"readAuto")+" · "+label(value);
+    return {field,g,a,b,value,bad,blocked,mode,neutral,status,label};
   });
+  const hasFormats=checks.some(c=>c.g?.count);
   const [only,filter]=useState(false);
   const [saved,done]=useState(false);
   const current=profiles[model];
@@ -147,20 +167,31 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
     </div>
     <strong>{data.count-header} {t("erpRows")} · {headers.length} {t("erpCols")}</strong>
     {!result && <small role="status">{t("busy")}</small>}
-    {checks.map(({field,g,a,b,value,bad,blocked})=>!g?.count?null:
-      <aside key={field} className="format-check">
-        <label>{t("fmt_"+field)} · {g.count}
-          <select value={value} onChange={e=>setFormats({...formats,[field]:e.target.value})}>
-            <option value="">{t(blocked?"erpReview":"fmtNeutral")}</option>
-            <option value={a}>{t("fmt_"+a)}</option>
-            <option value={b}>{t("fmt_"+b)}</option>
-          </select>
-        </label>
-        {bad ? <strong role="alert">{t("fmtInvalid")} · {bad.row} / {bad.column} · {bad.raw}</strong> :
-          g.sample && <small>{g.sample.raw} → {value===b?g.sample.second:g.sample.first}
-            {blocked && " / "+g.sample.second}</small>}
-        {blocked && !bad && <strong role="alert">{t("fmtChoose")}</strong>}
-      </aside>)}
+    {hasFormats && <section className="source-formats">
+      <strong>{t("readSource")}</strong><small>{t("readHint")}</small>
+      {checks.map(({field,g,a,b,value,bad,blocked,mode,neutral,status,label})=>{
+        if(!g?.sample)return null;
+        const ex=g.sample;
+        const raw=ex.raw;
+        const reading=(v:string)=>showReading(field,v===b?ex.second:ex.first);
+        const errors=mode==="conflict"?[g.badA,g.badB]:[bad];
+        return <aside key={field} className="format-check" data-blocked={blocked}>
+          <b>{t("fmt_"+field)} · {g.count.toLocaleString(locale)}</b>
+          <span>{status}</span>
+          {mode!=="conflict" && <small>{t("readCell",{row:ex.row,name:headers[ex.column-1]})} · <b>{raw}</b>
+            {!blocked && <> → {t("readAs")} <b>{reading(value)}</b></>}</small>}
+          {(mode==="choose" || (!!bad && mode!=="conflict")) && <label>{t("readChoice")}
+            <select value={formats[field]} onChange={e=>setFormats({...formats,[field]:e.target.value})}>
+              <option value="">{mode==="choose"?t("erpReview"):t("readReset")+" · "+label(mode==="first"?a:b)}</option>
+              {[a,b].map(v=><option key={v} value={v} disabled={!!(v===a?g.a:g.b)}>
+                {label(v)} · {(v===a?g.a:g.b)? "—":reading(v)}
+              </option>)}
+            </select>
+          </label>}
+          {errors.map((e,i)=>e&&(!i||e!==errors[0])?<strong key={i} role="alert">{t("fmtInvalid")} · {e.row} / {e.column} · {e.raw}</strong>:null)}
+        </aside>;
+      })}
+    </section>}
     {only && count===0 && <small role="status">{t("revResolved")}</small>}
     <div className="map-list">
       {headers.map((h,i)=>only&&!needs[i]?null:<div className="map-row" data-issue={needs[i]} key={i}>
@@ -183,13 +214,14 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
     {!!missing.length && <small>{t("erpRequired")} · {missing.map(k=>t("field_"+k)).join(", ")}</small>}
     {scopeMissing && <small role="alert">{t("revScope")}</small>}
     <div className="rev-actions"><button onClick={()=>go(0)}>{t("revBack")}</button>
-      <button className="primary rev-next" disabled={!valid} onClick={()=>go(2)}>{t("revSummary")}</button></div>
+      <button className="primary rev-next" disabled={!valid} onClick={()=>go(2)}>{t(hasFormats?"readApprove":"revSummary")}</button></div>
     </>}
     {step===2 && <>
     <strong>{site} · {source} · {variant} · {t("doc_"+kind)}</strong>
     <p>{data.count-header} {t("erpRows")} · {map.filter(v=>v!=="ignore").length} {t("revKept")} · {map.filter(v=>v==="ignore").length} {t("revIgnored")}</p>
     {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
-    {checks.map(c=>c.g?.count?<small key={c.field}>{t("fmt_"+c.field)} · {t(c.value?"fmt_"+c.value:"fmtNeutral")}</small>:null)}
+    {hasFormats && <strong>✓ {t("readApproved")}</strong>}
+    {checks.map(c=>c.g?.sample?<small key={c.field}>{t("fmt_"+c.field)} · {c.status} · {c.g.sample.raw} → {showReading(c.field,c.value===c.b?c.g.sample.second:c.g.sample.first)}</small>:null)}
     <div className="review-list">{headers.map((h,i)=><div key={i}>
       <span>{h}</span><b>→ {t(map[i]==="ignore"?"erpIgnore":"field_"+map[i])}
         {(map[i]==="item"||map[i]==="vendor")&&" · "+t((map[i]==="item"?itemScope:vendorScope)==="shared"?"erpShared":"erpSpecific")}</b>

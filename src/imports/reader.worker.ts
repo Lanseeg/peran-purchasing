@@ -55,7 +55,7 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
     // Send only the header candidates and examples, never the entire workbook.
     records=rows;
     const preview:Preview={header:findHeader(rows),encoding,sheets,count:rows.length,width,rows:rows.slice(0,35).map(row=>
-      Array.from({length:width},(_,i)=>row[i] instanceof Date ? row[i].toISOString() : String(row[i]??"")))};
+      Array.from({length:width},(_,i)=>row[i] instanceof Date ? row[i].toISOString().slice(0,10) : String(row[i]??"")))};
     self.postMessage(preview);
   } catch(e) { self.postMessage({error:e instanceof Error&&e.message==="size"?"erpSize":"erpError"}); }
 };
