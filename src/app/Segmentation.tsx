@@ -24,8 +24,9 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
   const trail = path.map((id,i)=>nodes.find(n=>n.level===levels[i] && n.id===id));
   const rows = nodes.filter(n=>n.level===levels[depth] && n.parent===parent);
   const [archived,archive]=useState(false);
-  const visible = rows.filter(n=>n.archived===archived && n.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const count = rows.reduce((sum,n)=>sum+n.items,0);
+  const activeRows=rows.filter(n=>n.archived===archived);
+  const visible = activeRows.filter(n=> n.name.toLowerCase().includes(query.trim().toLowerCase()));
+  const count = activeRows.reduce((sum,n)=>sum+n.items,0);
 
   function navigate(ids:string[]) {
     archive(false);go(ids); edit(undefined); filter(""); fail(""); notify("");
@@ -51,9 +52,9 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
       </button>)}
     </div>
     <div className="segment-summary">
-      <span>{t(labels[depth])} <b>{rows.length}</b></span>
+      <span>{t(labels[depth])} <b>{activeRows.length}</b></span>
       <span>{t("linkedItems")} <b>{count}</b></span>
-      {!depth && <span>{t("unclassified")} <b>{total-count}</b></span>}
+      {!depth && !archived && <span>{t("unclassified")} <b>{total-rows.reduce((sum,n)=>sum+n.items,0)}</b></span>}
     </div>
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
     <button className="archive-entry" disabled={busy||!!draft} onClick={()=>{archive(!archived);filter("");}}>
@@ -84,12 +85,12 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
           <button className="segment-label" disabled={busy || !!draft} onClick={()=>list(n.id)}>
             {content}<ChevronRight size={18}/></button>}
         {save && <button className="archive-entry" disabled={busy||!!draft} onClick={async()=>{
-          if(!window.confirm(t("archiveQuestion")+" · "+n.name))return;
+          if(!window.confirm(t(n.archived?"spRestore":"spArchive")+" · "+n.name))return;
           const error=await save({...n,operation:n.archived?"restore":"archive"});
           fail(error||"");
         }}>{t(archived?"restoreEntry":"archiveEntry")}</button>}
         {save && !archived && <button className="segment-edit" disabled={busy || !!draft} onClick={()=>start(n)}
-          aria-label={t("editEntry")+" "+n.name}><Pencil size={16}/></button>}
+          title={t("spRename")} aria-label={t("spRename")+" "+n.name}><Pencil size={16}/></button>}
       </div>;
     })}
   </section>;

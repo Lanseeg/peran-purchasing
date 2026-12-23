@@ -20,12 +20,26 @@ export function Pareto({parts,format,visit,quantity}:{quantity?:boolean;parts:Pa
       return <span key={b} data-band={b}>{b} · {group.length} · {percent(group.reduce((s,r)=>s+r.share,0))}</span>;
     })}</div>
     <small>{t("abcNote")}</small>
+    {rows.length>12 && <>
+      <small>{t("spRanking")} · {rows.length} · {t("spRange")} {page+1}–{page+visible.length}</small>
+      <svg className="abc-overview" viewBox="0 0 600 100" role="img" aria-label={t("spRanking")}>
+        {[80,95].map(n=><g key={n}><line x1="0" x2="565" y1={100-n} y2={100-n} stroke="currentColor" strokeDasharray="3 4" opacity=".45"/>
+          <text x="570" y={Math.max(10,104-n)} fill="currentColor" fontSize="10">{n}%</text></g>)}
+        {rows.map((r,i)=><rect key={r.index} data-band={r.band} x={565*i/rows.length} y={100-96*r.value/rows[0].value}
+          height={96*r.value/rows[0].value} width={565/rows.length} opacity={i>=page&&i<page+12?1:.55}>
+          <title>{r.label} · {format(r.value)} · {percent(r.cumulative)}</title></rect>)}
+        <polyline fill="none" stroke="currentColor" strokeWidth="1.8" points={"0,100 "+rows.map((r,i)=>565*(i+1)/rows.length+","+ (100-r.cumulative)).join(" ")}/>
+      </svg>
+      <input type="range" min={0} max={Math.floor((rows.length-1)/12)} value={page/12}
+        aria-label={t("spRange")} onChange={e=>set(+e.target.value*12)}/>
+    </>}
     <svg viewBox={`0 0 ${width} 186`} role="img" aria-label="Pareto ABC" style={{maxHeight:220}}>
       {[80,95].map(n=><line key={n} x1={0} x2={width} y1={y(n)} y2={y(n)} stroke="currentColor" opacity=".3" strokeDasharray="4 4"/>)}
       {visible.map((r,i)=>{
-        const h=140*r.value/rows[0].value;
+        const h=140*r.value/visible[0].value;
         return <g key={r.index} data-band={r.band} onClick={()=>visit(r.index)}>
           <title>{r.label} · {format(r.value)} · {percent(r.cumulative)}</title>
+          <rect x={x(i)-18} width={36} height={160} opacity={0}/>
           <rect x={x(i)-13} y={159-h} width={26} height={h} rx={3}/>
           <text x={x(i)} y={176} textAnchor="middle" fill="currentColor" fontSize="11">{page+i+1}</text>
         </g>;

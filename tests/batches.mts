@@ -1,3 +1,5 @@
+import {purchasing} from "../src/db/purchasing.ts";
+import {segments,saveSegment} from "../src/db/segments.ts";
 import {matrix} from "../src/db/kraljic.ts";
 import {review} from "../src/db/supplier-review.ts";
 import {editSupplier} from "../src/db/supplier-directory.ts";
@@ -103,4 +105,33 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   for(const id of [second,i2,v2,r,book,u,o,i,v]) await runBatch(tx,org,user,{undo:id});
   assert.equal(await before(),start);
   console.log("OK · import, replay, duplicates, correction, receipt, open book, undo");
+  {
+  // New references must keep the original classification after a display rename.
+  const seeded=await draft("orders",{order:"42",line:10,vendor:"SUP",name:"Vendor",item:"P1",label:"Part",
+    materialGroup:"G1",groupName:"Parts",qty:1,unit:"EA",date:"2026-03-01",currency:"USD",amount:110,eur:98},"QA12D");
+  seeded.bootstrap=true;
+  await apply(seeded);
+  await myOrganizations(tx,user);
+  const [part]=await tx`select code,subcategory_id from peran.items where organization_id=${org} and code='QA12D:QA:P1'`;
+  const detail=await purchasing(tx,{organization:org},{focus:{kind:"item",code:part.code},basis:"erp"});
+  assert.equal(Number(detail.totals[0].amount),98);
+  assert.equal(detail.totals[0].currency,"EUR");
+  const raw=await purchasing(tx,{organization:org},{focus:{kind:"item",code:part.code},basis:"native"});
+  assert.equal(Number(raw.totals[0].amount),110);
+  assert.equal(raw.totals[0].currency,"USD");
+  const tree=await segments(tx,org);
+  const leaf=tree.find(n=>n.id===part.subcategory_id)!;
+  const branch=tree.find(n=>n.id===leaf.parent)!;
+  const root=tree.find(n=>n.id===branch.parent)!;
+  for(const n of [root,branch,leaf])await saveSegment(tx,org,{...n,operation:"rename",name:"Chosen "+n.level});
+  await tx`reset role`;
+  assert.equal((await preview(seeded)).summary.same,1);
+  const next=structuredClone(seeded);
+  Object.assign(next.rows[0].values,{order:"43",item:"P2",groupName:"Revised"});
+  assert.equal((await preview(next)).summary.addedGroups,0);
+  await apply(next);
+  const [added]=await tx`select subcategory_id from peran.items where organization_id=${org} and code='QA12D:QA:P2'`;
+  assert.equal(added.subcategory_id,part.subcategory_id);
+  console.log("OK · consolidated EUR, native spend, rename, replay and new ERP material");
+  }
 }

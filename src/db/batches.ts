@@ -187,20 +187,42 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     select 'families' kind,id,null::uuid parent,name,archived from peran.families where organization_id=${org}
     union all select 'categories',id,family_id,name,archived from peran.categories where organization_id=${org}
     union all select 'subcategories',id,category_id,name,archived from peran.subcategories where organization_id=${org}` : [];
-  const paths=new Map(nodes.map(n=>[key(n.kind,n.parent,n.name),n.id]));
+  // Import journals retain the original identifiers even after a display name changes.
+  // Read only classification events from applied runs of this ERP in this organisation.
+  const origins=bootstrap && nodes.length ? await tx`
+    select e->>'id' id,(e->>'after')::jsonb->>'name' as original
+    from peran.import_journal j join peran.import_runs r
+      on r.organization_id=j.organization_id and r.id=j.run_id
+    cross join lateral jsonb_array_elements(j.changes) e
+    where j.organization_id=${org} and r.source_key=${source}
+      and r.status='applied' and j.reversed_at is null
+      and e->>'table' in ('families','categories','subcategories')
+      and e->>'before' is null` : [];
+  const original=new Map(origins.map(r=>[r.id,r.original as string]));
+  const paths=new Map<string,string>();
+  const pathKey=(table:string,parent:string|null,name:string)=>
+    key(table,parent,table==="categories"?name.split(" · ")[0]:name);
+  const collisions=new Set<string>();
+  for(const node of nodes){
+    const name=original.get(node.id)??node.name;
+    const k=pathKey(node.kind,node.parent,name);
+    if(paths.has(k))collisions.add(k);
+    paths.set(k,node.id);
+  }
   const inactive=new Set(nodes.filter(r=>r.archived).map(r=>r.id));
   const created=new Map<string,string>();
   function groupFor(v:typeof entries[number]["v"],n:number){
     let parent:string|null=null;
     if(v.materialGroup){
       for(const [table,name] of [["families","ERP · "+source],["categories",v.materialGroup+ (v.groupName?" · "+v.groupName:"")],["subcategories",v.materialGroup]] as const){
-        const path=key(table,parent,name);
+        const path=pathKey(table,parent,name);
+        if(collisions.has(path)){issue(n,"catalog");return null;}
         if(name.length>200){issue(n,"catalog");return null;}
         const values:Values={name};
         if(table==="categories")values.family_id=parent;
         if(table==="subcategories")values.category_id=parent;
         if(!paths.has(path)) paths.set(path,create(table,values));
-        parent=paths.get(path);
+        parent=paths.get(path)!;
         if(inactive.has(parent)){issue(n,"catalog");return null;}
       }
     }

@@ -1184,3 +1184,33 @@ dialog.erp-dialog .source-formats {
     small b { color: var(--text); }
   }
 }
+
+.spend-view {
+  .spend-basis { display:grid; gap:6px; padding:12px; background:var(--bg); border-radius:10px; }
+  .spend-basis label { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-weight:700; }
+  .spend-basis select { min-width:0; flex:1 1 175px; padding:9px; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:7px; }
+  .sum-button, .share-list button:last-child, .abc-row span:last-child { font-variant-numeric:tabular-nums; overflow-wrap:normal; }
+  .sum-button { flex-wrap:wrap; gap:6px; }
+  .share-list button:last-child { white-space:nowrap; }
+}
+.abc polyline,.abc circle { pointer-events:none; }
+.abc input[type=range] { width:100%; accent-color:var(--orange); cursor:pointer; }
+.abc .abc-overview { max-height:150px; }
+dialog.erp-dialog {
+  .batch-wait { display:grid; gap:6px; }
+  .batch-wait progress { width:100%; accent-color:var(--orange); }
+  .batch-overview { font-variant-numeric:tabular-nums; overflow-x:auto; }
+  .batch-euro { padding:14px; background:var(--bg); border-radius:9px; }
+  .batch-euro strong { display:block; font-size:clamp(18px,3vw,26px); margin-top:5px; color:var(--orange); white-space:nowrap; }
+  .batch-strip { display:flex; height:6px; border-radius:5px; overflow:hidden; margin-top:14px; }
+  .batch-strip i,.batch-overview .batch-totals span { --ink:var(--orange); }
+  @each $i,$color in (1:#39b6aa,2:#ec8944,3:#8c91e5,4:#75a7d6,5:#d2a35a) {
+    .batch-strip i:nth-child(#{$i}),.batch-strip + .batch-totals span:nth-child(#{$i}) { --ink:#{$color}; }
+  }
+  .batch-strip i { background:var(--ink); }
+  .batch-overview .batch-totals b { color:var(--ink); }
+  .batch-overview table { border-collapse:collapse; width:100%; margin:10px 0; }
+  .batch-overview :is(th,td) { text-align:left; border-bottom:1px solid var(--border); padding:7px; }
+  .batch-overview :is(td,th:last-child) { text-align:right; }
+  .batch-overview td { white-space:nowrap; color:var(--orange); font-weight:700; }
+}

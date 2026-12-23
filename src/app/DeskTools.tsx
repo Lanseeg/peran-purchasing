@@ -37,6 +37,9 @@ export function SpendView({focus}:{focus?:Focus}) {
   const {chart} = useContext(Display);
   const [percent,toggle] = useState(chart==="percent");
   useEffect(()=>toggle(chart==="percent"),[chart]);
+  const [basis,chooseBasis]=useState<NonNullable<Slice["basis"]>>(currency==="EUR"?"erp":"budget");
+  useEffect(()=>chooseBasis(currency==="EUR"?"erp":"budget"),[currency,organization]);
+  const [unit,chooseUnit]=useState("");
   const [byQty,setQty]=useState(false);
   const [abc,chartABC]=useState(false);
   const [orders,open] = useState(false);
@@ -45,7 +48,7 @@ export function SpendView({focus}:{focus?:Focus}) {
   const [report,set] = useState<Report>();
   const slice = steps.at(-1)?.slice ?? {};
   const target = slice.focus ?? focus;
-  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,focus:target,quantity:abc&&byQty}});
+  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,basis,focus:target,quantity:abc&&byQty}});
   useEffect(()=>{
     const request = new AbortController();
     const timeout = setTimeout(()=>{fail(true);warn(true);request.abort();},20000);
@@ -70,11 +73,24 @@ export function SpendView({focus}:{focus?:Focus}) {
     </section>;
   if (orders) return <OrderBook organization={organization} expectedUser={expectedUser}
     warn={warn} initial={demo} focus={target} close={()=>open(false)}/>;
+  const selected=report?.totals.find(r=>r.currency===unit)??report?.totals[0];
+  const qty=abc&&byQty;
   return <section className="spend-view">
+    {!qty&&<div className="spend-basis">
+      <label>{t("spBasis")}
+        <select value={basis} onChange={e=>{set(undefined);chooseUnit("");chooseBasis(e.target.value as NonNullable<Slice["basis"]>);}}>
+          <option value="erp">{t("spERP")}</option>
+          <option value="budget">{currency} · {t("spBudget")}</option>
+          <option value="native">{t("spRaw")}</option>
+        </select>
+      </label>
+      {selected && <small>{basis==="native"?t("spSplit"):selected.erp?t("spValued"):
+        selected.fallback?t("rateGap"):basis==="erp"?t("spIncomplete"):t("rateBasis")}</small>}
+    </div>}
     {!focus && !steps.length && !abc && !failed && !!report && <ErpReport organization={organization} expectedUser={expectedUser} update={update}/>}
     {!focus && !steps.length && !abc && <Kraljic organization={organization} expectedUser={expectedUser}
       currency={currency} update={update} busy={busy} jump={jump}/>}
-    <button className="abc-toggle" aria-pressed={abc} onClick={()=>{if(byQty)set(undefined);chartABC(!abc);}}>Pareto ABC</button>
+    <button className="abc-toggle" aria-pressed={abc} onClick={()=>{if(abc)go([]);chartABC(!abc);}}>Pareto ABC</button>
     {abc && <div className="source-tabs">
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
       <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} · {t("field_qty")}</button>
@@ -92,9 +108,13 @@ export function SpendView({focus}:{focus?:Focus}) {
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
     !report ? <div role="status" className="wait-zone">{t("poLoading")}</div> : <>
       {(focus || steps.length>0) && !report.totals.length && <p>{t("noLinkedOrders")}</p>}
-      {report.totals[0]?.fallback && <small>{t("rateGap")}</small>}
-      {report.totals.map(total=>{
+      {report.totals.length>1 && <div className="source-tabs">
+        {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>chooseUnit(r.currency)}>{r.currency}</button>)}
+      </div>}
+      {report.totals.filter(r=>r===selected).map(total=>{
         const parts = report.rows.filter(r=>r.currency===total.currency);
+        const rowLabel=(r:typeof parts[number])=>!r.name?t("unclassified"):
+          report.kind==="category"&&r.code.startsWith("ERP · ")?r.name:[r.code,r.name].filter(Boolean).join(" · ");
         const denom = Number(total.amount);
         const ratio = (value:string)=>denom ? Number(value)*100/denom : 0;
         let edge=0;
@@ -109,7 +129,7 @@ export function SpendView({focus}:{focus?:Focus}) {
           </button>
           <small>{total.orders} {t("orders")} · {total.lines} {t("orderLines")}</small>
           {abc && <Pareto quantity={byQty} key={body} parts={parts.map((r,index)=>({index,value:Number(r.amount),
-            label:[r.code,r.name].filter(Boolean).join(" · ")||t("unclassified")}))}
+            label:rowLabel(r)}))}
             format={v=>amount(String(v),total.currency)} visit={i=>{
               const r=parts[i],label=r.name||t("unclassified");
               if(report.kind==="category") go([...steps,{label,slice:{category:r.id}}]);
@@ -121,10 +141,10 @@ export function SpendView({focus}:{focus?:Focus}) {
             <div className="share-wheel" aria-hidden style={{background:"conic-gradient("+stops.join(",")+")"}}>
               <b>{parts.length}</b>
             </div>}
-          <strong>{t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind)}</strong>
+          {!abc && <strong>{t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind)}</strong>}
           {!abc && <div className="share-list">
             {parts.map((r,i)=>{
-              const label = r.name ? [r.code,r.name].filter(Boolean).join(" · ") : t("unclassified");
+              const label = rowLabel(r);
               const next = report.kind==="category" ? {category:r.id} :
                 report.kind==="sub" ? {...slice,sub:r.id} : {focus:{kind:report.kind as Focus["kind"],code:r.code}};
               return <div key={r.id}>
@@ -140,7 +160,7 @@ export function SpendView({focus}:{focus?:Focus}) {
           </div>}
         </section>;
       })}
-      {!(abc&&byQty) && !!report.totals.length && !report.totals[0].fallback && <small>{t("rateBasis")}</small>}
+
       {target && !demo && report.linked.length>0 && <>
         <strong>{t(target.kind==="item"?"sourceVendors":"linkedItems")}</strong>
         <div className="source-links">{report.linked.map(l=><button key={l.code} disabled={busy}

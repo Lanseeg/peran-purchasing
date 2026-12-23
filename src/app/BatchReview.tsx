@@ -27,16 +27,29 @@ async function call(a:Access,body:{undo?:string;batch?:Batch}){
 }
 function Totals({summary:s}:{summary:Simulation["summary"]}){
   const {t,i18n}=useTranslation();
-  return <section className="batch-totals">
-    {s.newSite && <span>{t("batch_siteNew")}<b>{s.newSite}</b></span>}
-    {(["created","updated","same","linked","duplicates"] as const).map(k=>
-      <span key={k}>{t("batch_"+k)}<b>{s[k]}</b></span>)}
-    {(["addedSites","addedSuppliers","addedItems","addedGroups","deleted","returns","uncoded"] as const).map(k=>
-      s[k]?<span key={k}>{t("sap_"+k)}<b>{s[k]}</b></span>:null)}
-    {s.sourceEuro!=null && <span>{t("sapEUR")}<b>{Number(s.sourceEuro).toLocaleString(i18n.language,{minimumFractionDigits:2,maximumFractionDigits:2})} EUR</b></span>}
-    {Object.entries(s.totals).map(([iso,amount])=><span key={iso}>{t("batch_delta")}
-      <b>{Number(amount).toLocaleString(i18n.language,{signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:6})} {iso}</b>
-    </span>)}
+  const volume=(n:number)=>n.toLocaleString(i18n.language);
+  const changes=Object.entries(s.totals);
+  const catalog=["addedSites","addedSuppliers","addedItems","addedGroups"] as const;
+  const flags=["deleted","returns","uncoded"] as const;
+  const counts=["created","updated","same","linked","duplicates"] as const;
+  const total=counts.reduce((sum,k)=>sum+s[k],0);
+  return <section className="batch-overview">
+    {s.sourceEuro!=null && <div className="batch-euro">{t("sapEUR")}
+      <strong>{Number(s.sourceEuro).toLocaleString(i18n.language,{minimumFractionDigits:2,maximumFractionDigits:2})} EUR</strong>
+    </div>}
+    {s.newSite && <p>{t("batch_siteNew")} · {s.newSite}</p>}
+    {!!total&&<div className="batch-strip" aria-hidden="true">{counts.map(k=>
+      <i key={k} style={{width:100*s[k]/total+"%"}}/>)}</div>}
+    <div className="batch-totals">{counts.map(k=>
+      <span key={k}>{t("batch_"+k)}<b>{volume(s[k])}</b></span>)}</div>
+    {[catalog,flags].map((group,i)=>group.some(k=>s[k])?<div key={i}>
+      <strong>{t(i?"spFlags":"spCatalog")}</strong>
+      <div className="batch-totals">{group.map(k=>s[k]?<span key={k}>{t("sap_"+k)}<b>{volume(s[k])}</b></span>:null)}</div>
+    </div>:null)}
+    {!!changes.length&&<table><thead><tr><th>{t("field_currency")}</th><th>{t("batch_delta")}</th></tr></thead>
+      <tbody>{changes.sort(([a],[b])=>a.localeCompare(b)).map(([iso,amount])=><tr key={iso}>
+        <th scope="row">{iso}</th><td>{Number(amount).toLocaleString(i18n.language,{signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:6})}</td>
+      </tr>)}</tbody></table>}
   </section>;
 }
 export function ImportHistory(a:Access){
@@ -131,7 +144,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
       {result && result.suggestions.length>100 && <small>{t("sapChoices")}</small>}
       <button className="primary simulate" disabled={busy||!stamp} onClick={()=>send()}>{t("batch_simulate")}</button>
     </>}
-    {busy&&<small role="status">{t("authWait")}</small>}
+    {busy&&<div className="batch-wait" role="status">{t(ack&&!changed?"spWait":"spCheck")}<progress/></div>}
     {error&&<p role="alert">{t("batch_"+error)}</p>}
     {result&&!changed&&<>
       <Totals summary={result.summary}/>

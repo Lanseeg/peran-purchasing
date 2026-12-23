@@ -1,8 +1,8 @@
 import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
-export type Slice = {quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
-type Row = {id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;fallback:boolean};
+export type Slice = {basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+type Row = {id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
 
@@ -19,6 +19,9 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   if (!["EUR","USD","GBP","CNY","JPY","CHF"].includes(target)) target="EUR";
   const {category,sub} = slice;
   const quantity=slice.quantity===true;
+  const erp=!quantity && slice.basis==="erp";
+  const native=!quantity && slice.basis==="native";
+  if(erp)target="EUR";
   const focus = checkFocus(slice.focus);
   for (const id of [category,sub]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
     throw Error("INVALID_ORDER");
@@ -29,10 +32,12 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     tx`c.id,c.name,f.name as code`;
   // Just after a bulk load, row estimates can still describe an empty catalogue.
   // Keep the planner preference local to this reporting transaction.
-  if (!focus && !demo) await tx`set local enable_nestloop = off`;
+  if (!demo) await tx`set local enable_nestloop = off`;
   const rows = await tx<Row[]>`
     with base as (
-      select ${node},o.id as po,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
+      select ${node},
+        ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
+        o.id as po,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
       from peran.purchase_orders o
       join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
@@ -57,16 +62,17 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       from base a left join rates r on r.period_start=a.yr and r.quote_currency=a.currency
       left join rates d on d.period_start=a.yr and d.quote_currency=${target}
     ), measured as (
-      select *,bool_or(converted is null) over () as fallback from valued
+      select *, ${erp} and bool_and(export_amount is not null) over () as erp,
+        ${native} or bool_or(converted is null) over () as missing from valued
     ), priced as (
-      select id,name,code,po,case when ${quantity} then false else fallback end as fallback,
-        case when ${quantity} then order_unit when fallback then currency else ${target} end as iso,
-        case when ${quantity} then quantity when fallback then amount else converted end as cost from measured
+      select id,name,code,po,erp,not ${quantity} and not erp and missing as fallback,
+        case when ${quantity} then order_unit when erp then 'EUR' when missing then currency else ${target} end as iso,
+        case when ${quantity} then quantity when erp then export_amount when missing then amount else converted end as cost from measured
     )
     select case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
       coalesce(name,'') as name,coalesce(code,'') as code,iso as currency,
-      round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback
-    from priced group by grouping sets ((iso,fallback),(iso,fallback,id,name,code))
+      round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback,erp
+    from priced group by grouping sets ((iso,fallback,erp),(iso,fallback,erp,id,name,code))
     order by iso,sum(cost) desc,name`;
   // Catalogue links are independent of historical orders and can have zero spend.
   const linked = focus && !demo ? await tx<{code:string;name:string;archived:boolean}[]>`
