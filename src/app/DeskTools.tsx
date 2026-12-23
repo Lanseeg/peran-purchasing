@@ -1,3 +1,5 @@
+import {Kraljic} from "./KraljicMatrix";
+import {UploadCloud} from "lucide-react";
 import {Pareto} from "./Pareto";
 import { createContext, useContext, useEffect, useState } from "react";
 import { Star } from "lucide-react";
@@ -8,6 +10,7 @@ import { Display } from "./Personal";
 import { OrderBook } from "./OrderBook";
 
 type Tools = {
+  imports?:()=>void;
   warn:(value:boolean)=>void;update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
   star:(entry:Focus,add:boolean)=>void; list:(sub:string)=>void;
   jump:(entry:Focus,archived?:boolean)=>void;
@@ -26,7 +29,7 @@ export function StarButton({kind,code}:Focus) {
 type Step = {label:string;slice:Slice};
 const colors = ["#f58540","#3cbcb2","#728fda","#c787bc","#dcb053","#76ac75"];
 export function SpendView({focus}:{focus?:Focus}) {
-  const {organization,expectedUser,currency,jump,busy,update,warn} = useContext(DeskTools);
+  const {organization,expectedUser,currency,jump,busy,update,warn,imports} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const demo = false;
   const [steps,navigate] = useState<Step[]>([]);
@@ -58,9 +61,17 @@ export function SpendView({focus}:{focus?:Focus}) {
   const amount = (v:string,c:string)=>abc&&byQty ? Number(v).toLocaleString(locale,{maximumFractionDigits:6})+" "+c : new Intl.NumberFormat(locale,{style:"currency",currency:c,
     minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v));
   function go(next:Step[]) { set(undefined);navigate(next);reload(n=>n+1); }
+  if (!focus && !steps.length && !failed && report && !report.totals.length)
+    return <section className="empty-spend">
+      <UploadCloud size={30}/><strong role="status">{t("emptySpend")}</strong>
+      <small>{t(imports?"emptyOrders":"emptyViewer")}</small>
+      {imports && <button className="primary" disabled={busy} onClick={imports}>{t("importOrders")}</button>}
+    </section>;
   if (orders) return <OrderBook organization={organization} expectedUser={expectedUser}
     warn={warn} initial={demo} focus={target} close={()=>open(false)}/>;
   return <section className="spend-view">
+    {!focus && !steps.length && !abc && <Kraljic organization={organization} expectedUser={expectedUser}
+      currency={currency} update={update} busy={busy} jump={jump}/>}
     <button className="abc-toggle" aria-pressed={abc} onClick={()=>{if(byQty)set(undefined);chartABC(!abc);}}>Pareto ABC</button>
     {abc && <div className="source-tabs">
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
@@ -78,7 +89,7 @@ export function SpendView({focus}:{focus?:Focus}) {
     </div>}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
     !report ? <div role="status" className="wait-zone">{t("poLoading")}</div> : <>
-      {focus && !report.totals.length && <p>{t("noLinkedOrders")}</p>}
+      {(focus || steps.length>0) && !report.totals.length && <p>{t("noLinkedOrders")}</p>}
       {report.totals[0]?.fallback && <small>{t("rateGap")}</small>}
       {report.totals.map(total=>{
         const parts = report.rows.filter(r=>r.currency===total.currency);
@@ -137,6 +148,6 @@ export function SpendView({focus}:{focus?:Focus}) {
         </button>)}</div>
       </>}
     </>}
-    {(!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
+    {!failed && report && (!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
   </section>;
 }

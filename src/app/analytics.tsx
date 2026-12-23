@@ -1,3 +1,4 @@
+import {Kraljic} from "./KraljicMatrix";
 import {Pareto} from "./Pareto";
 import { Amount } from "./Indicators";
 import { Display } from "./Personal";
@@ -81,6 +82,7 @@ export function Spend({ data, filtered, year, select, visit }: View) {
           ))}
         </select>
       </div>
+      <Kraljic key={year} demo={filtered} currency="EUR" jump={entry=>visit(entry.kind,entry.code)}/>
       <details className="local-abc">
         <summary>Pareto ABC</summary>
         <select value={ranking} onChange={e=>rank(e.target.value as typeof ranking)}>

@@ -1113,3 +1113,40 @@ dialog.erp-dialog {
   .grade-row [aria-pressed=true] { background: var(--orange); color: #191919; font-weight: bold; }
   progress { display: block; width: 100%; margin: 8px 0; accent-color: var(--orange); }
 }
+
+.empty-spend {
+  display: grid; justify-items: center; gap: 12px; text-align: center;
+  background: var(--panel); padding: 24px 16px; border-radius: 12px;
+  > svg { color: var(--orange); }
+  small { max-width: 38ch; }
+}
+.kraljic {
+  display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; min-width: 0;
+  overflow-wrap: anywhere; font-size: 14px;
+  .kr-toggle, .kr-content button, select, input[type=search] {
+    padding: 10px; border-radius: 9px; background: var(--bg); color: inherit; min-width: 0;
+  }
+  .kr-toggle { display: flex; gap: 8px; align-items: center; color: var(--orange); }
+  .kr-toggle[aria-expanded=true] svg:last-child { transform: rotate(90deg); }
+  .kr-content, .kr-row { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; }
+  .kr-actions, label { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; justify-content: space-between; }
+  .kr-actions > * { flex: 1 1 86px; }
+  .kr-actions [aria-pressed=true] { color: var(--orange); box-shadow: inset 0 0 0 1px currentColor; }
+  input[type=range] { width: 100%; accent-color: var(--orange); }
+  summary { cursor: pointer; padding: 6px 0; font-weight: 600; }
+  .kr-config, .kr-advice, .kr-row { background: var(--panel); border-radius: 10px; padding: 10px; }
+  p { line-height: 1.5; margin: 6px 0 10px; }
+  .kr-board { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .kr-board .kr-cell {
+    --tone: #45b7aa;
+    &.strategic { --tone: #ed9045; }
+    &.routine { --tone: #7999db; }
+    &.bottleneck { --tone: #d06d92; }
+    display: grid; gap: 5px; text-align: left; justify-content: stretch;
+    background: color-mix(in srgb,var(--tone) 14%,var(--bg)); border-top: 3px solid var(--tone);
+    b { font-size: 17px; font-variant-numeric: tabular-nums; }
+    &[aria-pressed=true], &:hover { box-shadow: inset 0 0 0 2px var(--tone); }
+  }
+  .kr-content .kr-link { text-align: left; justify-content: flex-start; color: var(--orange); }
+  .kr-link:hover { text-decoration: underline; }
+}

@@ -154,6 +154,9 @@ function App() {
     cancel();
     A(true);
   }
+  function imports() {
+    restart(i=>i+1);setUpload(undefined);D("erpDesk");
+  }
   function load(f?: File) {
     if (!active || !f) return;
     restart(i=>i+1);setUpload(f);D("erpDesk");
@@ -230,7 +233,7 @@ function App() {
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
     <DeskTools.Provider value={{warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
-      busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
+      imports:canCreate ? imports : undefined,busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
       star:(entry,star)=>void session.request("personal",undefined,{...entry,star})}}>
     <div aria-busy={authBusy} data-motion={prefs?.animations!==false}
       className={"shell " + (light ? "light " : "") + (drag ? "drag" : "")}
@@ -442,7 +445,7 @@ function App() {
               </button>
             ))}
             {!workspace && <button title={t("tools")} onClick={()=>D("tools")}><Wrench/></button>}
-            <button className="drop" onClick={()=>{restart(i=>i+1);setUpload(undefined);D("erpDesk");}}>
+            <button className="drop" onClick={imports}>
               <UploadCloud />{t("deskImport")} <small>CSV · XLSX</small>
             </button>
           </footer>

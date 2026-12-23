@@ -1,3 +1,4 @@
+import {matrix} from "../src/db/kraljic.ts";
 import {review} from "../src/db/supplier-review.ts";
 import {editSupplier} from "../src/db/supplier-directory.ts";
 import assert from "node:assert/strict";
@@ -76,6 +77,17 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   await myOrganizations(tx,user);
   const code="QA:QA:V1";
   const values={turnover:"2256",currency:"EUR",grades:"ABCD--------",attraction:7,revision:0};
+  const map=await matrix(tx,org,"item",2024,null,"EUR");
+  const part=map.portfolio.buckets.find(r=>r.id==="QA:QA:T1")!;
+  assert.equal(part.amount,225.6);
+  assert.equal(part.sources,1);
+  assert.equal(part.concentration,100);
+  assert.ok(map.years.includes(2024));
+  const categories=await matrix(tx,org,"category",2024,null,"EUR");
+  assert.ok(categories.portfolio.missing>=225.6);
+  assert.equal((await matrix(tx,org,"item",2024,"unknown","EUR")).portfolio.total,0);
+  assert.equal((await matrix(tx,org,"item",2024,null,"GBP")).gap,true);
+  console.log("OK · Kraljic SQL, annual spend, missing FX and unclassified items");
   const info=await review(tx,org,code,2024,values);
   assert.equal(info.erp[0].city,"Brest");
   assert.equal(info.stats.spend,"225.60");
