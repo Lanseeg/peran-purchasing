@@ -1,3 +1,5 @@
+import {More} from "./Progressive";
+import {destinations,matchingDestination} from "./spend-classification";
 import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import type {Report,Slice} from "../db/purchasing";
@@ -70,54 +72,80 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
   const [group,pick]=useState<Report["groups"][number]>();
   const [leaf,select]=useState("");
   const [page,show]=useState(0);
-  const [report,set]=useState<Report>();
+  const [loading,wait]=useState(false);
+  const [report,set]=useState<Omit<Report,"details">&{details:Report["details"][number][]}>();
   const [error,fail]=useState(false);
   const [retry,reload]=useState(0);
   const {basis}=slice;
   const query=JSON.stringify({action:"purchasing",organization,expectedUser,currency:props.currency,
     slice:{...slice,basis,drill:{iso,field,page,value:group?.value,source:group?.source}}});
   useEffect(()=>{
-    const c=new AbortController();fail(false);set(undefined);
+    const c=new AbortController();fail(false);wait(true);if(!page)set(undefined);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body:query,
       signal:AbortSignal.any([c.signal,AbortSignal.timeout(45000)])})
       .then(async r=>{if(!r.ok)throw Error();return r.json();})
-      .then(d=>{if(!c.signal.aborted)set(d.book);}).catch(()=>{if(!c.signal.aborted)fail(true);});
+      .then(({book}:{book:Report})=>{
+        if(c.signal.aborted)return;
+        set(old=>{
+          if(!page||!old)return book;
+          const seen=new Set(old.details.map(r=>r.line_id));
+          return {...book,details:[...old.details,...book.details.filter(r=>!seen.has(r.line_id))]};
+        });
+      }).catch(()=>{if(!c.signal.aborted)fail(true);})
+      .finally(()=>{if(!c.signal.aborted)wait(false);});
     return ()=>c.abort();
   },[query,retry]);
   const all=report?.groups??[];
   const count=group?.lines??all.reduce((s,r)=>s+r.lines,0);
-  const index=new Map(nodes.map(n=>[n.id,n]));
-  const labels=nodes.filter(n=>n.level==="sub").map(n=>{
-    const c=index.get(n.parent!),f=index.get(c?.parent??"");
-    return {id:n.id,name:[f?.name,c?.name,n.name].join(" › "),inactive:n.archived||c?.archived||f?.archived};
-  });
+  const withoutItem=group?.withoutItem??all.reduce((sum,r)=>sum+r.withoutItem,0);
+  const labels=destinations(nodes);
+  const active=labels.filter(n=>n.active);
+  const suggested=group&&field==="materialGroup"?matchingDestination(active,group.source,group.value):undefined;
+  const target=active.find(n=>n.id===leaf);
   const amount=(text:string)=>Number(text).toLocaleString(i18n.language,{maximumFractionDigits:2})+" "+iso;
-  function filter(g?:typeof group){pick(g);show(0);select("");}
+  function filter(g?:typeof group){pick(g);show(0);select("");fail(false);}
   return <section className="pp-lines">
-    {props.unclassified&&<p>{t("spNone")}</p>}
+    {props.unclassified&&<>
+      <p>{t("spNone")}</p>
+      {data&&(!data.writable||!group||field!=="materialGroup")&&<small>{t(data.writable?"spGuide":"spViewer")}</small>}
+    </>}
     <label>{t("spGroup")}<select value={field} onChange={e=>{by(e.target.value);find("");filter();}}>
       {["materialGroup","vendor","item","description","costCenter","buyerGroup","company","purchOrg","docType","account","storage"].map(k=>
         <option key={k} value={k}>{t("field_"+(k==="description"?"label":k))}</option>)}
     </select></label>
-    {error?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<small role="status">{t("poLoading")}</small>:<>
+    {error&&!report?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<small role="status">{t("poLoading")}</small>:<>
       {all.length>10&&<input type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>find(e.target.value)}/>}
       <div className="pp-groups">{all.filter(g=>[g.value,g.source,g.label].join(" ").toLowerCase().includes(search.trim().toLowerCase())).map((g,i)=>
         <button key={i} aria-pressed={group?.value===g.value&&group.source===g.source} onClick={()=>filter(g)}>
-          <span>{[g.source,g.value,g.label].filter(Boolean).join(" · ")||"—"} <small>({g.lines})</small></span><b>{amount(g.amount)}</b>
+          <span>{[g.source,g.value||t("spMissing"),g.label].filter(Boolean).join(" · ")||"—"} <small>({g.lines})</small></span><b>{amount(g.amount)}</b>
         </button>)}</div>
-      {group&&<button onClick={()=>filter()}>← {t("all")} · {group.value||"—"}</button>}
+      {group&&<button onClick={()=>filter()}>← {t("spBack")}</button>}
+      {props.unclassified&&<>
+        <div className="pp-counts" aria-live="polite">
+          {group&&<strong>{[group.source,group.value||t("spMissing")].filter(Boolean).join(" · ")}</strong>}
+          {withoutItem>0&&<span>{t("spWithoutItem")} <b>{withoutItem.toLocaleString(i18n.language)}</b></span>}
+          {count>withoutItem&&<span>{t("spWithItem")} <b>{(count-withoutItem).toLocaleString(i18n.language)}</b></span>}
+        </div>
+        {field==="materialGroup"&&group&&!group.value&&<p>{t("spNoGroup")}</p>}
+      </>}
       {props.unclassified && field==="materialGroup"&&group?.value&&data?.writable&&<>
+        {!active.length?<p>{t("spNoTarget")}</p>:<>
+        {suggested&&<button aria-pressed={suggested.id===leaf} className="pp-suggestion" type="button" disabled={busy}
+          onClick={()=>select(suggested.id===leaf?"":suggested.id)}>
+          {t("spMatch")}<small>{suggested.name}</small>
+        </button>}
         <label>{t("spAssign")} · {group.source} / {group.value}
           <select value={leaf} onChange={e=>select(e.target.value)}>
-            <option value="">—</option>
-            {labels.filter(n=>!n.inactive).map(n=><option key={n.id} value={n.id}>{n.name}</option>)}
+            <option value="">{t("spChoose")}</option>
+            {active.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}
           </select>
         </label>
         <small>{t("spRule")}</small>
-        <button className="primary" disabled={busy||!leaf} onClick={async()=>{
-          if(window.confirm(t("spRule")+"\n"+group.source+" · "+group.value+" → "+labels.find(l=>l.id===leaf)?.name+" ?")&&
+        <button className="primary" disabled={busy||!target} onClick={async()=>{
+          if(window.confirm(t("spRule")+"\n"+group.source+" · "+group.value+" → "+target?.name+" ?")&&
             await load({kind:"add",source:group.source,group:group.value,leaf}))refresh();
         }}>{t("spApply")}</button>
+        </>}
       </>}
       <strong>{t("spRows")} · {count}</strong>
       {report.details.map(r=><details key={r.line_id}>
@@ -126,12 +154,12 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
         {r.material?<button onClick={()=>props.jump(r.material!)}>{t("item")} · {r.material} ↗</button>:
           r.source_item?<span>{r.source_item}</span>:<ItemMatch line={r.line_id} demo={false} organization={organization} expectedUser={expectedUser} refresh={async()=>refresh()}/>}
       </details>)}
-      {count>25&&<div className="source-tabs"><button disabled={!page} onClick={()=>show(page-1)}>←</button>
-        {page+1} / {Math.ceil(count/25)}<button disabled={(page+1)*25>=count} onClick={()=>show(page+1)}>→</button></div>}
+      {(error||(page+1)*25<count)&&<More shown={report.details.length} total={count} disabled={loading} error={error}
+        load={()=>{wait(true);if(error)reload(v=>v+1);else show(page+1);}}/>}
     </>}
     {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
     {!!data?.rules?.length&&<details><summary>{t("spRules")} · {data.rules.length}</summary>
-      {data.rules.map(r=><p key={r.id}>{r.source} · {r.group} → {labels.find(n=>n.id===r.leaf)?.name}
+      {data.rules.map(r=><p key={r.id}>{r.automatic && <strong>{t("sapAutomatic")} · </strong>}{r.source} · {r.group} → {labels.find(n=>n.id===r.leaf)?.name}
         {data.writable&&<button disabled={busy} onClick={async()=>{
           if(window.confirm(t("spRemove")+" · "+r.group+" ?")&&await load({kind:"remove",id:r.id}))refresh();
         }}>{t("spRemove")}</button>}</p>)}

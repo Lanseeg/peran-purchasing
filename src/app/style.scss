@@ -951,8 +951,6 @@ dialog::backdrop {
   .spend-slice { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
   .sum-button { text-align: left; justify-content: space-between; font-size: 26px; font-weight: 800; }
   .sum-button span { font-size: 14px; padding: 7px 10px; background: var(--panel); color: var(--orange); border-radius: 8px; }
-  .share-wheel { display: grid; place-items: center; margin: 8px auto; width: 120px; aspect-ratio: 1; border-radius: 50%; }
-  .share-wheel b { display: grid; place-items: center; width: 70%; aspect-ratio: 1; background: var(--card); border-radius: 50%; font-size: 24px; }
   .share-list, .source-links { max-height: 300px; overflow: auto; }
   .share-list > div { display: grid; grid-template-columns: 9px minmax(0,1fr) minmax(0,auto); align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
   .share-list i { width: 9px; height: 9px; border-radius: 50%; }
@@ -1212,11 +1210,23 @@ dialog.erp-dialog {
   .batch-overview table { border-collapse:collapse; width:100%; margin:10px 0; }
   .batch-overview :is(th,td) { text-align:left; border-bottom:1px solid var(--border); padding:7px; }
   .batch-overview :is(td,th:last-child) { text-align:right; }
+  .batch-overview .batch-targets {
+    th,td { overflow-wrap:anywhere; white-space:normal; }
+    td:nth-child(2) { color:inherit; font-weight:400; text-align:left; }
+  }
   .batch-overview td { white-space:nowrap; color:var(--orange); font-weight:700; }
 }
 
 .spend-view .pp-tabs { gap: 5px; }
 .spend-view .pp-tabs button { flex: 1 1 125px; min-height: 38px; }
+.pp-pending {
+  display:grid; gap:4px; padding:10px 12px; background:var(--bg); border-radius:10px;
+  strong { color:var(--orange); }
+}
+.pp-lines .pp-suggestion {
+  flex-direction:column; align-items:flex-start; text-align:left; color:var(--orange);
+  small { font-weight:500; }
+}
 .pp-counts {
   display: flex; flex-wrap: wrap; gap: 6px 18px; color: var(--muted);
   b { color: var(--text); margin-inline-start: 4px; }
@@ -1269,4 +1279,34 @@ dialog.erp-dialog {
   .vm-list button { padding:9px; text-align:left; border-radius:8px; background:var(--panel); font-size:13px; }
   .vm-list button[aria-pressed=true] { box-shadow:inset 3px 0 var(--orange); background:var(--bg); }
   .vm-list b { margin-left:auto; font-variant-numeric:tabular-nums; }
+}
+
+.pp-stage { display:grid; gap:10px; grid-template-columns:minmax(0,1fr); min-width:0; }
+.pp-chart {
+  position:relative; min-width:0; width:100%; height:clamp(240px,34vh,360px);
+  border-radius:14px; background:var(--bg);
+  > div { width:100%; height:100%; }
+  > b { position:absolute; inset:0; display:grid; place-items:center; font-size:26px; pointer-events:none; }
+  &.pp-matrix { height:32px; background:transparent; }
+}
+.breakdown .pp-chart { height:210px; background:transparent; }
+.shell button.pp-more { width:100%; min-height:42px; padding:10px; border:1px solid var(--border);
+  color:var(--muted); font-size:13px; border-radius:9px; }
+.shell button.pp-more:focus-visible { outline:2px solid var(--orange); }
+@keyframes pp-enter { from {opacity:0; transform:translateY(8px);} to {opacity:1; transform:none;} }
+@media(prefers-reduced-motion:no-preference) {
+  .shell[data-motion=true] :is(.pp-stage,.pp-chart,.vm-plot) { animation:pp-enter .26s ease-out; }
+  .shell[data-motion=true] .pp-tabs button {transition:background .2s, color .2s,box-shadow .2s;}
+}
+.spend-view .pp-tabs button[aria-pressed=true] {background:color-mix(in srgb,var(--orange) 10%,var(--bg));}
+
+.pp-admin {
+  min-width:0; border:1px solid var(--border); border-radius:12px; padding:12px;
+  summary { cursor:pointer; font-weight:700; padding:5px 0; overflow-wrap:anywhere; }
+  summary svg { vertical-align:middle; margin-right:7px; color:var(--orange); }
+  p { line-height:1.55; font-size:14px; }
+  .pp-team,.pp-member,form {display:grid; grid-template-columns:minmax(0,1fr); gap:10px; padding:12px 0 0;}
+  .pp-member {border-top:1px solid var(--border);}
+  select,button:not(.primary) {padding:10px; background:var(--bg); border:1px solid var(--border); border-radius:8px; width:100%;}
+  select {min-width:0;}
 }

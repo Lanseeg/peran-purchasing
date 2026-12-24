@@ -1,4 +1,5 @@
 "use client";
+import {Administration} from "./Administration";
 import { WorkspaceEnabled } from "./WorkspaceEnabled";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -146,6 +147,9 @@ export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>})
           <small>{t("activeOrgs")} · {account.organizations.length}</small>
           <strong>{selected.name}</strong>
           <strong className="account-role">{t("role_" + selected.role)}</strong>
+          {selected.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701"&&
+            <Administration key={account.id+selected.id} actor={account.id} organization={selected.id} busy={busy}
+              refresh={id=>session.switchOrg(id??selected.id)}/>}
           <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
             personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
           {session.saved && <small role="status">{t("savedPersonal")}</small>}

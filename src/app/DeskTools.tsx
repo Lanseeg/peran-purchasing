@@ -1,3 +1,4 @@
+import {palette as colors} from "./Chart";
 import dynamic from "next/dynamic";
 import {SpendDetails} from "./SpendDetails";
 import type {Segment} from "../db/segments";
@@ -33,7 +34,6 @@ export function StarButton({kind,code}:Focus) {
 }
 
 type Step = {label:string;slice:Slice};
-const colors = ["#f58540","#3cbcb2","#728fda","#c787bc","#dcb053","#76ac75"];
 export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment[];children?:React.ReactNode}) {
   const {organization,expectedUser,currency,jump,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
@@ -55,10 +55,10 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [report,set] = useState<Report>();
   const slice = steps.at(-1)?.slice ?? {};
   const target = slice.focus ?? focus;
-  const comparing=tab==="compare";
+  const background=tab!=="home";
   const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,basis,focus:target,quantity:abc&&byQty}});
   useEffect(()=>{
-    if (comparing) return;
+    if (background) return;
     const request = new AbortController();
     const timeout = setTimeout(()=>{fail(true);warn(true);request.abort();},20000);
     set(undefined); fail(false);
@@ -69,7 +69,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         if (!request.signal.aborted) set(data.book);
       }).catch(()=>{if (!request.signal.aborted) {fail(true);warn(true);}}).finally(()=>clearTimeout(timeout));
     return ()=>{clearTimeout(timeout);request.abort();};
-  },[body,retry,update,comparing]);
+  },[body,retry,update,background]);
   const locale = i18n.language==="fr"?"fr-FR":"en-GB";
   const amount = (v:string,c:string)=>abc&&byQty ? Number(v).toLocaleString(locale,{maximumFractionDigits:6})+" "+c : new Intl.NumberFormat(locale,{style:"currency",currency:c,
     minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v));
@@ -78,7 +78,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     if(uncoded){chartABC(false);setQty(false);}
     inspect(uncoded);
     set(undefined);navigate(next);reload(n=>n+1); }
-  if (tab!=="compare" && !focus && !steps.length && !failed && report && !report.totals.length)
+  if (tab==="home" && !focus && !steps.length && !failed && report && !report.totals.length)
     return <section className="empty-spend">
       <UploadCloud size={30}/><strong role="status">{t("emptySpend")}</strong>
       <small>{t(imports?"emptyOrders":"emptyViewer")}</small>
@@ -93,13 +93,13 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const home=!focus&&!steps.length;
   return <section className="spend-view">
     <div className="source-tabs pp-tabs">
-      <button aria-pressed={tab==="home"&&!abc} onClick={()=>{view("home");chartABC(false);setQty(false);go([]);}}>{t("spHome")}</button>
+      <button aria-pressed={tab==="home"&&!abc} onClick={()=>{view("home");chartABC(false);setQty(false);inspect(false);if(!abc&&steps.length)go([]);}}>{t("spHome")}</button>
       {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>{
-        view("home");inspect(false);if(abc)go([]);else setQty(false);chartABC(!abc);
+        view("home");inspect(false);setQty(false);chartABC(true);
       }}>Pareto ABC</button>}
-      {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>{chartABC(false);view("erp");go([]);}}>{t("erpAnalysis")}</button>
-        <button aria-pressed={tab==="kr"} onClick={()=>{chartABC(false);view("kr");go([]);}}>{t("krTitle")}</button>
-        <button aria-pressed={tab==="compare"} onClick={()=>{chartABC(false);view("compare");go([]);}}>{t("bcTitle")}</button></>}
+      {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>{chartABC(false);setQty(false);view("erp");go([]);}}>{t("erpAnalysis")}</button>
+        <button aria-pressed={tab==="kr"} onClick={()=>{chartABC(false);setQty(false);view("kr");go([]);}}>{t("krTitle")}</button>
+        <button aria-pressed={tab==="compare"} onClick={()=>{chartABC(false);setQty(false);view("compare");go([]);}}>{t("bcTitle")}</button></>}
     </div>
     {!qty&&tab!=="erp"&&<div className="spend-basis">
       <label>{t("spBasis")}
@@ -112,6 +112,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {selected && tab==="home" && <small>{basis==="native"?t("spSplit"):selected.erp?t("spValued"):
         selected.fallback?t("rateGap"):basis==="erp"?t("spIncomplete"):t("rateBasis")}</small>}
     </div>}
+    <div key={tab} className="pp-stage">
     {tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
      (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
      tab==="compare"?<SupplierComparison organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
@@ -122,7 +123,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
       <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} · {t("field_qty")}</button>
     </div>}
-    {abc && !focus && <div className="source-tabs">
+    {!focus && !details && <div className="source-tabs">
       {(["category","supplier","item"] as const).map(rank=><button key={rank}
         aria-pressed={!slice.focus && !slice.category && (slice.rank??"category")===rank}
         onClick={()=>go(rank==="category"?[]:[{label:t(rank),slice:{rank}}])}>
@@ -144,11 +145,14 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           report.kind==="category"&&r.code.startsWith("ERP · ")?r.name:[r.code,r.name].filter(Boolean).join(" · ");
         const denom = Number(total.amount);
         const ratio = (value:string)=>denom ? Number(value)*100/denom : 0;
-        let edge=0;
-        const stops = parts.map((r,i)=>{
-          const start=edge; edge+=ratio(r.amount);
-          return colors[i%colors.length]+" "+start+"% "+edge+"%";
-        });
+        function visit(index:number){
+          if(busy||!report)return;
+          const row=parts[index],label=rowLabel(row);
+          if(report.kind==="category")go([...steps,{label,slice:{category:row.id}}]);
+          else if(report.kind==="sub")go([...steps,{label,slice:{...slice,sub:row.id}}]);
+          else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,slice:{focus:{kind:report.kind,code:row.code}}}]);
+          else if(!focus){chartABC(false);setQty(false);inspect(true);}
+        }
         return <section key={total.currency} className="spend-slice">
           <small>{t(abc&&byQty?"field_qty":"orderedSpend")}</small>
           <button className="sum-button" title={t("flipShare")} onClick={()=>toggle(!percent)}>
@@ -159,34 +163,22 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <span>{t("supplier")} <b>{total.vendors}</b></span><span>{t("item")} <b>{total.items}</b></span>
             <span>{t("families")} <b>{total.families}</b></span>
           </div>}
-          {!focus&&!qty&&<button className="pp-inspect" aria-pressed={details} onClick={()=>{if(details&&slice.category==="none")go([]);else inspect(!details);}}>{t("spExplore")}</button>}
+          {!focus&&!qty&&<button className="pp-inspect" aria-pressed={details} onClick={()=>{if(details&&slice.category==="none")go([]);else inspect(!details);}}>{t(slice.category==="none"?"spReturn":"spExplore")}</button>}
           {details&&!focus&&!qty&&<SpendDetails key={body+total.currency} organization={organization} expectedUser={expectedUser}
             slice={{...slice,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
             unclassified={slice.category==="none"} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}
           {abc&&!showABC&&<small>{t(enough?"spOnly":"abcNone")}</small>}
-          {!details&&showABC && <Pareto quantity={byQty} key={body} parts={parts.map((r,index)=>({index,value:Number(r.amount),
-            label:rowLabel(r)}))}
-            format={v=>amount(String(v),total.currency)} visit={i=>{
-              const r=parts[i],label=r.name||t("unclassified");
-              if(report.kind==="category") go([...steps,{label,slice:{category:r.id}}]);
-              else if(report.kind==="sub") go([...steps,{label,slice:{...slice,sub:r.id}}]);
-              else if(r.code) go([...steps,{label,slice:{focus:{kind:report.kind as Focus["kind"],code:r.code}}}]);
-              else {chartABC(false);setQty(false);inspect(true);}
-            }}/>}
-          {!details&&!showABC && parts.length>1 && denom>0 && parts.every(r=>Number(r.amount)>=0) &&
-            <div className="share-wheel" aria-hidden style={{background:"conic-gradient("+stops.join(",")+")"}}>
-              <b>{parts.length}</b>
-            </div>}
+          {!details && parts.length>1 && <Pareto quantity={byQty} key={body} split={!showABC}
+            parts={parts.map((r,index)=>({index,value:Number(r.amount),label:rowLabel(r)}))}
+            format={v=>amount(String(v),total.currency)} visit={visit}/>}
           {!details&&!showABC && slice.category!=="none" && <strong>{t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind)}</strong>}
           {!details&&!showABC && slice.category!=="none" && <div className="share-list">
             {parts.map((r,i)=>{
               const label = rowLabel(r);
-              const next = report.kind==="category" ? {category:r.id} :
-                report.kind==="sub" ? {...slice,sub:r.id} : {focus:{kind:report.kind as Focus["kind"],code:r.code}};
               return <div key={r.id}>
                 <i style={{background:colors[i%colors.length]}}/>
                 <button disabled={busy || (r.id==="none" && ["item","supplier"].includes(report.kind))}
-                  onClick={()=>go([...steps,{slice:next,label}])}>{label}</button>
+                  onClick={()=>visit(i)}>{label}</button>
                 <button title={t("flipShare")} onClick={()=>toggle(!percent)}>
                   {percent ? denom ? ratio(r.amount).toLocaleString(locale,{maximumFractionDigits:2})+" %" : "—" :
                     amount(r.amount,r.currency)}
@@ -209,5 +201,6 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     {home&&!abc&&!details&&children}
     {!failed && report && (!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
     </>}
+    </div>
   </section>;
 }

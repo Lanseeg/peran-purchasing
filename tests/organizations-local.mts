@@ -1,3 +1,4 @@
+import {testAdministration} from "./administration.mts";
 import {breakdown} from "../src/db/erp-breakdown.ts";
 import {testBatches} from "./batches.mts";
 import {profileLibrary} from "../src/db/profile-library.ts";
@@ -835,6 +836,7 @@ try {
       console.log("OK · reversible soft archives, viewer rejection and ERP groups");
     }
     await tx`reset role`;
+    await testAdministration(tx,a.id,admin.id);
     throw rollback;
   });
 } catch (e) {

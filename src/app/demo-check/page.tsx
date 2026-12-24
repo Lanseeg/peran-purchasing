@@ -15,12 +15,12 @@ const money = (rows: Data) => eur.format(total(rows) / 100);
 export default async function DemoCheck() {
   if (process.env.NODE_ENV !== "development") notFound();
   let rows: Data | undefined;
-  let issue = "Connexion indisponible. Vérifie la connexion avec yarn db:check.";
+  let issue = "Connexion indisponible. Vérifiez la connexion avec yarn db:check.";
   try {
     rows = await readDemo();
   } catch (error) {
     if (error instanceof Error && error.message.startsWith("DEMO_")) {
-      issue = "Les achats diffèrent de la démo attendue. Vérifie les articles et les taux de change.";
+      issue = "Les achats diffèrent de la démo attendue. Vérifiez les articles et les taux de change.";
     }
   }
   return (
@@ -43,7 +43,7 @@ export default async function DemoCheck() {
               </table></div>
             </details>;
           })}
-          <footer>Ouvre une année pour comparer les articles. Conversion aux taux budgétaires fictifs de chaque exercice.</footer>
+          <footer>Ouvrez une année pour comparer les articles. Conversion aux taux budgétaires fictifs de chaque exercice.</footer>
         </> : <p role="alert">{issue}</p>}
       </section>
     </main>

@@ -118,7 +118,7 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   {
   // New references must keep the original classification after a display rename.
   const seeded=await draft("orders",{order:"42",line:10,vendor:"SUP",name:"Vendor",item:"P1",label:"Part",
-    materialGroup:"G1",groupName:"Parts",qty:1,unit:"EA",date:"2026-03-01",currency:"USD",amount:110,eur:98},"QA12D");
+    materialGroup:"G1",groupName:"Parts",deleted:"",qty:1,unit:"EA",date:"2026-03-01",currency:"USD",amount:110,eur:98},"QA12D");
   seeded.bootstrap=true;
   await apply(seeded);
   await myOrganizations(tx,user);
@@ -150,14 +150,19 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   const query={category:"none",basis:"native",drill:{field:"materialGroup",iso:"USD",page:0,value:"ZZ"}} as const;
   const unc=await purchasing(tx,scope,query);
   const group=unc.groups.find(g=>g.value==="ZZ")!;
+  assert.equal(group.withoutItem,1);
   assert.equal(unc.details.length,1);
   assert.equal(Number(unc.details[0].amount),110);
   const rule={kind:"add",source:group.source,group:group.value,leaf:leaf.id} as const;
   const applied=await spendSettings(tx,owner,"rules",rule);
+  const reclassify={...uncoded,bootstrap:false,autoClassify:true};
   const ruleId=applied.rules!.find(r=>r.group==="ZZ")!.id;
   assert.equal((await purchasing(tx,scope,query)).details.length,0);
   assert.equal((await segments(tx,org)).find(n=>n.id===leaf.id)!.lines,3);
   await tx`reset role`;
+  const protectedRun=await preview(reclassify);
+  assert.equal(protectedRun.summary.classification?.preserved,1);
+  assert.equal(protectedRun.ready,false);
   const future=structuredClone(uncoded);
   future.rows[0].values.order="45";
   await apply(future);
@@ -169,6 +174,50 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   await spendSettings(tx,owner,"rules",{kind:"remove",id:ruleId});
   assert.equal((await purchasing(tx,scope,query)).details.length,2);
   await tx`reset role`;
+  const simulation=await preview(reclassify);
+  assert.equal(simulation.summary.same,1);
+  assert.equal(simulation.summary.addedItems,0);
+  assert.equal(simulation.summary.addedGroups,0);
+  assert.equal(simulation.summary.classification?.lines,1);
+  assert.equal(simulation.summary.classification?.outside,1);
+  assert.equal(simulation.summary.classification?.groups.length,1);
+  assert.ok(simulation.summary.classification?.groups[0].destination.startsWith("Chosen family → "));
+  const classified=await apply(reclassify);
+  assert.equal((await preview(reclassify)).ready,false);
+  await myOrganizations(tx,user);
+  const auto=(await spendSettings(tx,owner,"rules")).rules!.find(r=>r.group==="ZZ")!;
+  assert.ok(auto.automatic);
+  assert.equal(auto.source,group.source);
+  assert.equal((await purchasing(tx,scope,query)).details.length,0);
+  assert.equal((await segments(tx,org)).find(n=>n.id===auto.leaf)!.lines,2);
+  await tx`reset role`;
+  await runBatch(tx,org,user,{undo:classified});
+  await myOrganizations(tx,user);
+  assert.equal((await purchasing(tx,scope,query)).details.length,2);
+  await tx`reset role`;
+  const fresh=structuredClone(reclassify);
+  Object.assign(fresh.rows[0].values,{order:"46",materialGroup:"AUTO"});
+  fresh.rows.push({n:3,values:{...fresh.rows[0].values,line:20}},
+    {n:4,values:{...fresh.rows[0].values,line:30,materialGroup:""}},
+    {n:5,values:{...fresh.rows[0].values,line:40,materialGroup:"REMOVED",deleted:"L"}},
+    {n:6,values:{...fresh.rows[0].values,line:50,item:"P1",label:"Part"}},
+    {n:7,values:{...fresh.rows[0].values,line:60}});
+  fresh.choices={"7":part.code};
+  const initial=await preview(fresh);
+  assert.equal(initial.summary.classification?.groups.length,1);
+  assert.equal(initial.summary.classification?.lines,2);
+  assert.equal(initial.summary.classification?.missing,1);
+  assert.equal(initial.summary.addedGroups,1);
+  const created=await apply(fresh);
+  await myOrganizations(tx,user);
+  const automatic=(await spendSettings(tx,owner,"rules")).rules!.find(r=>r.group==="AUTO")!;
+  const after=await segments(tx,org);
+  assert.equal(after.find(n=>n.id===automatic.leaf)!.lines,2);
+  assert.equal(after.find(n=>n.id===part.subcategory_id)!.lines,4);
+  await tx`reset role`;
+  await runBatch(tx,org,user,{undo:created});
+  assert.equal((await preview(fresh)).summary.addedGroups,1);
+  console.log("OK · automatic rules, manual priority, replay, missing group and undo");
   console.log("OK · drill, classification rules, viewer isolation, line counts and removal");
   console.log("OK · consolidated EUR, native spend, rename, replay and new ERP material");
   }

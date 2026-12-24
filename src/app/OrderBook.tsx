@@ -1,3 +1,4 @@
+import {More} from "./Progressive";
 import { ItemMatch } from "./ItemMatch";
 import type { Focus } from "../db/purchasing";
 import { useEffect, useRef, useState } from "react";
@@ -5,13 +6,14 @@ import { useTranslation } from "react-i18next";
 import { ChevronLeft, ChevronRight, Search } from "lucide-react";
 import type { OrderBook as Report, OrderFilter } from "../db/order-book";
 
+type Book=Omit<Report,"rows">&{rows:Report["rows"][number][]};
 type Props = {warn:(value:boolean)=>void;initial:boolean;focus?:Focus;organization:string;expectedUser:string;close:()=>void};
 const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
 export function OrderBook({warn,initial,focus,organization,expectedUser,close}:Props) {
   const {t,i18n} = useTranslation();
   const fr = i18n.language==="fr";
-  const [book,setBook] = useState<Report>();
+  const [book,setBook] = useState<Book>();
   const [demo,select] = useState(initial);
   const [issue,fail] = useState("");
   const [busy,lock] = useState(false);
@@ -23,7 +25,7 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
     const digits = fraction.replace(/0+$/,"").padEnd(min,"0");
     return whole.replace(/\B(?=(\d{3})+(?!\d))/g,fr?"\u202f":",") + (digits ? (fr?",":".")+digits : "");
   }
-  async function load(filter:OrderFilter,sample=demo) {
+  async function load(filter:OrderFilter,sample=demo,append=false) {
     if (busy) return;
     lock(true);fail("");
     try {
@@ -32,8 +34,15 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
         signal:AbortSignal.timeout(20000)});
       const result = await response.json();
       if (!response.ok || !result.book) throw Error();
-      setBook(result.book);select(sample);type(result.book.filter.query);
-    } catch { warn(true);setBook(undefined);fail("orgUnavailable"); }
+      const next:Book=result.book;
+      if(append&&book&&next.lines!==book.lines){setBook(undefined);fail("orgUnavailable");return;}
+      if(append&&book){
+        if(next.filter.page!==filter.page)throw Error();
+        const seen=new Set(book.rows.map(r=>r.id));
+        next.rows=[...book.rows,...next.rows.filter(r=>!seen.has(r.id))];
+      }else type(next.filter.query);
+      setBook(next);select(sample);
+    } catch { warn(true);if(!append)setBook(undefined);fail("orgUnavailable"); }
     finally { lock(false); }
   }
   const started = useRef(false);
@@ -73,7 +82,7 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
     <h2>{t("poBook")}</h2>
     {focus && <strong>{t(focus.kind)} · {focus.code}</strong>}
     {!book && !busy && !issue && <p>{t("poPick")}</p>}
-    {issue && <strong role="alert">{t(issue)}</strong>}
+    {issue && <button disabled={busy} role="alert" onClick={()=>load(book?{...book.filter,page:1}:empty)}>{t(issue)} · {t("refreshData")}</button>}
     {busy && <small role="status">{t("poLoading")}</small>}
     {book && <>
       {demo && <strong className="po-demo">{t("poSample")}</strong>}
@@ -175,7 +184,7 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
       </section>)}
       {!!book.lines && <small>{t("qtyNote")}</small>}
       {!book.lines && <p>{t("poNone")}</p>}
-      <div key={JSON.stringify(book.filter)} className="po-list">
+      <div key={JSON.stringify({...book.filter,page:1})} className="po-list">
         {book.rows.map(r=><details key={r.id} open={order ? true : undefined}>
           <summary>
             <b>{r.number} / {String(r.line).padStart(5,"0")}</b> · {fr?r.date.split("-").reverse().join("/"):r.date}
@@ -214,20 +223,15 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
           </dl>
           {!r.raw?.trim() && <ItemMatch key={organization+r.id+String(demo)+r.code} line={r.id}
             demo={demo} organization={organization} expectedUser={expectedUser}
-            refresh={()=>load(book.filter)}/>}
+            refresh={()=>load({...book.filter,page:1})}/>}
           {r.state==="review" && <p>{t("qtyCheck")}</p>}
           {!order && <button className="po-open" disabled={busy} onClick={()=>{
-            remember(book.filter);void load({...empty,scenario,order:{source:r.source,number:r.number}});
+            remember({...book.filter,page:1});void load({...empty,scenario,order:{source:r.source,number:r.number}});
           }}>{t("poOpen")}<ChevronRight size={16}/></button>}
         </details>)}
       </div>
-      {book.pages>1 && <div className="po-pages">
-        <button aria-label={t("prevSup")} disabled={busy || book.filter.page===1}
-          onClick={()=>load({...book.filter,page:book.filter.page-1})}><ChevronLeft/></button>
-        {book.filter.page} / {book.pages}
-        <button aria-label={t("nextSup")} disabled={busy || book.filter.page===book.pages}
-          onClick={()=>load({...book.filter,page:book.filter.page+1})}><ChevronRight/></button>
-      </div>}
+      {book.filter.page<book.pages&&<More shown={book.rows.length} total={book.lines} error={!!issue} disabled={busy}
+        load={()=>load({...book.filter,page:book.filter.page+1},demo,true)}/>}
     </>}
   </section>;
 }

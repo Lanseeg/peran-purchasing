@@ -1,3 +1,4 @@
+import {spendRules} from "./spend-rules.ts";
 import type { TransactionSql } from "postgres";
 
 export type Level = "family" | "category" | "sub";
@@ -10,11 +11,10 @@ export type SegmentChange = Pick<Segment,"level"|"parent"|"name"> & (
 export async function segments(tx:TransactionSql, org:string) {
   return tx<Segment[]>`
     with spend as (
-      select coalesce(i.subcategory_id,r.subcategory_id) as id,count(*)::int as lines
+      select coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id) as id,count(*)::int as lines
       from peran.purchase_order_lines l
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
-      left join peran.classification_rules r on r.organization_id=l.organization_id
-        and r.source_profile='spend:material:'||l.source_key and r.source_label=l.erp_fields->>'materialGroup'
+      ${spendRules(tx)}
       where l.organization_id=${org} and not l.is_deleted group by 1
     ), leaves as (
       select s.id,s.category_id,s.name,s.revision,s.archived,count(i.id)::int as items,coalesce(max(sp.lines),0)::int as lines

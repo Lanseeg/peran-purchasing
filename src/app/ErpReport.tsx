@@ -1,3 +1,5 @@
+import {Chart} from "./Chart";
+import {More} from "./Progressive";
 import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {dimensions} from "../imports/models";
@@ -32,6 +34,14 @@ function Groups({organization,expectedUser,update}:Props){
     return ()=>c.abort();
   },[organization,expectedUser,field,year,update,retry]);
   const rows=data?.rows.filter(r=>(r.label||t("unclassified")).toLowerCase().includes(query.trim().toLowerCase()))??[];
+  const euros=new Map<string,number>();
+  if(rows.every(r=>r.eur!==null)){
+    for(const r of rows){
+      const label=r.label||t("unclassified");
+      euros.set(label,(euros.get(label)??0)+Number(r.eur));
+    }
+  }
+  const distribution=[...euros].sort((a,b)=>b[1]-a[1]).map(([label,value],index)=>({index,label,value}));
   const amount=(x:number)=>x.toLocaleString(i18n.language,{minimumFractionDigits:2,maximumFractionDigits:6});
   return <>
     <div className="erp-summary">
@@ -41,17 +51,19 @@ function Groups({organization,expectedUser,update}:Props){
       <select aria-label={t("year")} value={year??""} onChange={e=>pick(e.target.value?+e.target.value:null)}>
         <option value="">{t("all")}</option>{(data?.years??(year?[year]:[])).map(y=><option key={y}>{y}</option>)}
       </select>
-      <input type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={e=>search(e.target.value)}/>
+      <input type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={e=>{search(e.target.value);more(60);}}/>
     </div>
     {failed?<button onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:!data?<p role="status">{t("busy")}</p>:<>
       <small>{t("erpSourceTotals")}</small>
       <p><strong>{!rows.length?"—":rows.some(r=>r.eur===null)?t("erpPartial"):
         t("erpControl")+" · "+amount(rows.reduce((n,r)=>n+Number(r.eur),0))+" EUR"}</strong></p>
+      {distribution.length>1&&<Chart mode="bars" rows={distribution} title={t("field_"+field)+" · EUR"}
+        format={v=>amount(v)+" EUR"} visit={i=>{search(distribution[i].label);more(60);}}/>}
       <div className="erp-metrics">{rows.slice(0,count).map((r,i)=><div key={i}>
         <strong>{r.label||"—"}</strong><b>{amount(+r.amount)} {r.currency}</b>
         <small>{r.lines} {t("orderLines")} · {t("field_deleted")} {r.deleted}</small>
       </div>)}</div>
-      {rows.length>count && <button onClick={()=>more(v=>v+60)}>{t("krMore")}</button>}
+      <More shown={count} total={rows.length} load={()=>more(v=>v+60)}/>
     </>}
   </>;
 }

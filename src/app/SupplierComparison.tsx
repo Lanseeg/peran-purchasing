@@ -1,3 +1,4 @@
+import {More} from "./Progressive";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {ArrowUpRight,ChartScatter} from "lucide-react";
@@ -103,7 +104,7 @@ function Explorer({rows,mode,currency,busy,jump}:Props & {rows:Vendor[];mode:Mod
           <span>{r.name} <small>· {r.code}</small></span><b>{money.format(r.amount)}</b>
         </button>)}
       </div>
-      {filtered.length>limit&&<button onClick={()=>more(n=>n+10)}>{t("krMore")}</button>}
+      <More shown={limit} total={filtered.length} load={()=>more(n=>n+20)}/>
     </>}
   </>;
 }
@@ -156,11 +157,15 @@ function Plot({points,mode,currency,choose,selected,axes}:{
       instance.dispatchAction({type:"select",seriesIndex:0,dataIndex:event.dataIndex});
       choose(points[event.dataIndex].row.code);
     }});
-    const observer=new ResizeObserver(()=>instance.resize());
+    let frame=0;
+    const observer=new ResizeObserver(()=>{
+      cancelAnimationFrame(frame);
+      frame=requestAnimationFrame(()=>instance.resize());
+    });
     observer.observe(el);
     const theme=new MutationObserver(draw);
     if(shell)theme.observe(shell,{attributes:true,attributeFilter:["class","data-motion"]});
-    return ()=>{theme.disconnect();observer.disconnect();instance.dispose();chart.current=null;};
+    return ()=>{theme.disconnect();observer.disconnect();cancelAnimationFrame(frame);instance.dispose();chart.current=null;};
   },[points,mode,currency,choose,lang]);
   useEffect(()=>{
     const index=points.findIndex(p=>p.row.code===selected);

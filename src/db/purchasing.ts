@@ -1,3 +1,4 @@
+import {spendRules} from "./spend-rules.ts";
 import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
@@ -52,9 +53,8 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
-      left join peran.classification_rules cr on cr.organization_id=l.organization_id
-        and cr.source_profile='spend:material:'||l.source_key and cr.source_label=l.erp_fields->>'materialGroup'
-      left join peran.subcategories b on b.organization_id=l.organization_id and b.id=coalesce(i.subcategory_id,cr.subcategory_id)
+      ${spendRules(tx)}
+      left join peran.subcategories b on b.organization_id=l.organization_id and b.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)
       left join peran.categories c on c.organization_id=b.organization_id and c.id=b.category_id
       left join peran.families f on f.organization_id=c.organization_id and f.id=c.family_id
       where o.organization_id=${org} and not l.is_deleted
@@ -95,10 +95,11 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     join peran.suppliers s on s.id=l.supplier_id and s.organization_id=l.organization_id
     where l.organization_id=${org} and ${focus.kind==="item" ? tx`i.code=${focus.code}` : tx`s.code=${focus.code}`}
     order by code` : [];
-  const groups=drill?await tx<{value:string;source:string;label:string;lines:number;amount:string}[]>`${cte}
+  const groups=drill?await tx<{value:string;source:string;label:string;lines:number;withoutItem:number;amount:string}[]>`${cte}
     select coalesce(dimension,'') as value,case when ${field==="materialGroup"} then src else '' end as source,
       case when ${field==="materialGroup"} then max(group_name) else '' end as label,
-      count(*)::int lines,round(sum(cost),6)::text amount from priced where iso=${drill.iso}
+      count(*)::int lines,count(*) filter(where material_id is null)::int as "withoutItem",
+      round(sum(cost),6)::text amount from priced where iso=${drill.iso}
     group by 1,2 order by sum(cost) desc,1,2`:[];
   const details=drill?await tx<{line_id:string;order_number:string;line_no:number;description:string;vendor:string;
     material:string|null;source_item:string|null;amount:string}[]>`${cte}

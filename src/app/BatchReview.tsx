@@ -46,6 +46,24 @@ function Totals({summary:s}:{summary:Simulation["summary"]}){
       <strong>{t(i?"spFlags":"spCatalog")}</strong>
       <div className="batch-totals">{group.map(k=>s[k]?<span key={k}>{t("sap_"+k)}<b>{volume(s[k])}</b></span>:null)}</div>
     </div>:null)}
+    {s.classification && <div>
+      <strong>{t("sapAutomatic")}</strong>
+      <div className="batch-totals">
+        <span>{t("sapNewRules")}<b>{volume(s.classification.groups.length)}</b></span>
+        <span>{t("sapAutoLines")}<b>{volume(s.classification.lines)}</b></span>
+        <span>{t("sapCovered")}<b>{volume(s.classification.preserved)}</b></span>
+        <span>{t("sapNoGroup")}<b>{volume(s.classification.missing)}</b></span>
+      </div>
+      {!!s.classification.outside && <p>{t("sapOutside")} <strong>{volume(s.classification.outside)}</strong></p>}
+      {!!s.classification.groups.length && <details className="batch-targets">
+        <summary>{t("sapTargets")}</summary>
+        <table><thead><tr><th>{t("field_materialGroup")}</th><th>{t("sapPath")}</th><th>{t("spRows")}</th></tr></thead>
+          <tbody>{s.classification.groups.map(g=><tr key={g.group}>
+            <th scope="row">{g.group}</th><td>{g.destination}</td><td>{volume(g.lines)}</td>
+          </tr>)}</tbody></table>
+      </details>}
+    </div>}
+    {!!s.uncoded && <p>{t("spRawLines")}</p>}
     {!!changes.length&&<table><thead><tr><th>{t("field_currency")}</th><th>{t("batch_delta")}</th></tr></thead>
       <tbody>{changes.sort(([a],[b])=>a.localeCompare(b)).map(([iso,amount])=><tr key={iso}>
         <th scope="row">{iso}</th><td>{Number(amount).toLocaleString(i18n.language,{signDisplay:"exceptZero",minimumFractionDigits:2,maximumFractionDigits:6})}</td>
@@ -85,6 +103,8 @@ export function ImportHistory(a:Access){
 export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft:Draft;id?:string}){
   const {t}=useTranslation();
   const [bootstrap,seed]=useState(false);
+  const [autoClassify,classify]=useState(false);
+  const canClassify=d.profile.map.includes("item") && d.profile.map.includes("materialGroup");
   const [stamp,date]=useState("");
   const [choices,choose]=useState<Record<string,string>>({});
   const [result,set]=useState<Simulation>();
@@ -98,7 +118,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     if(!id||!stamp||busy)return;
     lock(true);fail("");
     try{
-      const data=await call(a,{batch:{profile:id,bootstrap,stamp:new Date(stamp).toISOString(),rows:d.rows,choices,confirm}});
+      const data=await call(a,{batch:{profile:id,bootstrap,autoClassify,stamp:new Date(stamp).toISOString(),rows:d.rows,choices,confirm}});
       if(data.applied){done(true);a.refresh();}
       else if(data.preview){set(data.preview);dirty(false);accept(false);show(0);}
       else throw Error();
@@ -120,7 +140,11 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     {id && !d.issues.length && <>
       {d.profile.kind==="orders" && <>
         <label className="seed-label"><input type="checkbox" className="sap-seed" disabled={busy} checked={bootstrap}
-          onChange={e=>{seed(e.target.checked);dirty(true);accept(false);}}/>{t("sapCreate")}</label>
+          onChange={e=>{seed(e.target.checked);set(undefined);dirty(true);accept(false);}}/>{t("sapCreate")}</label>
+        <label className="seed-label"><input type="checkbox" className="sap-seed" disabled={busy||!canClassify}
+          checked={autoClassify} onChange={e=>{classify(e.target.checked);set(undefined);dirty(true);accept(false);}}/>
+          {t("sapAutoClassify")}</label>
+        <small>{t(canClassify?"sapAutoHelp":"sapAutoMap")}</small>
         <small>{t("sapPolicy")}</small>
       </>}
       <label>{t("batch_stamp")}<input type="datetime-local" disabled={busy} value={stamp} onChange={e=>{

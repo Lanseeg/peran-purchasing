@@ -1,3 +1,4 @@
+import {unclassifiedLines} from "./spend-classification";
 import { DeskTools } from "./DeskTools";
 import { useContext, useState } from "react";
 import { ChevronRight, FolderTree, Pencil, Plus } from "lucide-react";
@@ -5,14 +6,14 @@ import { useTranslation } from "react-i18next";
 import type { Level, Segment, SegmentChange } from "../db/segments";
 
 export type Classify = (change:SegmentChange)=>Promise<string|void>;
-type Props = {nodes:Segment[];total:number;busy:boolean;save?:Classify;refresh:()=>void};
+type Props = {nodes:Segment[];total:number;activeLines:number;busy:boolean;save?:Classify;refresh:()=>void};
 const levels:Level[] = ["family","category","sub"];
 const labels = ["familyLevel","categoryLevel","subLevel"];
 const additions = ["newFamily","newCategory","newSub"];
 
-export function Segmentation({nodes,total,busy,save,refresh}:Props) {
+export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) {
   const {list} = useContext(DeskTools);
-  const {t} = useTranslation();
+  const {t,i18n} = useTranslation();
   const [path,go] = useState<string[]>(()=>{
     const roots=nodes.filter(n=>n.level==="family"&&!n.archived);
     return roots.length===1 && nodes.some(n=>n.parent===roots[0].id&&!n.archived)?[roots[0].id]:[];
@@ -59,7 +60,10 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
       <span>{t("linkedItems")} <b>{count}</b></span>
       {!depth && !archived && <span>{t("spItems")} <b>{total-rows.reduce((sum,n)=>sum+n.items,0)}</b></span>}
     </div>
-    <small>{t("spHelp")}</small>
+    <div className="pp-pending">
+      <strong>{t("spPending")} · {unclassifiedLines(nodes,activeLines).toLocaleString(i18n.language)}</strong>
+      <small>{t("spHelp")}</small>
+    </div>
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
     <button className="archive-entry" disabled={busy||!!draft} onClick={()=>{archive(!archived);filter("");}}>
       {t(archived?"showActive":"showArchived")}</button>

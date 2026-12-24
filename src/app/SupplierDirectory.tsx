@@ -1,3 +1,4 @@
+import {More,useDirectory,useListPosition} from "./Progressive";
 import {SupplierReview} from "./SupplierReview";
 import { DeskTools, SpendView, StarButton } from "./DeskTools";
 import { Sourcing } from "./Sourcing";
@@ -17,12 +18,14 @@ export type DirectoryActions = {
 export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; actions:DirectoryActions}) {
   const { t } = useTranslation();
   const {target:initialCode} = useContext(DeskTools);
-  const { filter, rows, pages, matches } = data;
+  const {filter,matches}=data;
+  const {rows,loading:appending,failed,load}=useDirectory("supplier",data,actions.organization,actions.expectedUser);
   const {search, edit, organization, expectedUser} = actions;
   const [loading,lock] = useState(false);
   const busy = actions.busy || loading;
   const [query, type] = useState(filter.query);
   const [record, select] = useState<Supplier|undefined>(()=>rows.find(r=>r.code===initialCode));
+  const {panel,remember}=useListPosition(data,!!record);
   const [operation, setOperation] = useState<Edit["operation"]>();
   const [name, rename] = useState("");
   const [error, fail] = useState("");
@@ -54,7 +57,7 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
   if (record) {
     const current = rows.find(row=>row.code===record.code);
     const stale = current?.revision !== record.revision || error === "supplierConflict";
-    return <section className="supplier-detail">
+    return <section ref={panel} className="supplier-detail">
       <button disabled={busy} onClick={reset}><ChevronLeft size={17}/>{t("supplier")}</button>
       <small>{record.code} · {t(record.archived ? "archivedSup" : "activeSup")}</small>
       <h2>{record.name}</h2>
@@ -90,7 +93,7 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
       </>)}
     </section>;
   }
-  return <section className="supplier-directory">
+  return <section ref={panel} className="supplier-directory">
     <form onSubmit={e=>{e.preventDefault();find({query:query.trim()});}}>
       <input aria-label={t("searchSup")} placeholder={t("searchSup")} maxLength={200}
         value={query} onChange={e=>type(e.target.value)} />
@@ -110,21 +113,18 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
         <button disabled={busy} onClick={()=>ask(false)}>{t("cancel")}</button>
         <button className="primary" disabled={busy} onClick={archive}>{t("confirm_archive")}</button>
       </>:<>
-        <button disabled={busy} onClick={()=>pick(picked.length===rows.length?[]:rows)}>{t(picked.length===rows.length?"unpick":"pickPage")}</button>
+        <button disabled={busy} onClick={()=>pick(picked.length?[]:rows.slice(0,25))}>{t(picked.length?"unpick":"pickPage")} · {picked.length||Math.min(rows.length,25)}</button>
         {picked.length>0 && <button disabled={busy} onClick={()=>ask(true)}><Archive size={16}/>{t("archiveSup")} · {picked.length}</button>}
       </>}
     </div>}
     {rows.map(row=><div className={multiple?"star-row pick-row":"star-row"} key={row.code}>
-      {multiple && <input type="checkbox" aria-label={row.code+" · "+row.name} disabled={busy||confirm}
+      {multiple && <input type="checkbox" aria-label={row.code+" · "+row.name} disabled={busy||confirm||(picked.length>=25&&!picked.some(r=>r.code===row.code))}
         checked={picked.some(r=>r.code===row.code)} onChange={e=>pick(e.target.checked?[...picked,row]:picked.filter(r=>r.code!==row.code))}/>}
-      <StarButton kind="supplier" code={row.code}/><button disabled={busy} className="directory-row" onClick={()=>{reset();select(row);}}>
+      <StarButton kind="supplier" code={row.code}/><button disabled={busy} className="directory-row" onClick={()=>{remember();reset();select(row);}}>
       <b>{row.code}</b><span>{row.name}</span><ChevronRight size={17}/>
     </button></div>)}
     {!rows.length && <p>{t(filter.query?"noMatchSup":filter.archived?"noArchiveSup":"empty_supplier")}</p>}
-    {pages>1 && <div className="supplier-pages">
-      <button disabled={busy || filter.page===1} title={t("prevSup")} onClick={()=>find({page:filter.page-1})}><ChevronLeft/></button>
-      <span>{filter.page} / {pages}</span>
-      <button disabled={busy || filter.page===pages} title={t("nextSup")} onClick={()=>find({page:filter.page+1})}><ChevronRight/></button>
-    </div>}
+    <More shown={rows.length} total={matches} disabled={busy||appending} error={failed}
+      load={failed?()=>find({query:filter.query}):load}/>
   </section>;
 }

@@ -41,7 +41,7 @@ export function Workspace({ data, panel, open, creation, actions, classify, arti
   const csv = (i18n.language === "fr" ? headers : english)[panel].join(";") + "\r\n";
   return <section className="workspace">
     {panel === "supplier" && creation && <NewSupplier key={"new-"+data.id} {...creation}/>}
-    {panel === "families" ? <Segmentation key={data.id} nodes={data.families} total={data.counts.item}
+    {panel === "families" ? <Segmentation key={data.id} nodes={data.families} total={data.counts.item} activeLines={data.counts.lines}
       busy={actions.busy} save={classify} refresh={()=>actions.search(data.supplier.filter)}/> :
     panel === "supplier" ? <SupplierDirectory key={data.id} data={data.supplier} actions={actions}/> :
     <ItemDirectory key={data.id} data={data} busy={actions.busy} actions={articles}/>}

@@ -1,3 +1,5 @@
+import {Chart,palette} from "./Chart";
+import {More} from "./Progressive";
 import {Kraljic} from "./KraljicMatrix";
 import {Pareto} from "./Pareto";
 import { Amount } from "./Indicators";
@@ -7,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useFavorites } from "./useFavorites";
 import { useDemoSource } from "./DemoSource";
 import { group, total, type Data } from "./spend";
-import { Star, Search, ChevronLeft, ChevronRight } from "lucide-react";
+import { Star, Search } from "lucide-react";
 export function useMoney() {
   const { i18n } = useTranslation();
   const formatter = new Intl.NumberFormat(
@@ -21,14 +23,6 @@ export function useMoney() {
   );
   return (n: number) => formatter.format(n / 100);
 }
-const palette = [
-  "#f58036",
-  "#40b6b4",
-  "#8d91ec",
-  "#edbd5b",
-  "#cc6998",
-  "#92979b",
-];
 export type View = {
   visit: (kind: "item" | "supplier", name: string) => void;
   target?: string;
@@ -56,14 +50,12 @@ export function Spend({ data, filtered, year, select, visit }: View) {
       t("other"),
       parts.slice(5).reduce((a, b) => a + b[1], 0),
     ]);
-  let start = 0;
-  const stops = parts
-    .map(([, n], i) => {
-      const a = start;
-      start += (100 * n) / (sum || 1);
-      return palette[i%palette.length] + " " + a + "% " + start + "%";
-    })
-    .join(",");
+  function drill(i:number){
+    const x=parts[i][0];
+    if(compact&&i===5)pick("");
+    else if(key==="supplier")visit("supplier",x);
+    else pick(selected===x?undefined:x);
+  }
   return (
     <>
       <div className="headline">
@@ -121,22 +113,12 @@ export function Spend({ data, filtered, year, select, visit }: View) {
         </select>
       </div>
       <div className="breakdown">
-        <div
-          className="ring"
-          style={{
-            background: sum ? "conic-gradient(" + stops + ")" : "var(--border)",
-          }}
-        >
-          <b>
-            {filtered.length}
-            <small>{t("rows")}</small>
-          </b>
-        </div>
+        <Chart rows={parts.map(([label,value],index)=>({index,label,value}))} mode="split" title={t("split")} format={money} visit={drill}/>
         <div>
           {parts.map(([x, v], i) => (
             <div className="legend click-legend" key={i}>
               <i style={{ background: palette[i%palette.length] }} />
-              <button onClick={()=>compact && i===5 ? pick("") : key==="supplier" ? visit("supplier",x) : pick(selected===x ? undefined : x)}>{x}</button>
+              <button onClick={()=>drill(i)}>{x}</button>
               <button title={t("flipShare")} onClick={flip}>{mode === "amount" ? money(v) : (sum ? ((v * 100) / sum).toFixed(1) : 0) + "%"}</button>
             </div>
           ))}
@@ -201,7 +183,7 @@ function Directory({
     money = useMoney();
   const portfolio = group(filtered, by);
   const [query, Q] = useState(""),
-    [page, P] = useState(() => Math.floor(Math.max(0, portfolio.findIndex(([x]) => x === target)) / 6)),
+    [limit, P] = useState(() => Math.max(25,portfolio.findIndex(([x])=>x===target)+1)),
     [choice, C] = useState(target ?? "");
   const base = useDemoSource();
   const { favorites, toggle } = useFavorites(data, by);
@@ -211,8 +193,7 @@ function Directory({
   const rows = (onlyFavorites ? starred : portfolio).filter(([x]) =>
     x.toLowerCase().includes(query.toLowerCase()),
   );
-  const currentPage = Math.min(page, Math.max(0, Math.ceil(rows.length / 6) - 1));
-  const visible = rows.slice(currentPage * 6, currentPage * 6 + 6);
+  const visible=rows.slice(0,limit);
   const selected = visible.find(([x]) => x === choice) ?? visible[0];
   const saved = selected && favorites.has(selected[0]);
   const action = t(saved ? "removeFavorite" : "addFavorite");
@@ -230,7 +211,7 @@ function Directory({
           value={query}
           onChange={(e) => {
             Q(e.target.value);
-            P(0);
+            P(25);
             C("");
           }}
         />
@@ -240,7 +221,7 @@ function Directory({
           aria-pressed={onlyFavorites}
           onClick={() => {
             setOnlyFavorites(!onlyFavorites);
-            P(0);
+            P(25);
           }}
         >
           <Star size={16} aria-hidden="true" />
@@ -288,25 +269,7 @@ function Directory({
               <b>{money(v)}</b>
             </button></div>
           ))}
-          {rows.length > 6 && (
-            <div className="headline">
-              <button
-                disabled={!currentPage}
-                aria-label={t("prev")}
-                onClick={() => P(currentPage - 1)}
-              >
-                <ChevronLeft />
-              </button>
-              {currentPage + 1} / {Math.ceil(rows.length / 6)}
-              <button
-                disabled={(currentPage + 1) * 6 >= rows.length}
-                aria-label={t("next")}
-                onClick={() => P(currentPage + 1)}
-              >
-                <ChevronRight />
-              </button>
-            </div>
-          )}
+          <More shown={visible.length} total={rows.length} load={()=>P(n=>n+25)}/>
         </>
       ) : (
         <p>{t(onlyFavorites ? "noFavorites" : "empty")}</p>

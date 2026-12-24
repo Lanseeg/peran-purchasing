@@ -1,4 +1,5 @@
 import "server-only";
+import {administer} from "../../../db/administration";
 import {gunzip} from "node:zlib";
 import {promisify} from "node:util";
 import {breakdown} from "../../../db/erp-breakdown";
@@ -16,10 +17,10 @@ import { profileLibrary } from "../../../db/profile-library";
 import { itemMatch } from "../../../db/item-match";
 import { orderBook } from "../../../db/order-book";
 import { sourcing } from "../../../db/sourcing";
-import { saveItem } from "../../../db/items";
+import { saveItem, itemDirectory } from "../../../db/items";
 import { saveSegment } from "../../../db/segments";
 import { partners } from "../../../db/partners";
-import { editSupplier } from "../../../db/supplier-directory";
+import { editSupplier, directory } from "../../../db/supplier-directory";
 import { createSupplier } from "../../../db/create-supplier";
 import { overview, type Overview } from "../../../db/workspace";
 import { savePersonal } from "../../../db/personal";
@@ -99,7 +100,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -118,6 +119,26 @@ export async function POST(request: Request) {
     try {
       const { db, close } = connect();
       try {
+        if(body.action==="administration"){
+          if(body.expectedUser!==user.id||body.demo)throw Error("DENIED");
+          try{
+            return reply(await db.$client.begin(body.change?"isolation level serializable":"isolation level repeatable read read only",
+              tx=>administer(tx,body.organization,user.id,body.change,id=>!hosted||allowed(process.env,id))));
+          }catch(error){
+            if(error instanceof Error&&["ADMIN_STALE","ADMIN_ACCOUNT","ADMIN_INVALID"].includes(error.message))
+              return reply({issue:error.message},409);
+            throw error;
+          }
+        }
+        if(body.action==="directory"){
+          if(body.expectedUser!==user.id || !["item","supplier"].includes(body.kind))throw Error("DENIED");
+          return reply(await db.$client.begin("isolation level repeatable read read only",async tx=>{
+            const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if(!org)throw Error("DENIED");
+            if(body.kind==="item")return itemDirectory(tx,org.id,body.filter);
+            return directory(tx,org.id,body.filter);
+          }));
+        }
         if(body.action==="batch"){
           if(body.expectedUser!==user.id || typeof body.organization!=="string") throw Error("DENIED");
           try {

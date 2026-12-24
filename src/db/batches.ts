@@ -2,14 +2,15 @@ import {createHash,randomUUID} from "node:crypto";
 import type {TransactionSql} from "postgres";
 import {prepare,type InputRow} from "../imports/batch.ts";
 import type {Profile} from "../imports/models.ts";
+import {manualPrefix,automaticPrefix} from "./spend-rules.ts";
 
 type Tx=TransactionSql;
-type Table="families"|"categories"|"subcategories"|"supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
+type Table="classification_rules"|"families"|"categories"|"subcategories"|"supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
 type Values=Record<string,string|number|boolean|null|Record<string,string>>;
 type Mutation={table:Table;id:string;before:string|null;values:Values};
 type Event={id:string;table:Table;before:string|null;after:string};
 type Choice=Record<string,string>;
-export type Batch={bootstrap?:boolean;profile:string;rows:InputRow[];stamp:string;choices:Choice;confirm?:string};
+export type Batch={autoClassify?:boolean;bootstrap?:boolean;profile:string;rows:InputRow[];stamp:string;choices:Choice;confirm?:string};
 type Note={details?:{field:string;before:string|null;after:string|null}[];n:number;kind:string;label:string;before?:string;after?:string};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const key=(...v:unknown[])=>JSON.stringify(v);
@@ -32,7 +33,7 @@ const columns:Partial<Record<Table,string[]>>={
 async function execute(tx:Tx,org:string,changes:Mutation[]){
   const events:Event[]=[];
   // Parent rows must exist before children, even when discovered later in the file.
-  const order:Table[]=["sites","families","categories","subcategories","items","suppliers","erp_links","supplier_erp","purchase_orders","purchase_order_lines","open_positions","goods_receipts"];
+  const order:Table[]=["sites","families","categories","subcategories","items","suppliers","erp_links","supplier_erp","purchase_orders","purchase_order_lines","open_positions","goods_receipts","classification_rules"];
   for(const table of order){
     const target=tx("peran."+table);
     for(const updating of [false,true]){
@@ -124,6 +125,8 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   };
   const multi=p.kind==="orders" && p.site==="*";
   const bootstrap=p.kind==="orders" && input.bootstrap===true;
+  const autoClassify=input.autoClassify===true;
+  if(autoClassify && (p.kind!=="orders" || !p.map.includes("item") || !p.map.includes("materialGroup"))) invalid("layout");
   const sites=new Map((await tx`select id,code from peran.sites where organization_id=${org}`).map(s=>[s.code,s.id]));
   function ensureSite(code:string){
     if(!sites.has(code))sites.set(code,create("sites",{code,name:code}));
@@ -183,13 +186,13 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     if(note.kind==="same") note.kind="update";
     note.details=changed.map(field=>({field,before:prior?.[field]??null,after:v[field]??null}));
   }
-  const nodes=bootstrap ? await tx`
+  const nodes=bootstrap || autoClassify ? await tx`
     select 'families' kind,id,null::uuid parent,name,archived from peran.families where organization_id=${org}
     union all select 'categories',id,family_id,name,archived from peran.categories where organization_id=${org}
     union all select 'subcategories',id,category_id,name,archived from peran.subcategories where organization_id=${org}` : [];
   // Import journals retain the original identifiers even after a display name changes.
   // Read only classification events from applied runs of this ERP in this organisation.
-  const origins=bootstrap && nodes.length ? await tx`
+  const origins=nodes.length ? await tx`
     select e->>'id' id,(e->>'after')::jsonb->>'name' as original
     from peran.import_journal j join peran.import_runs r
       on r.organization_id=j.organization_id and r.id=j.run_id
@@ -211,7 +214,8 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   }
   const inactive=new Set(nodes.filter(r=>r.archived).map(r=>r.id));
   const created=new Map<string,string>();
-  function groupFor(v:typeof entries[number]["v"],n:number){
+  const names=new Map(nodes.map(r=>[r.id,r.name as string]));
+  function groupFor(v:typeof entries[number]["v"],n:number,labels?:string[]){
     let parent:string|null=null;
     if(v.materialGroup){
       for(const [table,name] of [["families","ERP · "+source],["categories",v.materialGroup+ (v.groupName?" · "+v.groupName:"")],["subcategories",v.materialGroup]] as const){
@@ -223,10 +227,31 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
         if(table==="subcategories")values.category_id=parent;
         if(!paths.has(path)) paths.set(path,create(table,values));
         parent=paths.get(path)!;
+        if(!names.has(parent))names.set(parent,name);
+        labels?.push(names.get(parent)!);
         if(inactive.has(parent)){issue(n,"catalog");return null;}
       }
     }
     return parent;
+  }
+  const existingRules=autoClassify ? await tx`
+    select source_label from peran.classification_rules where organization_id=${org}
+      and source_profile in (${manualPrefix+source},${automaticPrefix+source})` : [];
+  const covered=new Set(existingRules.map(r=>r.source_label));
+  const proposed=new Map<string,{group:string;destination:string;lines:number}>();
+  const inFile:string[]=[];
+  let missing=0,preserved=0;
+  function classify(v:typeof entries[number]["v"],n:number){
+    const group=v.materialGroup;
+    if(!group){missing++;return;}
+    if(covered.has(group)){preserved++;return;}
+    const rule=proposed.get(group);
+    if(rule){rule.lines++;return;}
+    const labels:string[]=[];
+    const leaf=groupFor(v,n,labels);
+    if(!leaf)return;
+    proposed.set(group,{group,destination:labels.join(" → "),lines:1});
+    create("classification_rules",{source_profile:automaticPrefix+source,source_label:group,subcategory_id:leaf});
   }
   function seed(kind:"items"|"suppliers",external:string,title:string|undefined,v:typeof entries[number]["v"],n:number){
     const code=scoped(kind)?[source,siteCode,external].map(encodeURIComponent).join(":"):external;
@@ -302,7 +327,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       continue;
     }
     if(line?.erp_fields?.returned && !p.map.includes("returned")){issue(n,"conflict");continue;}
-    if(bootstrap && !v.item)groupFor(v,n);
+    if(bootstrap && !autoClassify && !v.item)groupFor(v,n);
     const supplier=seed("suppliers",v.vendor!,v.name,v,n);
     if(!supplier||archived.has(supplier)){issue(n,"vendor",v.vendor);continue;}
     if(order && (order.supplier_id!==supplier || day(order.ordered_on)!==v.date || order.currency!==v.currency)){
@@ -316,7 +341,8 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     if(itemId && archived.has(itemId) && !line){issue(n,"item");continue;}
     if(line && (line.source_item!==(v.item??null) || line.description!==(v.label??null) || line.order_unit!==v.unit ||
         (line.item_id && itemId!==line.item_id))){issue(n,"conflict");continue;}
-    if(!itemId && !(bootstrap && !v.item)){
+    const skipMatch=(bootstrap || autoClassify) && !v.item && !input.choices?.[String(n)];
+    if(!itemId && !skipMatch){
       const text=(v.label??"").trim().toUpperCase().replace(/\s+/g," ");
       const options=[...new Set([...rules.filter(r=>r.site_id===siteId&&r.supplier_id===supplier&&r.label===text).map(r=>r.code),
         ...text.split(/[^\p{L}\p{N}_./+-]+/u).map(x=>codes.get(x)).filter(Boolean)])];
@@ -342,8 +368,13 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       key(Object.entries(line.erp_fields??{}).sort())===key(Object.entries(extras).sort()) && micro(line.quantity)===micro(v.qty!) && micro(line.net_amount)===micro(v.amount!) &&
       line.item_id===values.item_id && line.department_code===values.department_code &&
       (!v.price || (line.net_price!==null && line.net_price.replace(/(\.\d*?)0+$/,"$1").replace(/\.$/,"")===v.price && line.price_unit===values.price_unit && line.price_uom===values.price_uom));
+    if(!same && line && +new Date(line.source_as_of)>=+stamp){issue(n,"stale");continue;}
+    // An unchanged order may still need a rule on a later import.
+    if(autoClassify){
+      if(line)inFile.push(line.id);
+      if(!deleted && !v.item && !itemId)classify(v,n);
+    }
     if(same){notes.push({n,label,kind:"same"});continue;}
-    if(line && +new Date(line.source_as_of)>=+stamp){issue(n,"stale");continue;}
     if(line) changes.push({table:"purchase_order_lines",id:line.id,before:line.snapshot,values});
     else create("purchase_order_lines",{...values,source_key:source,order_id:order.id,line_no:+v.line!,site_id:siteId,
       source_item:v.item??null,description:v.label??null,order_unit:v.unit!});
@@ -352,7 +383,15 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   }
   const totals=Object.fromEntries([...spend].map(([k,v])=>[k,money(v)]));
   const made=(table:Table)=>changes.filter(c=>c.table===table && !c.before).length;
-  const summary={totals,newSite:site||multi?null:p.site,
+  const groups=[...proposed.values()];
+  // Rules span all sites and years. Show their impact outside this file before confirmation.
+  const [outside]=groups.length?await tx`select count(*)::int as lines from peran.purchase_order_lines
+    where organization_id=${org} and source_key=${source} and not is_deleted
+      and item_id is null and source_item is null and erp_fields->>'materialGroup'=any(${[...proposed.keys()]}::text[])
+      and not (id=any(${inFile}::uuid[]))`:[];
+  const classification=autoClassify?{groups,lines:groups.reduce((sum,g)=>sum+g.lines,0),
+    outside:Number(outside?.lines??0),preserved,missing}:undefined;
+  const summary={classification,totals,newSite:site||multi?null:p.site,
     addedItems:made("items"),addedSuppliers:made("suppliers"),addedGroups:made("categories"),addedSites:made("sites"),
     sourceEuro:p.kind==="orders"&&entries.length&&entries.every(e=>e.v.eur!==undefined)?
       money(entries.reduce((n,e)=>n+(e.v.deleted?BigInt(0):micro(e.v.eur!)),BigInt(0))):null,
@@ -360,7 +399,13 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     uncoded:p.kind==="orders"?entries.filter(e=>!e.v.item).length:0,duplicates:duplicates.length,created:notes.filter(r=>r.kind==="new").length,
     updated:notes.filter(r=>r.kind==="update").length,linked:notes.filter(r=>r.kind==="link").length,
     same:notes.filter(r=>r.kind==="same").length};
-  const fingerprint=hash([p.site,p.kind,entries.map(e=>JSON.stringify(Object.entries(e.v).sort())).sort()]);
+  const fileHash=hash([p.site,p.kind,entries.map(e=>JSON.stringify(Object.entries(e.v).sort())).sort()]);
+  // A rules-only run has its own journal entry. Never bypass file replay protection for order edits.
+  const rulesOnly=groups.length>0 && changes.every(c=>
+    ["families","categories","subcategories","classification_rules"].includes(c.table));
+  const [parentRun]=rulesOnly?await tx`select id from peran.import_runs where organization_id=${org}
+    and source_key=${source} and status='applied' order by created_at desc limit 1`:[];
+  const fingerprint=rulesOnly?hash(["classification",fileHash,parentRun?.id,[...proposed.keys()].sort()]):fileHash;
   const altersData=changes.some(c=>c.table!=="sites");
   if(altersData && !issues.length){
     const [prior]=await tx`select id from peran.import_runs where organization_id=${org} and source_key=${source}
@@ -371,7 +416,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const generated=new Map(changes.filter(c=>!c.before).map((c,i)=>[c.id,i]));
   const plan=changes.map(c=>[c.table,c.before,Object.entries(c.values).map(([field,x])=>
     [field,field.endsWith("_id")&&typeof x==="string"&&generated.has(x)?{created:generated.get(x)}:x])]);
-  const signature=hash([model.id,input.rows,input.choices,input.stamp,notes,totals,plan]);
+  const signature=hash([model.id,input.rows,input.choices,input.stamp,notes,totals,classification,plan]);
   const ready=!issues.length && altersData;
   if(!input.confirm) return {preview:{summary,duplicates,issues,notes:notes.slice(0,5000),truncated:notes.length>5000,suggestions,signature,ready}};
   if(!ready||signature!==input.confirm) invalid("stale");

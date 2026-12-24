@@ -1,3 +1,5 @@
+import {Chart} from "./Chart";
+import {More} from "./Progressive";
 import {useEffect,useMemo,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {Grid2X2,ChevronRight} from "lucide-react";
@@ -98,6 +100,11 @@ function Grid({portfolio,level,currency,jump,busy,inspect}:Props & {portfolio:Po
           onChange={e=>{limit(+e.target.value);filter();}}/></label>
         <button onClick={()=>{change(new Map());cut(80);limit(75);filter();}}>{t("krReset")}</button>
       </details>
+      <Chart mode="matrix" title={t("krTitle")} format={v=>money.format(v)} visit={i=>filter(selected===positions[i]?undefined:positions[i])}
+        rows={positions.map((pos,index)=>{
+          const value=rows.filter(r=>r.position===pos).reduce((sum,r)=>sum+r.amount,0);
+          return {index,label:t("kr_"+pos),value,share:100*value/portfolio.total,color:["#45b7aa","#ed9045","#7999db","#d06d92"][index]};
+        })}/>
       <small>↑ {t("krImpact")} · {t("krRisk")} →</small>
       <div className="kr-board">
         {positions.map(pos=>{
@@ -136,7 +143,7 @@ function Grid({portfolio,level,currency,jump,busy,inspect}:Props & {portfolio:Po
           })}
         </details>
       </div>)}
-      {visible.length>size && <button onClick={()=>more(size+12)}>{t("krMore")}</button>}
+      <More shown={size} total={visible.length} load={()=>more(size+12)}/>
     </>}
   </>;
 }

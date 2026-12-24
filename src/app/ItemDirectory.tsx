@@ -1,3 +1,4 @@
+import {More,useDirectory,useListPosition} from "./Progressive";
 import { DeskTools, SpendView, StarButton } from "./DeskTools";
 import { Sourcing } from "./Sourcing";
 import { useState, useContext } from "react";
@@ -15,11 +16,13 @@ export type ItemActions = {
 export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;actions:ItemActions}) {
   const {t} = useTranslation();
   const {target} = useContext(DeskTools);
-  const {rows,filter,matches,pages} = data.item;
+  const {filter,matches}=data.item;
+  const {rows,loading:appending,failed,load}=useDirectory("item",data.item,data.id,actions.expectedUser);
   const [query,type] = useState(filter.query);
   const [draft,open] = useState<Item|"new"|undefined>(()=>rows.find(r=>r.code===target));
   const [issue,fail] = useState("");
   const [notice,notify] = useState("");
+  const {panel,remember}=useListPosition(data.item,!!draft);
   const current = draft==="new" ? undefined : draft;
   const nodes = new Map(data.families.map(n=>[n.id,n]));
   const active=(leaf:typeof data.families[number])=>{
@@ -54,7 +57,7 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
     show();
     notify(fields.code);
   }
-  if (draft) return <section className="item-book">
+  if (draft) return <section ref={panel} className="item-book">
     <button disabled={busy} onClick={()=>show()}><ChevronLeft size={16}/>{t("item")}</button>
     <h2>{current?.code ?? t("addArticle")}</h2>
     {current && actions.save && <button className="archive-entry" disabled={busy} onClick={async()=>{
@@ -92,7 +95,7 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
       busy={busy} refresh={()=>actions.search(filter)}/>}
   </section>;
 
-  return <section className="item-book">
+  return <section ref={panel} className="item-book">
     <button className="archive-entry" disabled={busy} onClick={()=>find({archived:!filter.archived,scope:"",query:""})}>
       {t(filter.archived?"showActive":"showArchived")}</button>
     {issue && <small role="alert">{t(issue)}</small>}
@@ -114,17 +117,12 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
     {(filter.query || filter.scope) && <button disabled={busy} onClick={()=>find({query:"",scope:""})}>
       {t("clearSearch")}
     </button>}
-    {rows.map(row=><div className="star-row" key={row.id}><StarButton kind="item" code={row.code}/><button className="item-row" disabled={busy} onClick={()=>show(row)}>
+    {rows.map(row=><div className="star-row" key={row.id}><StarButton kind="item" code={row.code}/><button className="item-row" disabled={busy} onClick={()=>{remember();show(row);}}>
       <b>{row.code}</b><span>{row.name}</span>
       <small>{row.sub ? paths.get(row.sub) : t("unclassified")}</small><ChevronRight size={17}/>
     </button></div>)}
     {!matches && <p>{t(data.counts.item?"noArticleMatch":"empty_item")}</p>}
-    {pages>1 && <div className="item-pages">
-      <button disabled={busy || filter.page===1} aria-label={t("prevSup")}
-        onClick={()=>find({page:filter.page-1,query:filter.query})}><ChevronLeft/></button>
-      {filter.page} / {pages}
-      <button disabled={busy || filter.page===pages} aria-label={t("nextSup")}
-        onClick={()=>find({page:filter.page+1,query:filter.query})}><ChevronRight/></button>
-    </div>}
+    <More shown={rows.length} total={matches} disabled={busy||appending} error={failed}
+      load={failed?()=>find({query:filter.query}):load}/>
   </section>;
 }

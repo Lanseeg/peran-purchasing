@@ -1,10 +1,10 @@
+import {manualPrefix,automaticPrefix} from "./spend-rules.ts";
 import type {TransactionSql} from "postgres";
 type Org={id:string;role:string};
 type Change=
   | {kind:"add";source:string;group:string;leaf:string}
   | {kind:"remove";id:string}
   | {kind:"rate";currency:string;year:number;rate:string;previous:string|null};
-const prefix="spend:material:";
 const demo="dd08d32b-78fb-4666-a68d-5b63a633c701";
 export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"rates",change?:Change){
   const id=org.id;
@@ -46,7 +46,7 @@ export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"r
       const {source,group,leaf}=change;
       if(typeof source!=="string"||typeof group!=="string"||!group.trim())throw Error("INVALID_ENTRY");
       const rows=await tx`insert into peran.classification_rules(organization_id,source_profile,source_label,subcategory_id)
-        select ${id},${prefix+source},${group},b.id from peran.subcategories b join peran.categories c on c.id=b.category_id
+        select ${id},${manualPrefix+source},${group},b.id from peran.subcategories b join peran.categories c on c.id=b.category_id
         join peran.families f on f.id=c.family_id where b.id=${leaf} and b.organization_id=${id} and not (b.archived or c.archived or f.archived)
         and exists(select from peran.purchase_order_lines l left join peran.items i on i.id=l.item_id
           where l.organization_id=${id} and l.source_key=${source} and l.erp_fields->>'materialGroup'=${group}
@@ -54,8 +54,11 @@ export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"r
       if(!rows.length)throw Error("INVALID_ENTRY");
     }
   }
-  const rules=await tx<{id:string;source:string;group:string;leaf:string}[]>`select id,substr(source_profile,${prefix.length+1}) as source,
+  const rules=await tx<{id:string;source:string;group:string;leaf:string}[]>`select id,source_profile as source,
     source_label as "group",subcategory_id leaf from peran.classification_rules where organization_id=${id}
     and source_profile like 'spend:material:%' order by source_label`;
-  return {rules,writable};
+  return {writable,rules:rules.map(r=>{
+    const automatic=r.source.startsWith(automaticPrefix);
+    return {...r,automatic,source:r.source.slice((automatic?automaticPrefix:manualPrefix).length)};
+  })};
 }

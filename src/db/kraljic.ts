@@ -1,3 +1,4 @@
+import {spendRules} from "./spend-rules.ts";
 import type {TransactionSql} from "postgres";
 import {aggregate,type Level} from "../app/kraljic.ts";
 
@@ -20,14 +21,13 @@ export async function matrix(tx:TransactionSql,org:string,level:Level,year:numbe
       from peran.fx_rates where organization_id=${org} and kind='budget' and base_currency='EUR'
       order by period_start,quote_currency,recorded_at desc
     ), amounts as (
-      select o.supplier_id,l.item_id,o.currency,coalesce(i.subcategory_id,cr.subcategory_id) sub_id,
+      select o.supplier_id,l.item_id,o.currency,coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id) sub_id,
         case when count(*) filter(where o.currency<>'EUR' and l.erp_fields->>'eur' is null)=0
           then sum(case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end) end export_amount,date_trunc('year',o.ordered_on::timestamp)::date yr,sum(l.net_amount) amount
       from peran.purchase_orders o join peran.purchase_order_lines l
         on l.organization_id=o.organization_id and l.order_id=o.id
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
-      left join peran.classification_rules cr on cr.organization_id=l.organization_id and cr.source_profile='spend:material:'||l.source_key
-        and cr.source_label=l.erp_fields->>'materialGroup'
+      ${spendRules(tx)}
       where o.organization_id=${org} and not l.is_deleted
         ${year===null?tx``:tx`and o.ordered_on>=make_date(${year},1,1) and o.ordered_on<make_date(${year+1},1,1)`}
       group by 1,2,3,4,6
