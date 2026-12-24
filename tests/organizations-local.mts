@@ -135,6 +135,7 @@ try {
     await tx.unsafe(termsSql.slice(0,termsPolicies)).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261218000317_peran_imports.sql", "utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261222121749_peran_import_journal.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261223183553_peran_me80fn.sql","utf8")).simple();
     const balance = (delivery:"open"|"partial"|"review"|"excess"|"complete"|"none")=>
       orderBook(tx,{organization:a.id},{delivery});
     assert.equal(Number((await balance("none")).rows[0].remaining),100);
@@ -379,7 +380,6 @@ try {
     await tx.unsafe(readFileSync("supabase/migrations/20261218132200_peran_supplier_archive.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261219132425_peran_segmentation.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261219140456_peran_items.sql","utf8")).simple();
-    await tx.unsafe(readFileSync("supabase/migrations/20261223183553_peran_me80fn.sql","utf8")).simple();
     const address = "owner@example.invalid";
     const [owner] = await tx`insert into auth.users(id,email) values(gen_random_uuid(),${address}) returning id`;
     await assert.rejects(firstAdmin(tx,owner.id,address), /ACCOUNT_MISMATCH/);
@@ -814,6 +814,7 @@ try {
     }
     await tx`reset role`;
     await tx.unsafe(readFileSync("supabase/migrations/20261222231639_peran_supplier_insights.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261223234034_peran_spend_rules.sql","utf8")).simple();
     await testBatches(tx,a.id,admin.id,viewer.id);
     await myOrganizations(tx,admin.id);
     {

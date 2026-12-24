@@ -1,7 +1,7 @@
 import type { TransactionSql } from "postgres";
 
 export type Level = "family" | "category" | "sub";
-export type Segment = {archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number};
+export type Segment = {archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
 export type SegmentChange = Pick<Segment,"level"|"parent"|"name"> & (
   {operation:"create"} | {operation:"rename"|"archive"|"restore";id:string;revision:number}
 );
@@ -9,22 +9,30 @@ export type SegmentChange = Pick<Segment,"level"|"parent"|"name"> & (
 // One row per node, even when the branch is empty. Count items once at the leaf.
 export async function segments(tx:TransactionSql, org:string) {
   return tx<Segment[]>`
-    with leaves as (
-      select s.id,s.category_id,s.name,s.revision,s.archived,count(i.id)::int as items
+    with spend as (
+      select coalesce(i.subcategory_id,r.subcategory_id) as id,count(*)::int as lines
+      from peran.purchase_order_lines l
+      left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
+      left join peran.classification_rules r on r.organization_id=l.organization_id
+        and r.source_profile='spend:material:'||l.source_key and r.source_label=l.erp_fields->>'materialGroup'
+      where l.organization_id=${org} and not l.is_deleted group by 1
+    ), leaves as (
+      select s.id,s.category_id,s.name,s.revision,s.archived,count(i.id)::int as items,coalesce(max(sp.lines),0)::int as lines
       from peran.subcategories s left join peran.items i
         on i.organization_id=s.organization_id and i.subcategory_id=s.id and not i.archived
+      left join spend sp on sp.id=s.id
       where s.organization_id=${org} group by s.id
     ), branches as (
-      select c.id,c.family_id,c.name,c.revision,c.archived,coalesce(sum(l.items),0)::int as items
+      select c.id,c.family_id,c.name,c.revision,c.archived,coalesce(sum(l.items),0)::int as items,coalesce(sum(l.lines),0)::int as lines
       from peran.categories c left join leaves l on l.category_id=c.id
       where c.organization_id=${org} group by c.id
     )
     select 'family' as level,f.id,null::uuid as parent,f.name,f.revision,f.archived,
-      coalesce(sum(b.items),0)::int as items
+      coalesce(sum(b.items),0)::int as items,coalesce(sum(b.lines),0)::int as lines
     from peran.families f left join branches b on b.family_id=f.id
     where f.organization_id=${org} group by f.id
-    union all select 'category',id,family_id,name,revision,archived,items from branches
-    union all select 'sub',id,category_id,name,revision,archived,items from leaves
+    union all select 'category',id,family_id,name,revision,archived,items,lines from branches
+    union all select 'sub',id,category_id,name,revision,archived,items,lines from leaves
     order by name,id`;
 }
 

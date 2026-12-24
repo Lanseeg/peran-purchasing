@@ -27,7 +27,7 @@ export function Workspace({ data, panel, open, creation, actions, classify, arti
 }) {
   const { t,i18n } = useTranslation();
   if (panel === "spend") return <section className="workspace">
-    <SpendView key={data.id+String(!data.counts.lines)}/>
+    <SpendView nodes={data.families} key={data.id+String(!data.counts.lines)}>
     <h3>{t("poOwn")} · {t("catalogLabel")}</h3>
     <div className="directory-links">
       {(["supplier","item","families"] as const).map(key =>
@@ -35,7 +35,7 @@ export function Workspace({ data, panel, open, creation, actions, classify, arti
           {t(key === "supplier" ? "activeCount" : key)}<b>{data.counts[key]}</b><ArrowUpRight size={17} />
         </button>)}
     </div>
-
+    </SpendView>
   </section>;
 
   const csv = (i18n.language === "fr" ? headers : english)[panel].join(";") + "\r\n";

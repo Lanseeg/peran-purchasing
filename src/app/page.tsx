@@ -1,4 +1,5 @@
 "use client";
+import {Budget} from "./SpendDetails";
 import { useState, useEffect, useRef } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
 import { i18n, languages } from "./i18n";
@@ -233,7 +234,7 @@ function App() {
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
     <DeskTools.Provider value={{warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
-      imports:canCreate ? imports : undefined,busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
+      refreshWorkspace:()=>void session.request("workspace"),imports:canCreate ? imports : undefined,busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
       star:(entry,star)=>void session.request("personal",undefined,{...entry,star})}}>
     <div aria-busy={authBusy} data-motion={prefs?.animations!==false}
       className={"shell " + (light ? "light " : "") + (drag ? "drag" : "")}
@@ -381,7 +382,7 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
-                      <small>{workspace ? t((k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
+                      <small>{workspace ? t(k==="spend" && canCreate ? "spExplore" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}
@@ -510,7 +511,9 @@ function App() {
                 {t("arrange")}
               </button>
             )}
-            {workspace && <p>{t("moneyHelp")}</p>}
+            {workspace && identity && <><p>{t("moneyHelp")}</p>
+              <Budget key={workspace.id} organization={workspace.id} expectedUser={identity.id}
+                refresh={()=>void session.request("workspace")}/></>}
             {!identity && <><p>{t("language")}</p>
             {languageSelect}
             <p>{t("theme")}</p>

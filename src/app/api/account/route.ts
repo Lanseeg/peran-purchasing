@@ -2,6 +2,8 @@ import "server-only";
 import {gunzip} from "node:zlib";
 import {promisify} from "node:util";
 import {breakdown} from "../../../db/erp-breakdown";
+import {spendSettings} from "../../../db/spend-settings";
+import {compareSuppliers} from "../../../db/supplier-comparison";
 import {matrix} from "../../../db/kraljic";
 import {review} from "../../../db/supplier-review";
 import {access,allowed,readJson} from "../../../db/workspace-access";
@@ -97,7 +99,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "erpBreakdown" && body.action !== "kraljic" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -134,6 +136,14 @@ export async function POST(request: Request) {
             return reply({issue:["stale","linked","stamp","size","layout"].includes(reason)?reason:"blocked"},409);
           }
         }
+        if(body.action==="spendSettings"){
+          if(body.expectedUser!==user.id||body.demo)throw Error("DENIED");
+          return reply(await db.$client.begin(body.change?"read write":"read only",async tx=>{
+            const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+            if(!org)throw Error("DENIED");
+            return spendSettings(tx,{id:org.id,role:org.role},body.section,body.change);
+          }));
+        }
         if (body.action==="erpBreakdown") {
           if(body.expectedUser!==user.id || body.demo) throw Error("DENIED");
           return reply(await db.$client.begin("isolation level repeatable read read only",async tx=>{
@@ -142,12 +152,14 @@ export async function POST(request: Request) {
             return breakdown(tx,org.id,body.field,body.year);
           }));
         }
-        if (body.action==="kraljic") {
+        if (body.action==="kraljic" || body.action==="supplierComparison") {
           if(body.expectedUser!==user.id || body.demo) throw Error("DENIED");
           const result=await db.$client.begin("isolation level repeatable read read only",async tx=>{
             const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
             if(!org) throw Error("DENIED");
-            return matrix(tx,org.id,body.level,body.year,body.category,body.currency);
+            if (body.action==="supplierComparison")
+              return compareSuppliers(tx,org.id,body.year,body.currency,body.erp===true);
+            return matrix(tx,org.id,body.level,body.year,body.category,body.currency,body.erp===true);
           });
           return reply(result);
         }
@@ -239,7 +251,7 @@ export async function POST(request: Request) {
         return reply({account:{ id:user.id, email:user.email, organizations }, workspace});
       } finally { await close(); }
     } catch (error) {
-      if (error instanceof Error && error.message === "INVALID_ORDER" && ["kraljic","erpBreakdown"].includes(body.action))
+      if (error instanceof Error && error.message === "INVALID_ORDER" && ["kraljic","erpBreakdown","supplierComparison"].includes(body.action))
         return reply({},400);
       if (error instanceof Error && error.message === "ACTIVE_CONTACTS")
         return reply({issue:"activeContactsBlock"}, 409);

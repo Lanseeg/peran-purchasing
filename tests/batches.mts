@@ -1,3 +1,5 @@
+import {compareSuppliers} from "../src/db/supplier-comparison.ts";
+import {spendSettings} from "../src/db/spend-settings.ts";
 import {purchasing} from "../src/db/purchasing.ts";
 import {segments,saveSegment} from "../src/db/segments.ts";
 import {matrix} from "../src/db/kraljic.ts";
@@ -91,6 +93,14 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   assert.equal((await matrix(tx,org,"item",2024,null,"GBP")).gap,true);
   console.log("OK · Kraljic SQL, annual spend, missing FX and unclassified items");
   const info=await review(tx,org,code,2024,values);
+  const comparison=await compareSuppliers(tx,org,2024,"EUR",false);
+  const vendorPoint=comparison.rows.find(v=>v.code===code)!;
+  assert.equal(vendorPoint.orders,2);
+  assert.equal(vendorPoint.amount,225.6);
+  assert.equal(vendorPoint.dependency,Number(info.stats.dependency));
+  assert.equal(vendorPoint.attraction,7);
+  assert.equal(vendorPoint.rating,null);
+  assert.equal((await compareSuppliers(tx,org,2024,"GBP",false)).gap,true);
   assert.equal(info.erp[0].city,"Brest");
   assert.equal(info.stats.spend,"225.60");
   assert.equal(info.stats.dependency,"10.000");
@@ -132,6 +142,34 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   await apply(next);
   const [added]=await tx`select subcategory_id from peran.items where organization_id=${org} and code='QA12D:QA:P2'`;
   assert.equal(added.subcategory_id,part.subcategory_id);
+  const uncoded=structuredClone(seeded);
+  Object.assign(uncoded.rows[0].values,{order:"44",item:"",materialGroup:"ZZ"});
+  await apply(uncoded);
+  await myOrganizations(tx,user);
+  const scope={organization:org},owner={id:org,role:"admin"};
+  const query={category:"none",basis:"native",drill:{field:"materialGroup",iso:"USD",page:0,value:"ZZ"}} as const;
+  const unc=await purchasing(tx,scope,query);
+  const group=unc.groups.find(g=>g.value==="ZZ")!;
+  assert.equal(unc.details.length,1);
+  assert.equal(Number(unc.details[0].amount),110);
+  const rule={kind:"add",source:group.source,group:group.value,leaf:leaf.id} as const;
+  const applied=await spendSettings(tx,owner,"rules",rule);
+  const ruleId=applied.rules!.find(r=>r.group==="ZZ")!.id;
+  assert.equal((await purchasing(tx,scope,query)).details.length,0);
+  assert.equal((await segments(tx,org)).find(n=>n.id===leaf.id)!.lines,3);
+  await tx`reset role`;
+  const future=structuredClone(uncoded);
+  future.rows[0].values.order="45";
+  await apply(future);
+  await myOrganizations(tx,user);
+  assert.equal((await segments(tx,org)).find(n=>n.id===leaf.id)!.lines,4);
+  await myOrganizations(tx,viewer);
+  await assert.rejects(tx.savepoint(t=>spendSettings(t,owner,"rules",{kind:"remove",id:ruleId})),/DENIED/);
+  await myOrganizations(tx,user);
+  await spendSettings(tx,owner,"rules",{kind:"remove",id:ruleId});
+  assert.equal((await purchasing(tx,scope,query)).details.length,2);
+  await tx`reset role`;
+  console.log("OK · drill, classification rules, viewer isolation, line counts and removal");
   console.log("OK · consolidated EUR, native spend, rename, replay and new ERP material");
   }
 }

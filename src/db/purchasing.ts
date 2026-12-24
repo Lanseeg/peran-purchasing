@@ -1,8 +1,9 @@
 import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
-export type Slice = {basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
-type Row = {id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
+export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
+export type Slice = {drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+type Row = {vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
 
@@ -33,16 +34,27 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   // Just after a bulk load, row estimates can still describe an empty catalogue.
   // Keep the planner preference local to this reporting transaction.
   if (!demo) await tx`set local enable_nestloop = off`;
-  const rows = await tx<Row[]>`
+  const drill=slice.drill;
+  const field=drill?.field??"materialGroup";
+  if(!["materialGroup","buyerGroup","costCenter","docType","company","purchOrg","account","storage","vendor","item","description"].includes(field) ||
+    drill && (!Number.isSafeInteger(drill.page)||drill.page<0||drill.page>1000000||typeof drill.iso!=="string"||
+      [drill.value,drill.source].some(x=>x!==undefined&&typeof x!=="string")))throw Error("INVALID_ORDER");
+  const dim=field==="vendor"?tx`s.code||' · '||s.name`:field==="item"?tx`i.code||' · '||i.name`:
+    field==="description"?tx`l.description`:tx`l.erp_fields->>${field}::text`;
+  const cte=tx`
     with base as (
-      select ${node},
+      select ${node},s.id vendor_id,i.id material_id,f.id family_id,
+        ${drill?tx`${dim} dimension,l.source_key src,l.id line_id,l.line_no,o.order_number,s.name vendor,
+          l.description,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
         ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
         o.id as po,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
       from peran.purchase_orders o
       join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
-      left join peran.subcategories b on b.organization_id=i.organization_id and b.id=i.subcategory_id
+      left join peran.classification_rules cr on cr.organization_id=l.organization_id
+        and cr.source_profile='spend:material:'||l.source_key and cr.source_label=l.erp_fields->>'materialGroup'
+      left join peran.subcategories b on b.organization_id=l.organization_id and b.id=coalesce(i.subcategory_id,cr.subcategory_id)
       left join peran.categories c on c.organization_id=b.organization_id and c.id=b.category_id
       left join peran.families f on f.organization_id=c.organization_id and f.id=c.family_id
       where o.organization_id=${org} and not l.is_deleted
@@ -65,11 +77,13 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       select *, ${erp} and bool_and(export_amount is not null) over () as erp,
         ${native} or bool_or(converted is null) over () as missing from valued
     ), priced as (
-      select id,name,code,po,erp,not ${quantity} and not erp and missing as fallback,
+      select *,not ${quantity} and not erp and missing as fallback,
         case when ${quantity} then order_unit when erp then 'EUR' when missing then currency else ${target} end as iso,
         case when ${quantity} then quantity when erp then export_amount when missing then amount else converted end as cost from measured
-    )
-    select case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
+    )`;
+  const rows=await tx<Row[]>`${cte}
+    select count(distinct vendor_id)::int vendors,count(distinct material_id)::int items,count(distinct family_id)::int families,
+      case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
       coalesce(name,'') as name,coalesce(code,'') as code,iso as currency,
       round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback,erp
     from priced group by grouping sets ((iso,fallback,erp),(iso,fallback,erp,id,name,code))
@@ -81,5 +95,17 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     join peran.suppliers s on s.id=l.supplier_id and s.organization_id=l.organization_id
     where l.organization_id=${org} and ${focus.kind==="item" ? tx`i.code=${focus.code}` : tx`s.code=${focus.code}`}
     order by code` : [];
-  return {kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
+  const groups=drill?await tx<{value:string;source:string;label:string;lines:number;amount:string}[]>`${cte}
+    select coalesce(dimension,'') as value,case when ${field==="materialGroup"} then src else '' end as source,
+      case when ${field==="materialGroup"} then max(group_name) else '' end as label,
+      count(*)::int lines,round(sum(cost),6)::text amount from priced where iso=${drill.iso}
+    group by 1,2 order by sum(cost) desc,1,2`:[];
+  const details=drill?await tx<{line_id:string;order_number:string;line_no:number;description:string;vendor:string;
+    material:string|null;source_item:string|null;amount:string}[]>`${cte}
+    select line_id,order_number,line_no,description,vendor,material,source_item,round(cost,6)::text amount
+    from priced where iso=${drill.iso}
+      ${drill.value===undefined?tx``:tx`and coalesce(dimension,'')=${drill.value}`}
+      ${drill.source?tx`and src=${drill.source}`:tx``}
+    order by order_number,line_no,line_id limit 25 offset ${drill.page*25}`:[];
+  return {groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
 }

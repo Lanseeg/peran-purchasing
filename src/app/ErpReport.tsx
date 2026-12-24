@@ -2,11 +2,12 @@ import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {dimensions} from "../imports/models";
 import type {Dimension,breakdown} from "../db/erp-breakdown";
-type Props={organization:string;expectedUser:string;update?:object};
+type Props={inline?:boolean;organization:string;expectedUser:string;update?:object};
 
 export function ErpReport(props:Props){
   const {t}=useTranslation();
   const [open,show]=useState(false);
+  if(props.inline)return <section className="erp-report"><Groups {...props}/></section>;
   return <details className="erp-report" onToggle={e=>show(e.currentTarget.open)}>
     <summary>{t("erpAnalysis")}</summary>{open&&<Groups {...props}/>}
   </details>;

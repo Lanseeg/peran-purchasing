@@ -6,7 +6,7 @@ import type {Focus} from "../db/purchasing";
 import type {MatrixResult} from "../db/kraljic";
 import {aggregate,place,type Level,type Position,type Scenario,type Portfolio} from "./kraljic";
 
-type Props={demo?:Data;currency:string;organization?:string;expectedUser?:string;update?:object;
+type Props={inline?:boolean;erp?:boolean;demo?:Data;currency:string;organization?:string;expectedUser?:string;update?:object;
   busy?:boolean;jump:(entry:Focus,archived?:boolean)=>void};
 type Category={id:string;name:string};
 const positions:Position[]=["leverage","strategic","routine","bottleneck"];
@@ -14,6 +14,7 @@ const positions:Position[]=["leverage","strategic","routine","bottleneck"];
 export function Kraljic(props:Props){
   const {t}=useTranslation();
   const [open,toggle]=useState(false);
+  if(props.inline)return <section className="kraljic"><Explorer {...props}/></section>;
   return <section className="kraljic">
     <button className="kr-toggle" aria-expanded={open} onClick={()=>toggle(!open)}>
       <Grid2X2 size={17}/>{t("krTitle")}<ChevronRight size={16}/>
@@ -30,7 +31,7 @@ function Explorer(props:Props){
   const [loading,setLoading]=useState(!demo);
   const [result,set]=useState<MatrixResult>();
   const [retry,reload]=useState(0);
-  const body=JSON.stringify({action:"kraljic",organization,expectedUser,level,year,category:category?.id??null,currency});
+  const body=JSON.stringify({action:"kraljic",erp:props.erp,organization,expectedUser,level,year,category:category?.id??null,currency});
   const local=useMemo(()=>demo && aggregate(demo.map(r=>({
     item:r.item,name:r.item,supplier:r.supplier,vendor:r.supplier,category:r.category,label:r.category,
     archived:false,amount:r.cents/100
@@ -60,7 +61,7 @@ function Explorer(props:Props){
     {category && <button className="kr-link" onClick={()=>{setLevel("category");drill(undefined);}}>‹ {category.name}</button>}
     {loading?<div className="wait-zone" role="status">{t("poLoading")}</div>:
       !portfolio?<button onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:
-      result?.gap?<p role="status">{t("krFX")}</p>:
+      result?.gap?<p role="status">{t(props.erp?"krSourceGap":"krFX")}</p>:
       <Grid key={body} {...props} portfolio={portfolio} level={level} inspect={entry=>{drill(entry);setLevel("item");}}/>}
   </div>;
 }

@@ -1,12 +1,9 @@
 import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
+import {score} from "./supplier-score";
 import type {Assessment,Insights} from "../db/supplier-review";
 
 type Props={organization:string;expectedUser:string;code:string;busy:boolean;writable:boolean};
-const points:Record<string,number>={A:100,B:75,C:50,D:0};
-function score(grades:string){
-  return grades.includes("-") ? null : Math.round([...grades].reduce((n,g)=>n+points[g],0)/grades.length);
-}
 async function request({organization,expectedUser,code}:Pick<Props,"organization"|"expectedUser"|"code">,year:number,change?:Assessment,signal?:AbortSignal){
   const res=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},signal,
     body:JSON.stringify({action:"supplierReview",organization,expectedUser,code,year,change})});

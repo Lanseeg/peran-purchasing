@@ -1,3 +1,6 @@
+import dynamic from "next/dynamic";
+import {SpendDetails} from "./SpendDetails";
+import type {Segment} from "../db/segments";
 import {ErpReport} from "./ErpReport";
 import {Kraljic} from "./KraljicMatrix";
 import {UploadCloud} from "lucide-react";
@@ -10,8 +13,10 @@ import type { Focus, Report, Slice } from "../db/purchasing";
 import { Display } from "./Personal";
 import { OrderBook } from "./OrderBook";
 
+const SupplierComparison = dynamic(()=>import("./SupplierComparison"),{loading:()=> <progress/>});
+
 type Tools = {
-  imports?:()=>void;
+  refreshWorkspace?:()=>void;imports?:()=>void;
   warn:(value:boolean)=>void;update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
   star:(entry:Focus,add:boolean)=>void; list:(sub:string)=>void;
   jump:(entry:Focus,archived?:boolean)=>void;
@@ -29,8 +34,8 @@ export function StarButton({kind,code}:Focus) {
 
 type Step = {label:string;slice:Slice};
 const colors = ["#f58540","#3cbcb2","#728fda","#c787bc","#dcb053","#76ac75"];
-export function SpendView({focus}:{focus?:Focus}) {
-  const {organization,expectedUser,currency,jump,busy,update,warn,imports} = useContext(DeskTools);
+export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment[];children?:React.ReactNode}) {
+  const {organization,expectedUser,currency,jump,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const demo = false;
   const [steps,navigate] = useState<Step[]>([]);
@@ -42,14 +47,18 @@ export function SpendView({focus}:{focus?:Focus}) {
   const [unit,chooseUnit]=useState("");
   const [byQty,setQty]=useState(false);
   const [abc,chartABC]=useState(false);
+  const [tab,view]=useState<"home"|"erp"|"kr"|"compare">("home");
+  const [details,inspect]=useState(false);
   const [orders,open] = useState(false);
   const [retry,reload] = useState(0);
   const [failed,fail] = useState(false);
   const [report,set] = useState<Report>();
   const slice = steps.at(-1)?.slice ?? {};
   const target = slice.focus ?? focus;
+  const comparing=tab==="compare";
   const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,basis,focus:target,quantity:abc&&byQty}});
   useEffect(()=>{
+    if (comparing) return;
     const request = new AbortController();
     const timeout = setTimeout(()=>{fail(true);warn(true);request.abort();},20000);
     set(undefined); fail(false);
@@ -60,12 +69,16 @@ export function SpendView({focus}:{focus?:Focus}) {
         if (!request.signal.aborted) set(data.book);
       }).catch(()=>{if (!request.signal.aborted) {fail(true);warn(true);}}).finally(()=>clearTimeout(timeout));
     return ()=>{clearTimeout(timeout);request.abort();};
-  },[body,retry,update]);
+  },[body,retry,update,comparing]);
   const locale = i18n.language==="fr"?"fr-FR":"en-GB";
   const amount = (v:string,c:string)=>abc&&byQty ? Number(v).toLocaleString(locale,{maximumFractionDigits:6})+" "+c : new Intl.NumberFormat(locale,{style:"currency",currency:c,
     minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v));
-  function go(next:Step[]) { set(undefined);navigate(next);reload(n=>n+1); }
-  if (!focus && !steps.length && !failed && report && !report.totals.length)
+  function go(next:Step[]) {
+    const uncoded=next.at(-1)?.slice.category==="none";
+    if(uncoded){chartABC(false);setQty(false);}
+    inspect(uncoded);
+    set(undefined);navigate(next);reload(n=>n+1); }
+  if (tab!=="compare" && !focus && !steps.length && !failed && report && !report.totals.length)
     return <section className="empty-spend">
       <UploadCloud size={30}/><strong role="status">{t("emptySpend")}</strong>
       <small>{t(imports?"emptyOrders":"emptyViewer")}</small>
@@ -75,8 +88,20 @@ export function SpendView({focus}:{focus?:Focus}) {
     warn={warn} initial={demo} focus={target} close={()=>open(false)}/>;
   const selected=report?.totals.find(r=>r.currency===unit)??report?.totals[0];
   const qty=abc&&byQty;
+  const enough=report?.rows.filter(r=>r.currency===selected?.currency&&Number(r.amount)>0).length??0;
+  const showABC=abc&&enough>1;
+  const home=!focus&&!steps.length;
   return <section className="spend-view">
-    {!qty&&<div className="spend-basis">
+    <div className="source-tabs pp-tabs">
+      <button aria-pressed={tab==="home"&&!abc} onClick={()=>{view("home");chartABC(false);setQty(false);go([]);}}>{t("spHome")}</button>
+      {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>{
+        view("home");inspect(false);if(abc)go([]);else setQty(false);chartABC(!abc);
+      }}>Pareto ABC</button>}
+      {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>{chartABC(false);view("erp");go([]);}}>{t("erpAnalysis")}</button>
+        <button aria-pressed={tab==="kr"} onClick={()=>{chartABC(false);view("kr");go([]);}}>{t("krTitle")}</button>
+        <button aria-pressed={tab==="compare"} onClick={()=>{chartABC(false);view("compare");go([]);}}>{t("bcTitle")}</button></>}
+    </div>
+    {!qty&&tab!=="erp"&&<div className="spend-basis">
       <label>{t("spBasis")}
         <select value={basis} onChange={e=>{set(undefined);chooseUnit("");chooseBasis(e.target.value as NonNullable<Slice["basis"]>);}}>
           <option value="erp">{t("spERP")}</option>
@@ -84,13 +109,15 @@ export function SpendView({focus}:{focus?:Focus}) {
           <option value="native">{t("spRaw")}</option>
         </select>
       </label>
-      {selected && <small>{basis==="native"?t("spSplit"):selected.erp?t("spValued"):
+      {selected && tab==="home" && <small>{basis==="native"?t("spSplit"):selected.erp?t("spValued"):
         selected.fallback?t("rateGap"):basis==="erp"?t("spIncomplete"):t("rateBasis")}</small>}
     </div>}
-    {!focus && !steps.length && !abc && !failed && !!report && <ErpReport organization={organization} expectedUser={expectedUser} update={update}/>}
-    {!focus && !steps.length && !abc && <Kraljic organization={organization} expectedUser={expectedUser}
-      currency={currency} update={update} busy={busy} jump={jump}/>}
-    <button className="abc-toggle" aria-pressed={abc} onClick={()=>{if(abc)go([]);chartABC(!abc);}}>Pareto ABC</button>
+    {tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
+     (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
+     tab==="compare"?<SupplierComparison organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
+       erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
+     tab==="kr"?<Kraljic inline erp={basis==="erp"} organization={organization}
+        expectedUser={expectedUser} currency={basis==="erp"?"EUR":currency} update={update} busy={busy} jump={jump}/>:<>
     {abc && <div className="source-tabs">
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
       <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} · {t("field_qty")}</button>
@@ -107,7 +134,7 @@ export function SpendView({focus}:{focus?:Focus}) {
     </div>}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
     !report ? <div role="status" className="wait-zone">{t("poLoading")}</div> : <>
-      {(focus || steps.length>0) && !report.totals.length && <p>{t("noLinkedOrders")}</p>}
+      {(focus || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}
       {report.totals.length>1 && <div className="source-tabs">
         {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>chooseUnit(r.currency)}>{r.currency}</button>)}
       </div>}
@@ -128,21 +155,30 @@ export function SpendView({focus}:{focus?:Focus}) {
             {amount(total.amount,total.currency)}<span>{percent?total.currency:"%"}</span>
           </button>
           <small>{total.orders} {t("orders")} · {total.lines} {t("orderLines")}</small>
-          {abc && <Pareto quantity={byQty} key={body} parts={parts.map((r,index)=>({index,value:Number(r.amount),
+          {!home&&<div className="pp-counts">
+            <span>{t("supplier")} <b>{total.vendors}</b></span><span>{t("item")} <b>{total.items}</b></span>
+            <span>{t("families")} <b>{total.families}</b></span>
+          </div>}
+          {!focus&&!qty&&<button className="pp-inspect" aria-pressed={details} onClick={()=>{if(details&&slice.category==="none")go([]);else inspect(!details);}}>{t("spExplore")}</button>}
+          {details&&!focus&&!qty&&<SpendDetails key={body+total.currency} organization={organization} expectedUser={expectedUser}
+            slice={{...slice,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
+            unclassified={slice.category==="none"} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}
+          {abc&&!showABC&&<small>{t(enough?"spOnly":"abcNone")}</small>}
+          {!details&&showABC && <Pareto quantity={byQty} key={body} parts={parts.map((r,index)=>({index,value:Number(r.amount),
             label:rowLabel(r)}))}
             format={v=>amount(String(v),total.currency)} visit={i=>{
               const r=parts[i],label=r.name||t("unclassified");
               if(report.kind==="category") go([...steps,{label,slice:{category:r.id}}]);
               else if(report.kind==="sub") go([...steps,{label,slice:{...slice,sub:r.id}}]);
               else if(r.code) go([...steps,{label,slice:{focus:{kind:report.kind as Focus["kind"],code:r.code}}}]);
-              else open(true);
+              else {chartABC(false);setQty(false);inspect(true);}
             }}/>}
-          {!abc && parts.length>1 && denom>0 && parts.every(r=>Number(r.amount)>=0) &&
+          {!details&&!showABC && parts.length>1 && denom>0 && parts.every(r=>Number(r.amount)>=0) &&
             <div className="share-wheel" aria-hidden style={{background:"conic-gradient("+stops.join(",")+")"}}>
               <b>{parts.length}</b>
             </div>}
-          {!abc && <strong>{t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind)}</strong>}
-          {!abc && <div className="share-list">
+          {!details&&!showABC && slice.category!=="none" && <strong>{t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind)}</strong>}
+          {!details&&!showABC && slice.category!=="none" && <div className="share-list">
             {parts.map((r,i)=>{
               const label = rowLabel(r);
               const next = report.kind==="category" ? {category:r.id} :
@@ -170,6 +206,8 @@ export function SpendView({focus}:{focus?:Focus}) {
         </button>)}</div>
       </>}
     </>}
+    {home&&!abc&&!details&&children}
     {!failed && report && (!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
+    </>}
   </section>;
 }

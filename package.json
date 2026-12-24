@@ -16,6 +16,7 @@
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.120.1",
     "drizzle-orm": "0.45.4",
+    "echarts": "6.1.0",
     "fflate": "0.8.4",
     "i18next": "^25.0.0",
     "lucide-react": "1.93.0",

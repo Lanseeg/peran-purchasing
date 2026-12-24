@@ -13,7 +13,10 @@ const additions = ["newFamily","newCategory","newSub"];
 export function Segmentation({nodes,total,busy,save,refresh}:Props) {
   const {list} = useContext(DeskTools);
   const {t} = useTranslation();
-  const [path,go] = useState<string[]>([]);
+  const [path,go] = useState<string[]>(()=>{
+    const roots=nodes.filter(n=>n.level==="family"&&!n.archived);
+    return roots.length===1 && nodes.some(n=>n.parent===roots[0].id&&!n.archived)?[roots[0].id]:[];
+  });
   const [draft,edit] = useState<Segment | "create">();
   const [name,type] = useState("");
   const [query,filter] = useState("");
@@ -54,8 +57,9 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
     <div className="segment-summary">
       <span>{t(labels[depth])} <b>{activeRows.length}</b></span>
       <span>{t("linkedItems")} <b>{count}</b></span>
-      {!depth && !archived && <span>{t("unclassified")} <b>{total-rows.reduce((sum,n)=>sum+n.items,0)}</b></span>}
+      {!depth && !archived && <span>{t("spItems")} <b>{total-rows.reduce((sum,n)=>sum+n.items,0)}</b></span>}
     </div>
+    <small>{t("spHelp")}</small>
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
     <button className="archive-entry" disabled={busy||!!draft} onClick={()=>{archive(!archived);filter("");}}>
       {t(archived?"showActive":"showArchived")}</button>
@@ -78,7 +82,7 @@ export function Segmentation({nodes,total,busy,save,refresh}:Props) {
       disabled={!!draft} value={query} onChange={e=>filter(e.target.value)}/>}
     {!visible.length && !draft && <p>{t(rows.length?"segmentNone":"segmentEmpty")}</p>}
     {visible.map(n=>{
-      const content = <><strong>{n.name}</strong><small>{t("linkedItems")} · {n.items}</small></>;
+      const content = <><strong>{n.name}</strong><small>{t("linkedItems")} · {n.items}{n.lines!==undefined&&<> · {t("orderLines")} · {n.lines}</>}</small></>;
       return <div key={n.id} className="segment-row">
         {archived?<span className="segment-label">{content}</span>:depth<2 ? <button className="segment-label" disabled={busy || !!draft}
           onClick={()=>navigate([...path,n.id])}>{content}<ChevronRight size={18}/></button> :
