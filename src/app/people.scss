@@ -1,0 +1,74 @@
+.bar .spend-trail:empty {display:none;}
+.bar .spend-trail:not(:empty) {
+  flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;touch-action:pan-x;
+  & + small {display:none;}
+  .trail {display:flex;align-items:center;gap:4px;width:max-content;}
+  .trail button {
+    display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    padding:6px 9px;width:auto;max-width:185px;border-radius:7px;background:var(--bg);font-size:12px;
+  }
+  .trail button[aria-current] {color:var(--orange);box-shadow:inset 0 0 0 1px currentColor;}
+}
+@container(max-width:510px){
+  .bar:has(.spend-trail:not(:empty)){flex-wrap:wrap;}
+  .bar .spend-trail:not(:empty) {order:10;flex-basis:100%;}
+}
+.supplier-title18 {
+  .map18 {isolation:isolate;height:204px;}
+  .map18 ~ h2 {pointer-events:none;z-index:1;}
+  h2 button {pointer-events:auto;}
+  .leaflet-control-attribution {font:11px/1.5 Arial,sans-serif;color:#333;background:#fffe;}
+  .leaflet-control-attribution a {display:inline;color:#12659e;}
+  .leaflet-control-zoom a {color:#333;}
+  .leaflet-tooltip {color:#222;}
+}
+.supplier-detail .people dialog.people-window {
+  padding:0 18px 18px;width:min(510px,94vw);max-height:88dvh;overflow:auto;overscroll-behavior:contain;
+  &[open]{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+  .person-top,.turn18,.ledger18 {display:flex;align-items:center;gap:10px;justify-content:space-between;}
+  .person-top {position:sticky;top:0;z-index:2;background:var(--card);border-bottom:1px solid var(--border);padding:16px 0 12px;}
+  .person-top h2 {font-size:20px;padding:0;}
+  .person-top button,.turn18 button {background:var(--panel);padding:8px;border-radius:9px;}
+  .entry-actions {justify-content:center;gap:6px;}
+  .entry-actions button {font-size:13px;}
+  .entry-actions button[aria-pressed=true] {color:var(--orange);}
+  .turn18 select {flex:1;min-width:0;}
+  .people-card {padding:14px;}
+  summary {margin:8px 0;color:var(--orange);cursor:pointer;}
+  .ledger18 {font-size:13px;border-top:1px solid var(--border);padding:7px 0;}
+  .ledger18 b {text-align:right;}
+  form {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px;}
+  form .wide,form h3,form>strong {grid-column:1/-1;}
+  form label {font-size:12px;font-weight:600;gap:6px;}
+  input,select {background:var(--bg);border:1px solid var(--border);border-radius:8px;font-size:14px;padding:9px;min-width:0;width:100%;}
+  input:focus,select:focus {outline:1px solid var(--orange);}
+  .roles18 {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;border:none;padding:0;margin:0;}
+  legend {font-size:12px;font-weight:650;margin-bottom:7px;}
+  .roles18 label {cursor:pointer;position:relative;display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center;font-size:11px;background:var(--bg);padding:9px 3px;border-radius:8px;border:1px solid transparent;}
+  .roles18 input {position:absolute;width:1px;height:1px;opacity:0;}
+  .roles18 label:has(:checked) {color:var(--orange);border-color:currentColor;}
+  .roles18 label:focus-within {outline:2px solid currentColor;}
+  .lookup18 {display:grid;gap:7px;}
+  .lookup18>div {display:flex;gap:6px;}
+  .lookup18 button {font-size:13px;padding:9px;background:var(--bg);border-radius:8px;text-align:left;}
+  .lookup18 a {display:inline;margin:0;font-size:inherit;}
+  .lookup18 svg {flex:none;}
+  .person-slide {display:grid;gap:12px;}
+  .business18 {
+    background:linear-gradient(125deg,var(--bg) 42%,color-mix(in srgb,var(--orange) 13%,var(--bg)));
+    border:1px solid var(--border);border-top:3px solid var(--orange);border-radius:15px;
+    padding:20px;display:grid;gap:7px;box-shadow:0 7px 14px #0001;font-size:13px;
+    >small {letter-spacing:.08em;text-transform:uppercase;font-weight:650;}
+    >div {display:flex;align-items:center;gap:12px;margin:9px 0;}
+    >div>svg {flex:none;color:var(--orange);}
+    h3 {font-size:21px;}
+    p {margin:0;font-size:13px;}
+    .channels18 {gap:6px;flex-wrap:wrap;margin:10px 0 0;}
+    a {flex:1 1 80px;background:var(--panel);margin:0;border-radius:8px;padding:9px;font-size:12px;font-weight:650;}
+  }
+  @media(max-width:470px){
+    form {grid-template-columns:minmax(0,1fr);}
+    .roles18 {grid-template-columns:repeat(2,minmax(0,1fr));}
+    .business18 {padding:13px;}
+  }
+}

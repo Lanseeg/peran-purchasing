@@ -105,7 +105,7 @@ export function SupplierMetrics({code}:{code?:string}){
       </div>
       <small>{t("delivery18")}</small>
     </>}
-    {code&&(mode==="legal18"||!months.length)&&<section><h3>{t("legal18")}</h3>
+    {code&&(mode==="legal18"||!months.length)&&<section><h3>{t("erpSite18")}</h3><small>{t("siteLedger18")}</small>
       {[...master,...erp].map((r,i)=><div className="identity18" key={i}>
         <strong>{i<master.length?t("doc_suppliers"):t("orders")} · {r.source_key} / {r.site} · {r.observed}</strong>
         {["siren","siret","vat","external_code","street","postcode","city","country","email","phone","industry","terms","incoterm"].map(k=>

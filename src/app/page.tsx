@@ -68,6 +68,7 @@ function App() {
     [error, E] = useState("");
   // Only an explicit desktop shortcut calls attention to a window.
   const [cue,signal] = useState<{key:Module;id:number}>();
+  const [spendBar,setSpendBar]=useState<HTMLDivElement|null>(null);
   const [windows, W] = useState<Module[]>([]),
     [mini, M] = useState<Module[]>([]);
   const dialog = useRef<HTMLDialogElement>(null),
@@ -383,6 +384,7 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
+                      {workspace&&k==="spend"&&<div ref={setSpendBar} className="spend-trail"/>}
                       <small>{workspace ? t(k==="spend" && canCreate ? "spExplore" : k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
@@ -400,7 +402,7 @@ function App() {
                       </button>
                     </div>
                     <div className="content">
-                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,target:target?.name}}>
+                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,trail:k==="spend"?spendBar:null,target:target?.name}}>
                       <Workspace key={workspace.id+"-"+target?.id} data={workspace} panel={k} open={open}
                         articles={{
                           expectedUser:identity?.id ?? "",

@@ -1,3 +1,5 @@
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import {useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {init,registerMap,use} from "echarts/core";
@@ -13,6 +15,7 @@ const norm=(s:string)=>s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]
 export default function SiteMap({locations}:{locations:Details["locations"]}){
   const host=useRef<HTMLDivElement>(null);
   const {t}=useTranslation();
+  const [offline,fallback]=useState(false);
   const [label,set]=useState("");
   useEffect(()=>{
     const node=host.current!;
@@ -34,6 +37,35 @@ export default function SiteMap({locations}:{locations:Details["locations"]}){
       });
       if(!points.length){set(t("mapNone18"));return;}
       set(points.map(p=>p.name).join(" · ")+" · "+points.length+"/"+locations.filter(l=>!l.archived).length);
+      if(!offline){
+        const map=L.map(node,{scrollWheelZoom:false,zoomControl:false,attributionControl:true});
+        L.control.zoom({position:"bottomleft"}).addTo(map);
+        const tiles=L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{
+          maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>'
+        });
+        let errors=0;
+        tiles.on("tileerror",()=>{if(!c.signal.aborted&&++errors>=2)fallback(true);});
+        tiles.addTo(map);
+        const bounds=L.latLngBounds([]);
+        points.forEach(({name,value})=>{
+          const point=L.latLng(value[1],value[0]);
+          const text=document.createElement("span");
+          text.textContent=name;
+          L.circleMarker(point,{radius:7,color:"#fff",weight:2,fillColor:"#d96100",fillOpacity:1})
+            .bindTooltip(text,{direction:"top"}).addTo(map);
+          bounds.extend(point);
+        });
+        function fit(){
+          if(!node.clientWidth||!node.clientHeight)return;
+          map.invalidateSize({animate:false});
+          map.fitBounds(bounds,{paddingTopLeft:[35,55],paddingBottomRight:[24,24],maxZoom:13,animate:false});
+        }
+        fit();
+        const resize=new ResizeObserver(fit);
+        resize.observe(node);
+        dispose=()=>{resize.disconnect();map.remove();};
+        return;
+      }
       registerMap("peran-world",world);
       const chart=init(node);
       const xs=points.map(p=>p.value[0]),ys=points.map(p=>p.value[1]);
@@ -56,6 +88,6 @@ export default function SiteMap({locations}:{locations:Details["locations"]}){
     }
     void draw().catch(()=>{if(!c.signal.aborted)set(t("mapNone18"));});
     return ()=>{c.abort();dispose();};
-  },[locations,t]);
-  return <><div className="map18" ref={host}/><small>{label}</small></>;
+  },[locations,t,offline]);
+  return <><div key={String(offline)} className="map18" ref={host}/><small>{label}</small></>;
 }

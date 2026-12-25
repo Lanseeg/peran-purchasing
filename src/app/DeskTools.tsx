@@ -1,3 +1,4 @@
+import {createPortal} from "react-dom";
 import {PriceMonitor} from "./CardMetrics";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
 import {AnimatedNumber} from "./Indicators";
@@ -20,6 +21,7 @@ import { OrderBook } from "./OrderBook";
 const SupplierComparison = dynamic(()=>import("./SupplierComparison"),{loading:()=> <progress/>});
 
 type Tools = {
+  trail?:HTMLDivElement|null;
   refreshWorkspace?:()=>void;imports?:()=>void;
   warn:(value:boolean)=>void;update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
   star:(entry:Focus,add:boolean)=>void; list:(sub:string)=>void;
@@ -41,7 +43,11 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const {organization,expectedUser,currency,jump,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const demo = false;
+  const {trail}=useContext(DeskTools);
   const [steps,navigate] = useState<Step[]>([]);
+  useLayoutEffect(()=>{
+    if(!focus&&trail)trail.scrollLeft=trail.scrollWidth;
+  },[steps,trail,focus]);
   const [views,setViews]=useState<Record<string,PlotMode>>({});
   const root=useRef<HTMLElement>(null);
   const {chart} = useContext(Display);
@@ -107,6 +113,11 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     </section>;
   if (orders) return <OrderBook basis={basis} organization={organization} expectedUser={expectedUser}
     warn={warn} initial={demo} focus={target} close={()=>open(false)}/>;
+  const crumbs=<div className="trail" onKeyDown={e=>e.stopPropagation()}>
+    <button onClick={()=>go([])}>{t("portfolio")}</button>
+    {steps.map((step,i)=><button key={i} title={step.label} aria-current={i===steps.length-1?"page":undefined}
+      onClick={()=>go(steps.slice(0,i+1))}>\u203a {step.label}</button>)}
+  </div>;
   const selected=report?.totals.find(r=>r.currency===unit)??report?.totals[0];
   const qty=abc&&byQty;
   const enough=report?.rows.filter(r=>r.currency===selected?.currency&&Number(r.amount)>0).length??0;
@@ -162,10 +173,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
        erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
      tab==="kr"?<Kraljic inline erp={basis==="erp"} organization={organization}
         expectedUser={expectedUser} currency={basis==="erp"?"EUR":currency} update={update} busy={busy} jump={jump}/>:<>
-    {steps.length>0 && <div className="trail">
-      <button onClick={()=>go([])}>{t("portfolio")}</button>
-      {steps.map((step,i)=><button key={i} aria-current={i===steps.length-1?"page":undefined} onClick={()=>go(steps.slice(0,i+1))}>› {step.label}</button>)}
-    </div>}
+    {steps.length>0&&(!focus&&trail?createPortal(crumbs,trail):crumbs)}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
     !report ? <ChartLoading/> : <>
       {(focus || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}

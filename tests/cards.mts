@@ -29,9 +29,13 @@ export async function testCards(tx:TransactionSql,admin:string){
   assert.equal((await priceHistory(tx,org))[1].impact,100);
   assert.equal((await itemSpecs(tx,org,item,{operation:"link",document:doc.id}))[0].linked,true);
   assert.equal((await review(tx,org,"S1",2026)).stats.spend,'270.00');
-  const loc=await partners(tx,org,"S1",1,{kind:'location',code:'01',name:'Brest',postcode:'29200',latitude:'48',longitude:'-4'});
+  const loc=await partners(tx,org,"S1",1,{kind:'location',code:'01',name:'Brest',postcode:'29200',siret:'123456789 00012',account:'401A',latitude:'48',longitude:'-4'});
+  assert.equal(loc.savedId,loc.locations[0].id);
+  assert.equal(loc.locations[0].siren,'123456789');
+  assert.equal(loc.locations[0].account,'401A');
   assert.equal(loc.locations[0].postcode,'29200');
   const contacts=await partners(tx,org,"S1",1,{kind:'contact',name:'TEST',icon:'quality',postcode:'29200'});
+  assert.equal(contacts.savedId,contacts.contacts[0].id);
   assert.equal(contacts.contacts[0].icon,'quality');
   await tx`reset role`;
 }
