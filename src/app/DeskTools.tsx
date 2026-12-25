@@ -1,3 +1,4 @@
+import {PriceMonitor} from "./CardMetrics";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
 import {AnimatedNumber} from "./Indicators";
 import {ChartLoading,palette as colors} from "./Chart";
@@ -52,7 +53,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [unit,chooseUnit]=useState("");
   const [byQty,setQty]=useState(false);
   const [abc,chartABC]=useState(false);
-  const [tab,view]=useState<"home"|"erp"|"kr"|"compare">("home");
+  const [tab,view]=useState<"home"|"erp"|"kr"|"compare"|"ppv">("home");
   const [details,inspect]=useState(false);
   const [orders,open] = useState(false);
   const [retry,reload] = useState(0);
@@ -122,9 +123,10 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       }}>Pareto ABC</button>}
       {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>{chartABC(false);setQty(false);view("erp");go([]);}}>{t("erpAnalysis")}</button>
         <button aria-pressed={tab==="kr"} onClick={()=>{chartABC(false);setQty(false);view("kr");go([]);}}>{t("krTitle")}</button>
-        <button aria-pressed={tab==="compare"} onClick={()=>{chartABC(false);setQty(false);view("compare");go([]);}}>{t("bcTitle")}</button></>}
+        <button aria-pressed={tab==="compare"} onClick={()=>{chartABC(false);setQty(false);view("compare");go([]);}}>{t("bcTitle")}</button>
+        <button aria-pressed={tab==="ppv"} onClick={()=>{chartABC(false);setQty(false);view("ppv");go([]);}}>PPV</button></>}
     </div>
-    {!qty&&tab!=="erp"&&<div className="spend-basis">
+    {!qty&&tab!=="erp"&&tab!=="ppv"&&<div className="spend-basis">
       <label title={t("spBasis")}>
         <Coins size={16} aria-hidden/>
         <select aria-label={t("spBasis")} value={basis} onChange={e=>{set(undefined);chooseUnit("");chooseBasis(e.target.value as NonNullable<Slice["basis"]>);}}>
@@ -154,7 +156,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   return <section ref={root} className={"spend-view"+(!focus&&!steps.length&&!background&&!details?" pp-overview":"")} aria-busy={!background&&!report&&!failed}>
     {background&&controls()}
     <div key={tab} className="pp-stage">
-    {tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
+    {tab==="ppv"?<PriceMonitor/>:tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
      (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
      tab==="compare"?<SupplierComparison organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
        erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:

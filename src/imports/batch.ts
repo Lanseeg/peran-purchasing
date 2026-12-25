@@ -63,6 +63,15 @@ export function prepare(input:InputRow[],p:Profile){
       if(!text) issues.push({n,reason:"invalid",field});
       else v[field]=text;
     }
+    for(const field of ["siren","siret"] as const){
+      const id=v[field]?.replace(/\s/g,"");
+      if(id){
+        if(!/^\d+$/.test(id)||id.length!==(field==="siren"?9:14))issues.push({n,reason:"invalid",field});
+        v[field]=id;
+      }
+    }
+    if(v.siret&&v.siren&&!v.siret.startsWith(v.siren))issues.push({n,reason:"invalid",field:"siren"});
+    if(v.siret)v.siren=v.siret.slice(0,9);
     for(const field of needed[p.kind]) if(!v[field]) issues.push({n,reason:"missing",field});
     if(p.kind==="orders"){
       if(p.site==="*" && (!v.site||v.site==="*"||v.site.length>60))issues.push({n,reason:"missing",field:"site"});

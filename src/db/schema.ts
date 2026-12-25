@@ -54,6 +54,9 @@ export const supplierLocations = peran.table("supplier_locations", {
   supplierId: uuid("supplier_id").notNull(),
   code: text("code").notNull(),
   name: text("name").notNull(),
+  postcode: text("postcode"),
+  latitude: numeric("latitude"),
+  longitude: numeric("longitude"),
   address: text("address"),
   city: text("city"),
   country: text("country"),
@@ -74,6 +77,8 @@ export const supplierContacts = peran.table("supplier_contacts", {
   supplierId: uuid("supplier_id").notNull(),
   name: text("name").notNull(),
   locationId: uuid("location_id"),
+  postcode: text("postcode"),
+  functionIcon: text("function_icon"),
   jobTitle: text("job_title"),
   email: text("email"),
   phone: text("phone"),
@@ -452,4 +457,49 @@ export const itemMatches = peran.table("item_matches", {
   foreignKey({columns:[t.organizationId,t.itemId],foreignColumns:[items.organizationId,items.id]}),
   foreignKey({columns:[t.organizationId,t.supplierId],foreignColumns:[suppliers.organizationId,suppliers.id]}),
   foreignKey({columns:[t.organizationId,t.siteId],foreignColumns:[sites.organizationId,sites.id]}),
+]).enableRLS();
+
+export const technicalDocuments = peran.table("technical_documents", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: organizationId(),
+  kind: text("kind").notNull(),
+  issuer: text("issuer").notNull(),
+  code: text("code").notNull(),
+  edition: text("edition").notNull(),
+  title: text("title").notNull(),
+  scope: text("scope").notNull(),
+  link: text("link").notNull(),
+  archived: boolean("archived").default(false).notNull(),
+  createdAt: timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
+  createdBy: uuid("created_by").default(sql`auth.uid()`).notNull(),
+},t=>[unique().on(t.organizationId,t.id)]).enableRLS();
+
+export const technicalQualifications = peran.table("technical_qualifications", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  organizationId: organizationId(),
+  supplierId: uuid("supplier_id").notNull(),
+  documentId: uuid("document_id").notNull(),
+  kind: text("kind").notNull(),
+  scope: text("scope").notNull(),
+  revision: integer("revision").notNull(),
+  decision: text("decision").notNull(),
+  evidence: text("evidence").notNull(),
+  starts: date("starts"),
+  expires: date("expires"),
+  notes: text("notes").notNull(),
+  createdAt: timestamp("created_at",{withTimezone:true}).defaultNow().notNull(),
+  createdBy: uuid("created_by").default(sql`auth.uid()`).notNull(),
+},t=>[
+  foreignKey({columns:[t.organizationId,t.supplierId],foreignColumns:[suppliers.organizationId,suppliers.id]}),
+  foreignKey({columns:[t.organizationId,t.documentId],foreignColumns:[technicalDocuments.organizationId,technicalDocuments.id]}),
+]).enableRLS();
+
+export const itemDocuments=peran.table("item_documents",{
+  organizationId:uuid("organization_id").notNull(),
+  itemId:uuid("item_id").notNull(),
+  documentId:uuid("document_id").notNull(),
+},t=>[
+  primaryKey({columns:[t.organizationId,t.itemId,t.documentId]}),
+  foreignKey({columns:[t.organizationId,t.itemId],foreignColumns:[items.organizationId,items.id]}),
+  foreignKey({columns:[t.organizationId,t.documentId],foreignColumns:[technicalDocuments.organizationId,technicalDocuments.id]}),
 ]).enableRLS();

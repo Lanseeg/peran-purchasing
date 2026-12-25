@@ -30,7 +30,7 @@ export const fields = {
   street:["stras","street","rue","adresse","streetaddress"],postcode:["pstlz","postcode","zipcode","codepostal","postalcode"],
   city:["ort01","ville","city","localite"],country:["land1","pays","country","countrykey"],
   phone:["telf1","telephone","phone","telephone1"],email:["smtpaddr","email","courriel","emailaddress"],
-  vat:["stceg","vatnumber","vatregistrationnumber","tvaintracommunautaire"],terms:["zterm","paymentterms","conditionsdepaiement"],
+  siren:["siren","nsiren"],siret:["siret","nsiret"],vat:["tva","stceg","vatnumber","vatregistrationnumber","tvaintracommunautaire"],terms:["zterm","paymentterms","conditionsdepaiement"],
   incoterm:["inco1","incoterms","incoterm"],industry:["brsch","industry","branche","secteur"],
   name:["nomfournisseur", "nomdufournisseur", "vendorname","name1","nom1","nom","name","raisonsociale","suppliername"],
   site:["werks","werk","centro","division","site","plant"],

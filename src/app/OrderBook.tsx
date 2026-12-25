@@ -1,3 +1,6 @@
+import {DeskTools} from "./DeskTools";
+import {useContext} from "react";
+import {ArrowUpRight} from "lucide-react";
 import {More} from "./Progressive";
 import { ItemMatch } from "./ItemMatch";
 import type { Focus } from "../db/purchasing";
@@ -12,6 +15,7 @@ const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
 export function OrderBook({basis,warn,initial,focus,organization,expectedUser,close}:Props) {
   const {t,i18n} = useTranslation();
+  const tools=useContext(DeskTools);
   const fr = i18n.language==="fr";
   const [book,setBook] = useState<Book>();
   const [demo,select] = useState(initial);
@@ -132,7 +136,7 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
       </>}
       <div className="po-summary">
         <small>{t("orders")} · {book.orders} &nbsp; {t("orderLines")} · {book.lines}</small>
-        {book.lines>0 && <>
+        {book.lines>0 && <details><summary>{t("poNative")} / {t("poBase")} {book.base}</summary>
           <div className="po-tabs">
             <button aria-pressed={!converted} onClick={()=>setConsolidate(false)}>{t("poNative")}</button>
             <button disabled={!book.canConvert} aria-pressed={converted} onClick={()=>setConsolidate(true)}>
@@ -141,10 +145,10 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
           </div>
           {balances(book.values)}
           <small>{t(converted?book.erp?"poExport":"poAnnual":book.canConvert?"poScope":book.filter.valuation==="erp"?"poErpMissing":"poNoFx")} {t("poValuation")}</small>
-        </>}
+        </details>}
       </div>
-      {!!book.lines && <section className="ppv-panel">
-        <strong>{t("ppvTitle")}</strong>
+      {!!book.lines && <details className="ppv-panel">
+        <summary>{t("ppvTitle")} · {book.values.filter(v=>!v.converted).reduce((n,v)=>n+Number(v.checked),0)} / {book.lines}</summary>
         {book.values.filter(v=>v.converted===converted).map(v=>
           <div className="po-money" key={v.currency}>
             <strong>{v.currency} · {t("ppvCount")} {v.checked} / {v.lines}</strong>
@@ -155,7 +159,7 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
             </div>}
           </div>)}
         <small>{t(scenario?"ppvDemo":"ppvNote")}</small>
-      </section>}
+      </details>}
       {selected!==undefined && <button className="dept-clear" disabled={busy}
         onClick={()=>change({department:undefined})}>
         <ChevronLeft size={16}/>{t("poAllDepts")} · {departmentName(selected)}
@@ -203,6 +207,8 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
               {t("ppvImpact")} · {signed(r.impact)} {r.currency} · {signed(r.percent)} %
             </small>}
           </summary>
+          {tools&&!demo&&r.code&&<button className="po-open" disabled={busy||tools.busy} onClick={()=>tools.jump({kind:"item",code:r.code!},!!r.archived)}>
+            {r.code} · {r.name}<ArrowUpRight size={16}/></button>}
           <dl>
             <dt>{t("poDept")}</dt><dd>{departmentName(r.department)}</dd>
             <dt>ERP</dt><dd>{r.source}</dd>

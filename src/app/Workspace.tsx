@@ -1,3 +1,4 @@
+import {TechnicalLibrary} from "./TechnicalLibrary";
 import {ReviewBoard} from "./ReviewBoard";
 import { SpendView } from "./DeskTools";
 import { ItemDirectory, type ItemActions } from "./ItemDirectory";
@@ -10,7 +11,7 @@ import { SupplierDirectory, type DirectoryActions } from "./SupplierDirectory";
 import type { Module } from "./registry";
 
 const headers = {
-  supplier: ["LIFNR","NAME1","STRAS","PSTLZ","ORT01","LAND1","TELF1","SMTP_ADDR","STCEG","ZTERM","INCO1","BRSCH"],
+  supplier: ["LIFNR","NAME1","STRAS","PSTLZ","ORT01","LAND1","TELF1","SMTP_ADDR","STCEG","SIREN","SIRET","ZTERM","INCO1","BRSCH"],
   item: ["Code article", "Désignation", "Sous-catégorie"],
   families: ["Famille", "Catégorie", "Sous-catégorie"],
 };
@@ -27,6 +28,7 @@ export function Workspace({ data, panel, open, creation, actions, classify, arti
   creation?: Creation; data: Overview; panel: Module; open: (key: Module) => void;
 }) {
   const { t,i18n } = useTranslation();
+  if (panel === "technical") return <TechnicalLibrary key={data.id} writable={!!actions.edit}/>;
   if (panel === "reviews") return <ReviewBoard key={data.id} writable={!!actions.edit}/>;
   if (panel === "spend") return <section className="workspace">
     <SpendView nodes={data.families} key={data.id+String(!data.counts.lines)}>

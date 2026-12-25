@@ -1,3 +1,5 @@
+import {itemSpecs,supplierMetrics,priceHistory} from "../../../db/card-metrics";
+import {technical} from "../../../db/technical";
 import "server-only";
 import {administer} from "../../../db/administration";
 import {gunzip} from "node:zlib";
@@ -100,7 +102,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "reviewBoard" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "cardMetrics" && body.action !== "technical" && body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "reviewBoard" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -119,6 +121,31 @@ export async function POST(request: Request) {
     try {
       const { db, close } = connect();
       try {
+        if(body.action==="technical"||body.action==="cardMetrics"){
+          if(body.expectedUser!==user.id||body.demo)throw Error("DENIED");
+          const write=body.change!==undefined;
+          try{
+            return reply(await db.$client.begin(write?"isolation level repeatable read":"isolation level repeatable read read only",async tx=>{
+              const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
+              if(!org||write&&(!["admin","buyer"].includes(org.role)||org.id==="dd08d32b-78fb-4666-a68d-5b63a633c701"))
+                throw Error("DENIED");
+              if(body.action==="cardMetrics"){
+                if(body.section==="specs")return itemSpecs(tx,org.id,body.item,body.change);
+                if(body.section==="ppv")return priceHistory(tx,org.id);
+                if(body.section==="metrics")return supplierMetrics(tx,org.id,body.code);
+                throw Error("TECH_INVALID");
+              }
+              return technical(tx,org.id,body.change);
+            }));
+          }catch(error){
+            const code=(error as {code?:string}).code;
+            if(code==="42P01")return reply({issue:"techMigration"},503);
+            if(code==="23505"||code==="40001"||error instanceof Error&&error.message==="TECH_CONFLICT")
+              return reply({issue:"techConflict"},409);
+            if(error instanceof Error&&error.message==="TECH_INVALID")return reply({issue:"techInvalid"},400);
+            throw error;
+          }
+        }
         if(body.action==="administration"){
           if(body.expectedUser!==user.id||body.demo)throw Error("DENIED");
           try{

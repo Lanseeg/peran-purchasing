@@ -38,7 +38,7 @@ export async function compareSuppliers(tx:TransactionSql, org:string, year:numbe
           a.amount/(case when a.currency='EUR' then 1 else r.rate end)*
           (case when ${currency}::text='EUR' then 1 else d.rate end) end cost,
         case when a.currency=v.currency then a.amount else
-          a.amount/(case when a.currency='EUR' then 1 else r.rate end)*
+          coalesce(a.exported,a.amount/(case when a.currency='EUR' then 1 else r.rate end))*
           (case when v.currency='EUR' then 1 else b.rate end) end reviewed
       from totals a left join rates r on r.quote_currency=a.currency
       left join rates d on d.quote_currency=${currency}

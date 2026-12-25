@@ -1,3 +1,9 @@
+import {useEffect} from "react";
+import dynamic from "next/dynamic";
+import {StarButton} from "./DeskTools";
+import {Calculator,Truck,Handshake,ShieldCheck,Settings,Wrench,Scale} from "lucide-react";
+const SiteMap=dynamic(()=>import("./SiteMap"),{ssr:false});
+const icons={finance:Calculator,logistics:Truck,sales:Handshake,quality:ShieldCheck,methods:Settings,technical:Wrench,legal:Scale};
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Building2, Users } from "lucide-react";
@@ -14,6 +20,14 @@ type Section = "location" | "contact";
 export function SupplierPeople({organization,expectedUser,record,writable,busy,lock}:Props) {
   const {t} = useTranslation();
   const [book,setBook] = useState<Details>();
+  const [expanded,expand]=useState(false);
+  useEffect(()=>{
+    const c=new AbortController();
+    fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},signal:c.signal,
+      body:JSON.stringify({action:"partners",organization,expectedUser,code:record.code,revision:record.revision})})
+      .then(r=>r.json()).then(r=>{if(!c.signal.aborted&&r.details)setBook(b=>b??r.details);}).catch(()=>{});
+    return ()=>c.abort();
+  },[organization,expectedUser,record.code,record.revision]);
   const [section,show] = useState<Section>("location");
   const [draft,setDraft] = useState<{operation:"create"|"edit"|"archive"|"restore";row?:Row}>();
   const [archived,filter] = useState(false);
@@ -72,14 +86,18 @@ export function SupplierPeople({organization,expectedUser,record,writable,busy,l
     </div>;
   }
   const input = (key:string,label:string,max:number,required=false,type="text") =>
-    <label>{t(label)}{required && " *"}<input name={key} readOnly={key==="code" && !!selected}
+    <label>{t(label)}{required && " *"}<input name={key} autoComplete={({postcode:"postal-code",city:"address-level2",address:"street-address",country:"country-name"} as Record<string,string>)[key]} readOnly={key==="code" && !!selected}
       defaultValue={String(selected ? Object.entries(selected).find(([name])=>name===key)?.[1] ?? "" : "")}
       maxLength={max} required={required} type={type}/></label>;
   return <section className="people" aria-busy={busy}>
+    <div className="supplier-title18">
+      {book?.locations.some(l=>!l.archived)&&<SiteMap locations={book.locations}/>}
+      <h2>{record.name} <StarButton kind="supplier" code={record.code}/></h2>
+    </div>
     <div className="supplier-filters">
       {(["location","contact"] as const).map(key=>
-        <button key={key} disabled={busy || adding} aria-pressed={!!book && section===key}
-          onClick={()=>load(key)}>
+        <button key={key} disabled={busy || adding} aria-pressed={expanded && section===key}
+          onClick={()=>{if(expanded&&section===key)expand(false);else{expand(true);void load(key);}}}>
           {key==="location" ? <Building2 size={16}/> : <Users size={16}/>}
           {t(key==="location"?"facilityList":"contactList")}
           {book && <b>{key==="location"?book.locations.length:book.contacts.length}</b>}
@@ -87,7 +105,7 @@ export function SupplierPeople({organization,expectedUser,record,writable,busy,l
     </div>
     {issue && <strong role="alert">{t(issue)}</strong>}
     {saved && <small role="status">{t("entrySaved")}</small>}
-    {book && <>
+    {book && expanded && <>
       <div className="entry-actions">
         {[false,true].map(value=><button key={String(value)} disabled={busy || adding}
           aria-pressed={archived===value} onClick={()=>{filter(value);fail("");notify(false);}}>
@@ -101,9 +119,19 @@ export function SupplierPeople({organization,expectedUser,record,writable,busy,l
           {facilities && input("code","facilityCode",80,true)}
           {input("name",facilities?"facilityName":"personName",200,true)}
           {facilities ? <>
+            {book.locations.some(l=>!l.archived)&&<label>{t("copy18")}<select defaultValue="" onChange={e=>{
+              const src=book.locations.find(l=>l.id===e.target.value);
+              if(src)for(const k of ["address","postcode","city","country","latitude","longitude"] as const){
+                const input=e.target.form?.elements.namedItem(k) as HTMLInputElement;
+                if(input)input.value=src[k]??"";
+              }
+            }}><option value="">—</option>{book.locations.filter(l=>!l.archived).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>}
+            {input("postcode","field_postcode",20)}
             {input("address","facilityAddress",300)}
             {input("city","facilityCity",120)}
             {input("country","facilityCountry",100)}
+            {input("latitude","latitude18",24)}
+            {input("longitude","longitude18",24)}
           </> : <>
             <label>{t("personScope")}
               <select name="location" defaultValue={selected && "location" in selected ? selected.location ?? "" : ""}>
@@ -111,6 +139,10 @@ export function SupplierPeople({organization,expectedUser,record,writable,busy,l
                 {book.locations.filter(l=>!l.archived).map(l=><option key={l.id} value={l.id}>{l.code} · {l.name}</option>)}
               </select>
             </label>
+            <label>{t("function18")}<select name="icon" defaultValue={selected&&"icon" in selected?selected.icon??"":""}>
+              <option value="">—</option>{Object.keys(icons).map(k=><option key={k} value={k}>{t("job18_"+k)}</option>)}
+            </select></label>
+            {input("postcode","field_postcode",20)}
             {input("job","personJob",120)}
             {input("email","personMail",254,false,"email")}
             {input("phone","personPhone",50,false,"tel")}
@@ -126,14 +158,15 @@ export function SupplierPeople({organization,expectedUser,record,writable,busy,l
         </button>)}
       {facilities ? book.locations.filter(l=>l.archived===archived).map(l=><div className="people-card" key={l.id}>
         <strong>{l.code} · {l.name}</strong>
-        <span>{[l.address,l.city,l.country].filter(Boolean).join(", ")}</span>
+        <span>{[l.address,l.postcode,l.city,l.country].filter(Boolean).join(", ")}</span>
         {controls(l)}
       </div>) : book.contacts.filter(c=>c.archived===archived).map(c=>{
+        const Icon=icons[c.icon as keyof typeof icons];
         const site = book.locations.find(l=>l.id===c.location);
         return <div className="people-card" key={c.id}>
           <small>{site ? site.code+" · "+site.name : t("allFacilities")}</small>
-          <strong>{c.name}{c.job && " · "+c.job}</strong>
-          <span>{[c.email,c.phone].filter(Boolean).join(" · ")}</span>
+          <strong>{Icon&&<Icon size={16} aria-label={t("job18_"+c.icon)}/>} {c.name}{c.job && " · "+c.job}</strong>
+          <span>{[c.email,c.phone,c.postcode||site?.postcode].filter(Boolean).join(" · ")}</span>
           {controls(c)}
         </div>;
       })}

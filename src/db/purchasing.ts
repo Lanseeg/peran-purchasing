@@ -95,10 +95,16 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     select to_char(ordered_on,'YYYY-MM') as month,iso as currency,round(sum(cost),6)::text as amount,
       count(distinct po)::int as orders,count(*)::int as lines
     from priced group by 1,2 order by 1,2`:[];
-  // Catalogue links are independent of historical orders and can have zero spend.
+  // Observed orders complement explicit catalogue links without approving a source.
   const linked = focus && !demo ? await tx<{code:string;name:string;archived:boolean}[]>`
     select distinct ${focus.kind==="item" ? tx`s.code,s.name,s.archived` : tx`i.code,i.name,i.archived`}
-    from peran.supplier_items l join peran.items i on i.id=l.item_id and i.organization_id=l.organization_id
+    from (
+      select organization_id,item_id,supplier_id from peran.supplier_items where organization_id=${org}
+      union all
+      select o.organization_id,x.item_id,o.supplier_id from peran.purchase_orders o
+      join peran.purchase_order_lines x on x.organization_id=o.organization_id and x.order_id=o.id
+      where o.organization_id=${org} and not x.is_deleted and x.item_id is not null
+    ) l join peran.items i on i.id=l.item_id and i.organization_id=l.organization_id
     join peran.suppliers s on s.id=l.supplier_id and s.organization_id=l.organization_id
     where l.organization_id=${org} and ${focus.kind==="item" ? tx`i.code=${focus.code}` : tx`s.code=${focus.code}`}
     order by code` : [];

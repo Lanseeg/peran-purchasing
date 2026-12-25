@@ -33,13 +33,14 @@ export async function review(tx:TransactionSql, org:string, code:string, year:nu
       where organization_id=${org} and kind='budget' and base_currency='EUR' and period_start=make_date(${year},1,1)
       order by quote_currency,recorded_at desc
     ), totals as (
-      select o.supplier_id=${s.id} own,o.currency,sum(l.net_amount) amount,count(*) n
+      select o.supplier_id=${s.id} own,o.currency,sum(l.net_amount) amount,count(*) n,
+        case when count(l.erp_fields->>'eur')=count(*) then sum((l.erp_fields->>'eur')::numeric) end exported
       from peran.purchase_orders o join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
       where o.organization_id=${org} and not l.is_deleted and o.ordered_on>=make_date(${year},1,1)
         and o.ordered_on<make_date(${year+1},1,1) group by 1,2
     ), valued as (
       select own,n,case when currency=${target} then amount else
-        amount/(case when currency='EUR' then 1 else r.rate end)*(case when ${target}::text='EUR' then 1 else d.rate end) end v
+        coalesce(exported,amount/(case when currency='EUR' then 1 else r.rate end))*(case when ${target}::text='EUR' then 1 else d.rate end) end v
       from totals left join rates r on r.quote_currency=currency left join rates d on d.quote_currency=${target}
     ), agg as (
       select coalesce(sum(n) filter(where own),0)::int lines,count(*) filter(where v is null)::int missing,
@@ -55,7 +56,10 @@ export async function review(tx:TransactionSql, org:string, code:string, year:nu
     select distinct extract(year from ordered_on)::int as year from peran.purchase_orders
       where organization_id=${org} and supplier_id=${s.id}
     union select fiscal_year from peran.supplier_reviews where organization_id=${org} and supplier_id=${s.id}`;
-  return {assessment,stats,erp,years:years.map(row=>row.year)};
+  const [last]=await tx`select extract(year from max(o.ordered_on))::int as year from peran.purchase_orders o
+    where o.organization_id=${org} and o.supplier_id=${s.id} and exists(select from peran.purchase_order_lines l
+      where l.organization_id=o.organization_id and l.order_id=o.id and not l.is_deleted)`;
+  return {assessment,stats,erp,latest:last.year as number|null,years:years.map(row=>row.year)};
 }
 
 export type ReviewRow={code:string;name:string;grades:string;previous:string|null};

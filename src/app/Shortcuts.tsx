@@ -87,7 +87,7 @@ export function Shortcuts({workspace,storage,floating,opened,open,reset,favorite
       e.preventDefault();
       show({x:Math.max(0,Math.min(e.clientX,window.innerWidth-246)),y:Math.max(0,Math.min(e.clientY,window.innerHeight-126))});
     }}>
-    {keys.filter(k=>workspace||k!=="reviews").map(key=>{
+    {keys.filter(k=>workspace||(k!=="reviews"&&k!=="technical")).map(key=>{
       const Icon=modules[key].Icon;
       const p=ghost?.key===key?ghost:layout[key]!;
       return <button key={key} data-app={key} aria-pressed={opened.includes(key)}

@@ -1,8 +1,8 @@
 import type { TransactionSql } from "postgres";
 
 type Entry = {id:string;archived:boolean;revision:number};
-type Location = Entry & {code:string;name:string;address:string|null;city:string|null;country:string|null};
-type Contact = Entry & {name:string;job:string|null;email:string|null;phone:string|null;location:string|null};
+type Location = Entry & {code:string;name:string;address:string|null;city:string|null;postcode:string|null;latitude:string|null;longitude:string|null;country:string|null};
+type Contact = Entry & {name:string;icon:string|null;postcode:string|null;job:string|null;email:string|null;phone:string|null;location:string|null};
 export type Details = {locations:Location[];contacts:Contact[]};
 
 function field(raw:unknown, limit:number) {
@@ -37,21 +37,25 @@ export async function partners(tx:TransactionSql, org:string, code:unknown, revi
       if (!creating && operation !== "edit") throw Error("INVALID_ENTRY");
       const name = field(change.name,200);
       if (!name) throw Error("INVALID_ENTRY");
+      const postcode=field(change.postcode,20);
       if (change.kind === "location") {
+        const lat=field(change.latitude,24)?.replace(",",".")??null;
+        const lon=field(change.longitude,24)?.replace(",",".")??null;
+        if((lat===null)!==(lon===null)||[lat,lon].some((v,i)=>v!==null&&(!/^-?\d+(\.\d+)?$/.test(v)||Math.abs(+v)>(i?180:90))))throw Error("INVALID_ENTRY");
         const address = field(change.address,300);
         const city = field(change.city,120);
         const country = field(change.country,100);
         if (!creating) {
           const [row] = await tx`update peran.supplier_locations set name=${name},
-            address=${address},city=${city},country=${country}
+            postcode=${postcode},latitude=${lat},longitude=${lon},address=${address},city=${city},country=${country}
             where ${target} and not archived returning id`;
           if (!row) throw Error("STALE_ENTRY");
         } else {
           const key = field(change.code,80);
           if (!key) throw Error("INVALID_ENTRY");
           const [created] = await tx`insert into peran.supplier_locations
-            (organization_id,supplier_id,code,name,address,city,country)
-            values (${org},${s.id},${key},${name},${address},${city},${country})
+            (organization_id,supplier_id,code,name,address,city,country,postcode,latitude,longitude)
+            values (${org},${s.id},${key},${name},${address},${city},${country},${postcode},${lat},${lon})
             on conflict (organization_id,supplier_id,code) do nothing returning id`;
           if (!created) throw Error("DUPLICATE_ENTRY");
         }
@@ -69,23 +73,25 @@ export async function partners(tx:TransactionSql, org:string, code:unknown, revi
           and lower(email) is not distinct from lower(${email}::text)
           and phone is not distinct from ${phone}::text limit 1`;
         if (duplicate) throw Error("DUPLICATE_ENTRY");
+        const icon=field(change.icon,20);
+        if(icon&&!["finance","logistics","sales","quality","methods","technical","legal"].includes(icon))throw Error("INVALID_ENTRY");
         const job = field(change.job,120);
         if (!creating) {
           const [row] = await tx`update peran.supplier_contacts set name=${name},job_title=${job},
-            email=${email},phone=${phone},location_id=${location}
+            function_icon=${icon},postcode=${postcode},email=${email},phone=${phone},location_id=${location}
             where ${target} and not archived returning id`;
           if (!row) throw Error("STALE_ENTRY");
         } else {
           await tx`insert into peran.supplier_contacts
-            (organization_id,supplier_id,name,location_id,job_title,email,phone)
-            values (${org},${s.id},${name},${location},${job},${email},${phone})`;
+            (organization_id,supplier_id,name,location_id,job_title,email,phone,postcode,function_icon)
+            values (${org},${s.id},${name},${location},${job},${email},${phone},${postcode},${icon})`;
         }
       }
     }
   }
-  const locations = await tx<Location[]>`select id,archived,revision,code,name,address,city,country
+  const locations = await tx<Location[]>`select id,archived,revision,code,name,address,city,country,postcode,latitude::text,longitude::text
     from peran.supplier_locations where organization_id=${org} and supplier_id=${s.id} order by code`;
-  const contacts = await tx<Contact[]>`select id,archived,revision,name,job_title as job,email,phone,location_id as location
+  const contacts = await tx<Contact[]>`select id,archived,revision,name,postcode,function_icon as icon,job_title as job,email,phone,location_id as location
     from peran.supplier_contacts where organization_id=${org} and supplier_id=${s.id} order by name,id`;
   return {locations,contacts};
 }

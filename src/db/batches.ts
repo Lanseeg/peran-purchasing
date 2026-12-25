@@ -23,7 +23,7 @@ function money(n:bigint){
   return (n<BigInt(0)?"-":"")+s.slice(0,-6)+"."+s.slice(-6);
 }
 const invalid=(why="invalid"):never=>{throw Error(why);};
-const attributes=["street","postcode","city","country","phone","email","vat","terms","incoterm","industry"] as const;
+const attributes=["siren","siret","street","postcode","city","country","phone","email","vat","terms","incoterm","industry"] as const;
 const columns:Partial<Record<Table,string[]>>={
   purchase_order_lines:["quantity","net_amount","net_price","price_unit","price_uom","source_as_of","department_code","item_id","is_deleted","erp_fields"],
   supplier_erp:[...attributes,"observed_at"],
@@ -82,6 +82,7 @@ async function undo(tx:Tx,org:string,user:string,id:string){
     }
     // Compare old journal entries using the defaults introduced by 12B.
     const extra=table==="items"?tx`'{"archived":false}'::jsonb`:
+      table==="supplier_erp"?tx`\'{"siren":null,"siret":null}\'::jsonb`:
       table==="purchase_order_lines"?tx`'{"erp_fields":{}}'::jsonb`:tx`'{}'::jsonb`;
     const match=tx`jsonb_to_recordset(${JSON.stringify(all)}::text::jsonb) e(id uuid,before text,after text)`;
     const deleted=await tx`delete from ${target} t using ${match}
@@ -175,6 +176,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     const prior=previous.get(v.vendor);
     const values:Values={observed_at:stamp.toISOString()};
     for(const k of attributes) values[k]=v[k]??prior?.[k]??null;
+    if(values.siren&&values.siret&&!String(values.siret).startsWith(String(values.siren))){issue(n,"conflict");return;}
     const changed=attributes.filter(k=>values[k]!== (prior?.[k]??null));
     if(!changed.length) return;
     const note=notes[notes.length-1];
@@ -355,7 +357,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       }
     }
     const extras:Record<string,string>={...line?.erp_fields};
-    const stored=["docType","docCategory","purchOrg","buyerGroup","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
+    const stored=["siren","siret","vat","street","city","country","postcode","docType","docCategory","purchOrg","buyerGroup","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
     for(const k of stored)if(p.map.includes(k)){
       if(v[k])extras[k]=v[k]!;else delete extras[k];
     }

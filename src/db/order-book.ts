@@ -15,7 +15,7 @@ export type OrderFilter = {
 type Line = {
   convertedAmount:string|null;
   department:string;id:string;source:string;number:string;line:number;date:string;supplier:string;vendor:string;
-  site:string;raw:string|null;description:string|null;code:string|null;name:string|null;
+  archived:boolean|null;site:string;raw:string|null;description:string|null;code:string|null;name:string|null;
   qty:string;unit:string;amount:string;currency:string;price:string|null;per:number|null;uom:string|null;
   state:ReceiptState;remaining:string|null;excess:string|null;
   reason:string|null;revision:number|null;impact:string|null;percent:string|null;
@@ -238,7 +238,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
         case when receipt.state<>'review' then greatest(net.received-l.quantity,0)::text end excess,
         coalesce(l.department_code,'') department,l.id,o.source_key as source,o.order_number as number,l.line_no as line,
         to_char(o.ordered_on,'YYYY-MM-DD') as date,s.code as vendor,s.name as supplier,
-        p.code as site,l.source_item as raw,l.description,i.code,i.name,
+        p.code as site,l.source_item as raw,l.description,i.code,i.name,i.archived,
         round(${convertedAmount},2)::text as "convertedAmount",
         l.quantity::text qty,l.order_unit as unit,l.net_amount::text amount,o.currency,
         l.net_price::text price,l.price_unit as per,l.price_uom as uom

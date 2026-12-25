@@ -21,6 +21,7 @@ export function useReviewChanges(refresh:()=>void){
 
 export function SupplierReview(props:Props){
   const {t,i18n}=useTranslation();
+  const [manual,choose]=useState(false);
   const [year,setYear]=useState(()=>props.campaign??new Date().getFullYear());
   const [data,setData]=useState<Insights>();
   const [draft,setDraft]=useState<Assessment>();
@@ -32,13 +33,15 @@ export function SupplierReview(props:Props){
     const controller=new AbortController();
     setData(undefined);setDraft(undefined);tell("");
     request({code,organization,expectedUser},year,undefined,controller.signal)
-      .then(result=>{if(!controller.signal.aborted)setData(result);})
+      .then(result=>{if(controller.signal.aborted)return;
+        if(!manual&&!props.campaign&&!result.stats.lines&&result.latest&&result.latest>=1900&&result.latest<=2200&&result.latest!==year)setYear(result.latest);
+        else setData(result);})
       .catch(()=>{if(!controller.signal.aborted)tell("orgUnavailable");});
     return ()=>controller.abort();
-  },[year,code,organization,expectedUser,retry]);
+  },[year,code,organization,expectedUser,retry,manual,props.campaign]);
   if(!data) return message?<button onClick={()=>reload(v=>v+1)}>{t(message)} · {t("refreshData")}</button>:
     <div role="status" className="wait-zone">{t("poLoading")}</div>;
-  const {assessment:a,stats:s,erp}=data;
+  const {assessment:a,stats:s}=data;
   const form=draft??a;
   const disabled=pending || props.busy;
   const fmt=(n:string|null,suffix:string)=>n===null?"—":Number(n).toLocaleString(i18n.language,{maximumFractionDigits:3})+" "+suffix;
@@ -60,7 +63,7 @@ export function SupplierReview(props:Props){
   }
   return <section className="supplier-review">
     <div className="review-top"><strong>{t("relation")}</strong>
-      <select aria-label={t("annualYear")} value={year} disabled={disabled||!!draft||props.campaign!==undefined} onChange={e=>setYear(+e.target.value)}>
+      <select aria-label={t("annualYear")} value={year} disabled={disabled||!!draft||props.campaign!==undefined} onChange={e=>{choose(true);setYear(+e.target.value);}}>
         {years.map(y=><option key={y}>{y}</option>)}
       </select>
     </div>
@@ -71,7 +74,7 @@ export function SupplierReview(props:Props){
         [t("rating"),score(a.grades)===null?"—":score(a.grades)+" %"]].map(([label,value])=>
         <div key={label}><small>{label}</small><b>{value}</b></div>)}
     </div>
-    <small>{t("relationHint")}</small>
+    <small>{t("relation18")}</small>
     {s.missing>0 && <strong>{t("missingFX")}</strong>}
     {Number(s.dependency)>100 && <strong>{t("checkSales")}</strong>}
     {message && <small role="status">{t(message)}</small>}
@@ -107,10 +110,6 @@ export function SupplierReview(props:Props){
       <button disabled={disabled} onClick={()=>{setDraft(undefined);props.onDraft?.(false);tell("");reload(v=>v+1);}}>{t("cancel")}</button>
       <button disabled={disabled} className="primary save-review" onClick={save}>{t("saveEntry")}</button>
     </div>}
-    {erp.map(row=><details key={JSON.stringify([row.source_key,row.site,row.external_code])}>
-      <summary>ERP · {row.source_key} / {row.site} · {row.external_code} · {row.observed}</summary>
-      {Object.entries(row).filter(([k,v])=>v && !["source_key","site","external_code","observed"].includes(k))
-        .map(([k,v])=><div className="grade-row" key={k}><span>{t("field_"+k)}</span><b>{v}</b></div>)}
-    </details>)}
+
   </section>;
 }

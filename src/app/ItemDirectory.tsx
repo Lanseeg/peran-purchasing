@@ -1,3 +1,4 @@
+import {ItemSpecs} from "./CardMetrics";
 import {More,useDirectory,useListPosition} from "./Progressive";
 import { DeskTools, SpendView, StarButton } from "./DeskTools";
 import { Sourcing } from "./Sourcing";
@@ -89,6 +90,7 @@ export function ItemDirectory({data,busy,actions}:{data:Overview;busy:boolean;ac
         actions.save && !current?.archived && <button className="primary" disabled={busy} type="submit">{t("saveEntry")}</button>}
       {actions.save && <button type="button" disabled={busy} onClick={()=>show()}>{t("cancel")}</button>}
     </form>
+    {current&&<ItemSpecs key={current.id} item={current.id} writable={!!actions.save&&!current.archived}/>}
     {current && <SpendView focus={{kind:"item",code:current.code}}/>}
     {current && <Sourcing key={actions.expectedUser} side="item" code={current.code}
       organization={data.id} expectedUser={actions.expectedUser} writable={!!actions.save&&!current.archived}

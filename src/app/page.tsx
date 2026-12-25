@@ -190,7 +190,7 @@ function App() {
     if (!workspace || authBusy) return;
     const {kind,code} = entry;
     const error = kind==="item"
-      ? await session.request("workspace",undefined,undefined,undefined,{query:code,scope:"",page:1})
+      ? await session.request("workspace",undefined,undefined,undefined,{query:code,scope:"",page:1,archived})
       : await session.request("workspace",undefined,undefined,{query:code,archived,page:1});
     if (error) return;
     cancel();visit(kind,code);
@@ -383,7 +383,7 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
-                      <small>{workspace ? t(k==="spend" && canCreate ? "spExplore" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
+                      <small>{workspace ? t(k==="spend" && canCreate ? "spExplore" : k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}

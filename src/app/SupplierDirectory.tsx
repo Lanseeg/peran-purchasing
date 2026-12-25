@@ -1,3 +1,4 @@
+import {SupplierMetrics,SupplierQualifications} from "./CardMetrics";
 import {More,useDirectory,useListPosition} from "./Progressive";
 import {SupplierReview} from "./SupplierReview";
 import { DeskTools, SpendView, StarButton } from "./DeskTools";
@@ -60,13 +61,14 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
     return <section ref={panel} className="supplier-detail">
       <button disabled={busy} onClick={reset}><ChevronLeft size={17}/>{t("supplier")}</button>
       <small>{record.code} · {t(record.archived ? "archivedSup" : "activeSup")}</small>
-      <h2>{record.name}</h2>
-      {!stale && !operation && <SupplierPeople key={expectedUser} record={record}
+      {(stale||operation)&&<h2>{record.name}</h2>}
+      {!stale && !operation && <SupplierPeople key={record.code+expectedUser} record={record}
         organization={organization} expectedUser={expectedUser} writable={!!edit} busy={busy} lock={lock}/>}
       <div className="supplier-stats">
         <span>{t("linkedItems")} <b>{record.articles}</b></span>
         <span>{t("linkedOrders")} <b>{record.orders}</b></span>
       </div>
+      {!stale&&!operation&&<><SupplierMetrics key={record.code} code={record.code}/><SupplierQualifications code={record.code}/></>}
       {!stale && !operation && <SupplierReview key={JSON.stringify([expectedUser,record.code])}
         organization={organization} expectedUser={expectedUser} code={record.code} writable={!!edit&&!record.archived} busy={busy}/>}
       {!stale && !operation && <SpendView focus={{kind:"supplier",code:record.code}}/>}
@@ -94,6 +96,7 @@ export function SupplierDirectory({data, actions}: {data: Overview["supplier"]; 
     </section>;
   }
   return <section ref={panel} className="supplier-directory">
+    {!filter.archived&&!filter.query&&<SupplierMetrics/>}
     <form onSubmit={e=>{e.preventDefault();find({query:query.trim()});}}>
       <input aria-label={t("searchSup")} placeholder={t("searchSup")} maxLength={200}
         value={query} onChange={e=>type(e.target.value)} />

@@ -1,3 +1,5 @@
+import {testCards} from "./cards.mts";
+import {technical} from "../src/db/technical.ts";
 import {testAdministration} from "./administration.mts";
 import {breakdown} from "../src/db/erp-breakdown.ts";
 import {testBatches} from "./batches.mts";
@@ -491,6 +493,7 @@ try {
     await tx`reset role`;
     await tx.unsafe(readFileSync("supabase/migrations/20261218133321_peran_supplier_locations.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261218135013_peran_directory_updates.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261225152900_peran_supplier_locations.sql","utf8")).simple();
     await myOrganizations(tx,u.id);
     const facility = {kind:"location",code:"0007",name:"Workshop"};
     const book = await partners(tx,a.id,"0001",4,facility);
@@ -816,6 +819,32 @@ try {
     await tx`reset role`;
     await tx.unsafe(readFileSync("supabase/migrations/20261222231639_peran_supplier_insights.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261223234034_peran_spend_rules.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261225090000_peran_technical_documents.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261225091000_peran_technical_qualifications.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261225153000_peran_supplier_cards.sql","utf8")).simple();
+    {
+      await myOrganizations(tx,admin.id);
+      const input={operation:"create",kind:"customer",code:"ST-24",issuer:"Test",edition:"A",title:"Test",scope:"",link:""};
+      const {documents:[doc],suppliers}=await technical(tx,a.id,input);
+      const replace={...input,operation:"replace",id:doc.id};
+      await assert.rejects(tx.savepoint(t=>technical(t,a.id,replace)),{code:"23505"});
+      assert.equal((await technical(tx,a.id)).documents[0].archived,false);
+      const q={operation:"qualify",supplier:suppliers.find(s=>!s.archived)!.id,document:doc.id,kind:"material",
+        scope:"7075",decision:"approved",evidence:"CERT",notes:"",starts:"2026-03-01",expires:"2027-03-01"};
+      const {records:[first]}=await technical(tx,a.id,q);
+      const renewal={...q,decision:"blocked",previous:first.id};
+      assert.equal((await technical(tx,a.id,renewal)).records.length,2);
+      await assert.rejects(tx.savepoint(t=>technical(t,a.id,renewal)),{code:"23505"});
+      await technical(tx,a.id,{...replace,edition:"B"});
+      await assert.rejects(tx.savepoint(t=>technical(t,a.id,{...q,scope:"2024"})),/TECH_CONFLICT/);
+      await identify(viewer.id);
+      assert.equal((await technical(tx,a.id)).documents.length,2);
+      await assert.rejects(tx.savepoint(t=>technical(t,a.id,{...input,code:"Viewer"})),{code:"42501"});
+      await identify(v.id);
+      assert.equal((await technical(tx,a.id)).records.length,0);
+      assert.equal((await technical(tx,a.id)).documents.length,0);
+      await tx`reset role`;
+    }
     await testBatches(tx,a.id,admin.id,viewer.id);
     await myOrganizations(tx,admin.id);
     {
@@ -837,6 +866,8 @@ try {
     }
     await tx`reset role`;
     await testAdministration(tx,a.id,admin.id);
+    await tx`reset role`;
+    await testCards(tx,admin.id);
     throw rollback;
   });
 } catch (e) {

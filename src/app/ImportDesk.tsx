@@ -138,10 +138,11 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       <label>{t("erpSite")}<input disabled={!!current} value={site} placeholder="B2" maxLength={60} onChange={e=>plant(e.target.value)}/></label>
       <label>{t("erpSource")}<input disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/></label>
       <label>{t("erpDoc")}<select disabled={!!current} value={kind} onChange={e=>report(e.target.value as Kind)}>
-        <option value="">—</option>{kinds.map(k=><option key={k} value={k}>{t("doc_"+k)}</option>)}
+        <option value="">—</option>{kinds.map(k=><option key={k} value={k}>{t(k==="suppliers"?"sapMaster":"doc_"+k)}</option>)}
       </select></label>
       <label>{t("erpVariant")}<input disabled={!!current} placeholder="ME80FN" value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
     </div>
+    {kind==="suppliers"&&<aside>{t("masterGuide")}</aside>}
     {kind==="orders" && <aside>{t("sapMulti")}</aside>}
     {diff.ambiguous && <small role="alert">{t("erpAmbiguous")}</small>}
     {clash && <small role="alert">{t("erpClash")}</small>}
