@@ -1,4 +1,5 @@
 "use client";
+import {ErpGlossary} from "./ErpGlossary";
 import {Budget} from "./SpendDetails";
 import { useState, useEffect, useRef } from "react";
 import { I18nextProvider, useTranslation } from "react-i18next";
@@ -466,7 +467,7 @@ function App() {
           e.target.value = "";
         }}
       />
-      <dialog className={popup==="erpDesk"?"erp-dialog":""} ref={dialog}
+      <dialog className={popup==="erpDesk"?"erp-dialog":popup==="help"?"pp-help-dialog":popup==="settings"&&identity?"pp-settings-dialog":""} ref={dialog}
         onPointerDown={e=>{pressedOutside.current=outside(e);}}
         onClick={e=>{
           const dismiss=pressedOutside.current && outside(e);
@@ -496,10 +497,14 @@ function App() {
         </div> : popup==="busy" ? <div className="wait-zone" role="status">{t("busy")}</div> :
         popup === "settings" ? (
           <>
-            {identity && <AuthPanel session={session}/>}
+            {identity && <AuthPanel session={session}>
+              {workspace && <><small>{t("moneyHelp")}</small>
+                <Budget key={workspace.id} organization={workspace.id} expectedUser={identity.id}
+                  refresh={()=>void session.request("workspace")}/></>}
+            </AuthPanel>}
             {active && (
               <button
-                className="primary"
+                className="primary pp-arrange"
                 onClick={() => {
                   resetApps();
                   desk.reset();
@@ -511,9 +516,6 @@ function App() {
                 {t("arrange")}
               </button>
             )}
-            {workspace && identity && <><p>{t("moneyHelp")}</p>
-              <Budget key={workspace.id} organization={workspace.id} expectedUser={identity.id}
-                refresh={()=>void session.request("workspace")}/></>}
             {!identity && <><p>{t("language")}</p>
             {languageSelect}
             <p>{t("theme")}</p>
@@ -538,7 +540,7 @@ function App() {
             </button>
           </>
         ) : popup === "help" && workspace ? (
-          <p>{t("workspaceHelp")}</p>
+          <><ErpGlossary/><p>{t("workspaceHelp")}</p></>
         ) : popup === "help" || popup === "tools" ? (
           <>
             {error && (
@@ -548,7 +550,7 @@ function App() {
                   : t(error === "format" ? "error" : error)}
               </p>
             )}
-            {popup === "help" && <p>{t("how")}</p>}
+            {popup === "help" && <><ErpGlossary/><p>{t("how")}</p></>}
             <p>{t("info")}</p>
             <b>{t("columns")}</b>
             <p>{t("local")}</p>

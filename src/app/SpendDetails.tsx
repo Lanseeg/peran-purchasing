@@ -105,6 +105,14 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
   const amount=(text:string)=>Number(text).toLocaleString(i18n.language,{maximumFractionDigits:2})+" "+iso;
   function filter(g?:typeof group){pick(g);show(0);select("");fail(false);}
   return <section className="pp-lines">
+    {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
+    {data?.rules&&<details className="pp-rules"><summary>{t("spRules")} · {data.rules.length}</summary>
+      {!data.rules.length&&<p>{t("spNoRules")}</p>}
+      <div>{data.rules.map(r=><p key={r.id}>{r.automatic && <strong>{t("sapAutomatic")} · </strong>}{r.source} · {r.group} → {labels.find(n=>n.id===r.leaf)?.name}
+        {data.writable&&<button disabled={busy} onClick={async()=>{
+          if(window.confirm(t("spRemove")+" · "+r.group+" ?")&&await load({kind:"remove",id:r.id}))refresh();
+        }}>{t("spRemove")}</button>}</p>)}</div>
+    </details>}
     {props.unclassified&&<>
       <p>{t("spNone")}</p>
       {data&&(!data.writable||!group||field!=="materialGroup")&&<small>{t(data.writable?"spGuide":"spViewer")}</small>}
@@ -157,12 +165,5 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
       {(error||(page+1)*25<count)&&<More shown={report.details.length} total={count} disabled={loading} error={error}
         load={()=>{wait(true);if(error)reload(v=>v+1);else show(page+1);}}/>}
     </>}
-    {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
-    {!!data?.rules?.length&&<details><summary>{t("spRules")} · {data.rules.length}</summary>
-      {data.rules.map(r=><p key={r.id}>{r.automatic && <strong>{t("sapAutomatic")} · </strong>}{r.source} · {r.group} → {labels.find(n=>n.id===r.leaf)?.name}
-        {data.writable&&<button disabled={busy} onClick={async()=>{
-          if(window.confirm(t("spRemove")+" · "+r.group+" ?")&&await load({kind:"remove",id:r.id}))refresh();
-        }}>{t("spRemove")}</button>}</p>)}
-    </details>}
   </section>;
 }

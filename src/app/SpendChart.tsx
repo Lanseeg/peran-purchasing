@@ -11,14 +11,14 @@ import {palette,type ChartProps} from "./Chart";
 use([PieChart,BarChart,LineChart,TooltipComponent,GridComponent,DataZoomComponent,MarkLineComponent,UniversalTransition,CanvasRenderer]);
 const bands:Record<string,string>={A:"#ec8944",B:"#39b6aa",C:"#8c91e5"};
 
-export default function SpendChart({rows,mode,format,title,visit}:ChartProps){
+export default function SpendChart({rows,mode,format,title,visit,integer}:ChartProps){
   const host=useRef<HTMLDivElement>(null);
   const [wide,setWide]=useState(false);
   const instance=useRef<ECharts|null>(null);
   const {light,animations}=useContext(Display);
   const {i18n}=useTranslation();
   const lang=i18n.language;
-  const abc=mode==="pareto",matrix=mode==="matrix";
+  const trend=mode==="trend",abc=mode==="pareto",matrix=mode==="matrix";
   // A signed balance has no meaningful angle. Keep every value visible on a signed axis.
   const pie=mode==="split"&&rows.length<=28&&rows.every(r=>r.value>=0)&&rows.some(r=>r.value>0);
   useEffect(()=>{
@@ -50,7 +50,10 @@ export default function SpendChart({rows,mode,format,title,visit}:ChartProps){
       ...(pie&&i>=6?{label:{show:false},labelLine:{show:false}}:{}),
       itemStyle:{color:r.color??(r.band?bands[r.band]:palette[r.index%palette.length])}}));
     const common={id:"spend",universalTransition:true,data,emphasis:{focus:"self"}};
-    const series=pie?[{...common,type:"pie",radius:["48%","79%"],padAngle:1.2,
+    const series=trend?[{...common,type:"line",symbol:"circle",symbolSize:8,showAllSymbol:"auto",
+      lineStyle:{width:3,color:"#3cbcb2"},itemStyle:{color:"#3cbcb2"},
+      areaStyle:{color:{type:"linear",x:0,y:0,x2:0,y2:1,colorStops:[
+        {offset:0,color:"rgba(60,188,178,.34)"},{offset:1,color:"rgba(60,188,178,.02)"}]}}}]:pie?[{...common,type:"pie",radius:["48%","79%"],padAngle:1.2,
       label:{show:wide,color,fontSize:12,overflow:"truncate",width:155,
         formatter:({dataIndex,percent}:{dataIndex:number;percent:number})=>
           dataIndex<6?clean(rows[dataIndex].label).slice(0,18)+" · "+pct(percent):""},
@@ -69,20 +72,22 @@ export default function SpendChart({rows,mode,format,title,visit}:ChartProps){
     const draw=()=>chart.setOption({
       animation:animations&&!media.matches,animationDuration:420,animationDurationUpdate:470,animationEasingUpdate:"cubicInOut",
       grid:pie?[]:matrix?{top:0,bottom:0,left:0,right:0}:{top:24,left:8,right:abc?12:18,bottom:zoom?54:10,containLabel:true},
-      tooltip:{renderMode:"richText",trigger:"item",confine:true,
-        formatter:(e:{dataIndex:number;seriesIndex:number;percent?:number})=>{
+      tooltip:{renderMode:"richText",trigger:trend?"axis":"item",confine:true,
+        formatter:(params:{dataIndex:number;seriesIndex:number;percent?:number}|{dataIndex:number;seriesIndex:number}[])=>{
+          const e=Array.isArray(params)?params[0]:params;
+          if(!e)return "";
           const r=rows[index(e)];
           if(!r)return "";
-          const share=r.share??e.percent;
-          return clean(r.label).slice(0,44)+"\n"+format(r.value)+(share===undefined?"":"   ·   "+pct(share))+
+          const share=r.share??("percent" in e&&typeof e.percent==="number"?e.percent:undefined);
+          return clean(r.label).slice(0,44)+"\n"+format(r.value)+(r.note?"\n"+r.note:"")+(share===undefined?"":"   ·   "+pct(share))+
             (r.cumulative===undefined?"":"\n"+r.band+"   ·   Σ "+pct(r.cumulative));
         }},
       xAxis:pie?[]:matrix?{show:false,type:"value",max:"dataMax"}:{type:"category",data:rows.map((r,i)=>abc?String(i+1):clean(r.label)),
         axisTick:{show:false},axisLine:{lineStyle},axisLabel:{color,hideOverlap:true,overflow:"truncate",width:78}},
       yAxis:pie?[]:matrix?{show:false,type:"category",data:[""]}:[
-        {type:"value",splitNumber:4,axisLabel:{color,formatter:(n:number)=>compact.format(n)},splitLine:{lineStyle}},
+        {type:"value",minInterval:integer?1:0,splitNumber:4,axisLabel:{color,formatter:(n:number)=>compact.format(n)},splitLine:{lineStyle}},
         ...(abc?[{type:"value",min:0,max:100,interval:20,axisLabel:{color,formatter:"{value}%"},splitLine:{show:false}}]:[])],
-      dataZoom:zoom?[{type:"slider",xAxisIndex:0,startValue:0,endValue:13,bottom:8,height:22,brushSelect:false,
+      dataZoom:zoom?[{type:"slider",xAxisIndex:0,startValue:0,endValue:trend?rows.length-1:13,bottom:8,height:22,brushSelect:false,
         textStyle:{color},borderColor:lineStyle.color,fillerColor:"rgba(53,180,167,.23)",showDataShadow:true}]:[],
       series
     },{replaceMerge:["series","xAxis","yAxis","grid","dataZoom"]});
@@ -94,7 +99,7 @@ export default function SpendChart({rows,mode,format,title,visit}:ChartProps){
     chart.on("click",click);
     media.addEventListener("change",draw);
     return ()=>{chart.off("click",click);media.removeEventListener("change",draw);};
-  },[rows,mode,format,visit,lang,light,animations,abc,matrix,pie,wide]);
+  },[rows,mode,format,visit,lang,light,animations,abc,matrix,pie,wide,trend,integer]);
   return <div className={"pp-chart"+(matrix?" pp-matrix":"")} role="img" aria-label={title}>
     <div ref={host}/>{pie&&<b aria-hidden>{rows.length}</b>}
   </div>;

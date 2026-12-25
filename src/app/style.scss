@@ -950,7 +950,7 @@ dialog::backdrop {
   small.demo-caption { color: var(--orange); }
   .spend-slice { display: grid; grid-template-columns: minmax(0,1fr); gap: 6px; }
   .sum-button { text-align: left; justify-content: space-between; font-size: 26px; font-weight: 800; }
-  .sum-button span { font-size: 14px; padding: 7px 10px; background: var(--panel); color: var(--orange); border-radius: 8px; }
+  .sum-button .pp-unit { font-size: 14px; padding: 7px 10px; background: var(--panel); color: var(--orange); border-radius: 8px; }
   .share-list, .source-links { max-height: 300px; overflow: auto; }
   .share-list > div { display: grid; grid-template-columns: 9px minmax(0,1fr) minmax(0,auto); align-items: center; gap: 8px; border-bottom: 1px solid var(--border); }
   .share-list i { width: 9px; height: 9px; border-radius: 50%; }
@@ -1309,4 +1309,66 @@ dialog.erp-dialog {
   .pp-member {border-top:1px solid var(--border);}
   select,button:not(.primary) {padding:10px; background:var(--bg); border:1px solid var(--border); border-radius:8px; width:100%;}
   select {min-width:0;}
+}
+
+.pp-lines details.pp-rules {
+  border:1px solid var(--border); padding:10px 12px; border-radius:9px; background:var(--bg);
+  summary { color:var(--orange); font-size:14px; }
+  >div {max-height: min(36vh,340px); overflow:auto; margin-top:8px;}
+  p {display:flex; flex-wrap:wrap; align-items:center; gap:6px; border-top:1px solid var(--border); padding:7px 0;}
+  button {margin-left:auto;}
+}
+
+dialog.pp-settings-dialog, dialog.pp-help-dialog {
+  width:min(940px,94vw); max-height:90dvh; overflow:auto;
+  padding:clamp(16px,3vw,30px);
+}
+dialog.pp-settings-dialog {
+  .pp-settings { display:grid; gap:20px; align-items:start; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); }
+  .pp-profile,.pp-preferences {display:grid; min-width:0; gap:12px; align-content:start;}
+  .pp-profile { background:var(--panel); border-radius:14px; padding:18px; }
+  .pp-profile h3 { margin:0; color:var(--orange); font-size:16px; }
+  .account-role {justify-self:start; background:var(--bg); padding:6px 10px; border-radius:7px;}
+  .personal fieldset {margin-bottom:0;}
+  .personal select {min-width:0; max-width:55%; padding:8px; border-radius:8px; background:var(--bg);}
+  .personal label {flex-wrap:wrap;}
+  .pp-budget {margin:0;}
+  .pp-admin {background:var(--card);}
+  button[value="logout"], .pp-arrange {width:fit-content; min-height:40px; padding:10px 15px; font-size:14px;}
+  button[value="logout"] { background:var(--panel); color:var(--text); border:1px solid var(--border); }
+  .pp-arrange {margin-top:14px;}
+}
+.pp-lexicon {
+  min-width:0; margin-top:16px; display:grid; grid-template-columns:minmax(0,1fr); gap:12px;
+  h3 {display:flex; gap:9px; align-items:center; font-size:17px; margin:0;}
+  h3 svg {color:var(--orange); flex-shrink:0;}
+  p {margin:0; line-height:1.55; font-size:14px;}
+  >p,footer,small {color:var(--muted);}
+  .pp-systems {display:flex; flex-wrap:wrap; gap:6px;}
+  .pp-systems button, input {padding:10px 12px; background:var(--bg); font-size:14px; border:1px solid var(--border); border-radius:9px;}
+  input {min-width:0; width:100%; cursor:text;}
+  .pp-systems button {flex:1 1 124px;}
+  .pp-systems button[aria-pressed=true] {border-color:var(--orange);color:var(--orange);}
+  .pp-terms {max-height:42dvh; overflow:auto; overscroll-behavior:contain;}
+  .pp-terms > div {display:grid; grid-template-columns:minmax(125px,28%) minmax(0,1fr); gap:12px; padding:13px 10px; border-bottom:1px solid var(--border);}
+  strong {color:var(--orange); font-size:14px;}
+  small {display:block; font-size:13px; font-weight:500; margin-top:4px;}
+  footer,footer a {display:flex; flex-wrap:wrap; align-items:center; gap:10px; font-size:13px;}
+  footer a {margin:0; color:var(--orange); gap:4px;}
+}
+.pp-erp-guide {padding:10px 12px; border-radius:10px; background:var(--panel); container-type:inline-size;}
+.pp-erp-guide > summary {cursor:pointer; font-size:14px; font-weight:650;}
+@container (max-width:520px) { .pp-lexicon .pp-terms > div {grid-template-columns:1fr; gap:6px;} }
+.pp-history {
+  display:grid; min-width:0; gap:10px; margin:8px 0 16px; padding:14px; border-radius:14px; background:var(--panel);
+  >div:not(.pp-chart) {display:flex; align-items:center; flex-wrap:wrap; justify-content:space-between; gap:8px;}
+  select { padding:8px 12px; border-radius:8px; border:1px solid var(--border); background:var(--bg); font-size:14px;}
+  output {font-size:14px; font-variant-numeric:tabular-nums;}
+  output b {color:var(--orange);}
+  small {line-height:1.5;}
+  .pp-chart {height:clamp(210px,30vh,300px);}
+}
+@media (max-width:720px) {
+  dialog.pp-settings-dialog .pp-settings,.pp-lexicon .pp-terms > div {grid-template-columns:minmax(0,1fr);}
+  .pp-lexicon .pp-terms > div {gap:6px;}
 }

@@ -128,7 +128,7 @@ export function AuthLoader(){
   </span>;
 }
 
-export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>}) {
+export function AuthPanel({session,children}:{session:ReturnType<typeof useAccount>;children?:React.ReactNode}) {
   const { t } = useTranslation();
   const {account, selected, request, issue, busy} = session;
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -142,18 +142,24 @@ export function AuthPanel({ session }: {session: ReturnType<typeof useAccount>})
   return (
     <div className="auth-panel">
       {account ? <>
-        <strong role="status">{account.email}</strong>
-        {selected ? <>
+        {selected ? <div className="pp-settings">
+          <div className="pp-profile">
+          <h3>{t("teamYou")}</h3>
+          <strong role="status">{account.email}</strong>
           <small>{t("activeOrgs")} · {account.organizations.length}</small>
           <strong>{selected.name}</strong>
           <strong className="account-role">{t("role_" + selected.role)}</strong>
           {selected.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701"&&
             <Administration key={account.id+selected.id} actor={account.id} organization={selected.id} busy={busy}
               refresh={id=>session.switchOrg(id??selected.id)}/>}
+          </div>
+          <div className="pp-preferences">
           <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
             personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
           {session.saved && <small role="status">{t("savedPersonal")}</small>}
-        </> : !issue && <p>{t("noOrganization")}</p>}
+          {children}
+          </div>
+        </div> : <><strong>{account.email}</strong>{!issue && <p>{t("noOrganization")}</p>}</>}
         <button type="button" value="logout" className="primary" disabled={busy} onClick={() => request("logout")}>{t("logout")}</button>
       </> : <form method="post" onSubmit={submit}>
         <label>{t("authEmail")}

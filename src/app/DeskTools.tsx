@@ -1,3 +1,5 @@
+import {ItemHistory} from "./ItemHistory";
+import {AnimatedNumber} from "./Indicators";
 import {palette as colors} from "./Chart";
 import dynamic from "next/dynamic";
 import {SpendDetails} from "./SpendDetails";
@@ -156,9 +158,9 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         return <section key={total.currency} className="spend-slice">
           <small>{t(abc&&byQty?"field_qty":"orderedSpend")}</small>
           <button className="sum-button" title={t("flipShare")} onClick={()=>toggle(!percent)}>
-            {amount(total.amount,total.currency)}<span>{percent?total.currency:"%"}</span>
+            <AnimatedNumber value={Number(total.amount)} format={v=>amount(String(v),total.currency)}/><span className="pp-unit">{percent?total.currency:"%"}</span>
           </button>
-          <small>{total.orders} {t("orders")} · {total.lines} {t("orderLines")}</small>
+          <small>{t("historyOrders",{count:total.orders})} · {t("historyLines",{count:total.lines})}</small>
           {!home&&<div className="pp-counts">
             <span>{t("supplier")} <b>{total.vendors}</b></span><span>{t("item")} <b>{total.items}</b></span>
             <span>{t("families")} <b>{total.families}</b></span>
@@ -167,6 +169,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           {details&&!focus&&!qty&&<SpendDetails key={body+total.currency} organization={organization} expectedUser={expectedUser}
             slice={{...slice,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
             unclassified={slice.category==="none"} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}
+          {!abc&&!details&&target?.kind==="item"&&report.history?.length>0&&
+            <ItemHistory key={target.code+total.currency} history={report.history} currency={total.currency}/>}
           {abc&&!showABC&&<small>{t(enough?"spOnly":"abcNone")}</small>}
           {!details && parts.length>1 && <Pareto quantity={byQty} key={body} split={!showABC}
             parts={parts.map((r,index)=>({index,value:Number(r.amount),label:rowLabel(r)}))}

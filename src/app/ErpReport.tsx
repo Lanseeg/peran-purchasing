@@ -1,3 +1,4 @@
+import {ErpGlossary} from "./ErpGlossary";
 import {Chart} from "./Chart";
 import {More} from "./Progressive";
 import {useEffect,useState} from "react";
@@ -53,6 +54,7 @@ function Groups({organization,expectedUser,update}:Props){
       </select>
       <input type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={e=>{search(e.target.value);more(60);}}/>
     </div>
+    <details className="pp-erp-guide"><summary>{t("lexTitle")}</summary><ErpGlossary/></details>
     {failed?<button onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:!data?<p role="status">{t("busy")}</p>:<>
       <small>{t("erpSourceTotals")}</small>
       <p><strong>{!rows.length?"—":rows.some(r=>r.eur===null)?t("erpPartial"):

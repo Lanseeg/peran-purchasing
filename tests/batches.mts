@@ -126,9 +126,11 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   const detail=await purchasing(tx,{organization:org},{focus:{kind:"item",code:part.code},basis:"erp"});
   assert.equal(Number(detail.totals[0].amount),98);
   assert.equal(detail.totals[0].currency,"EUR");
+  assert.deepEqual(detail.history.map(r=>[r.month,r.currency,+r.amount,r.orders,r.lines]),[["2026-03","EUR",98,1,1]]);
   const raw=await purchasing(tx,{organization:org},{focus:{kind:"item",code:part.code},basis:"native"});
   assert.equal(Number(raw.totals[0].amount),110);
   assert.equal(raw.totals[0].currency,"USD");
+  assert.deepEqual(raw.history.map(r=>[r.month,r.currency,+r.amount]),[["2026-03","USD",110]]);
   const tree=await segments(tx,org);
   const leaf=tree.find(n=>n.id===part.subcategory_id)!;
   const branch=tree.find(n=>n.id===leaf.parent)!;
@@ -214,6 +216,10 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   const after=await segments(tx,org);
   assert.equal(after.find(n=>n.id===automatic.leaf)!.lines,2);
   assert.equal(after.find(n=>n.id===part.subcategory_id)!.lines,4);
+  const itemHistory=await purchasing(tx,scope,{focus:{kind:"item",code:part.code},basis:"erp"});
+  assert.deepEqual(itemHistory.history.map(r=>[r.orders,r.lines,+r.amount]),[[2,3,294]]);
+  assert.equal(Number(itemHistory.totals[0].amount),Number(itemHistory.history[0].amount));
+  assert.equal((await purchasing(tx,scope,{basis:"erp"})).history.length,0);
   await tx`reset role`;
   await runBatch(tx,org,user,{undo:created});
   assert.equal((await preview(fresh)).summary.addedGroups,1);

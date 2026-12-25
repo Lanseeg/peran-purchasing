@@ -1,28 +1,32 @@
 import { Display } from "./Personal";
-import { useContext, useEffect, useRef, useState } from "react";
+import { useContext, useLayoutEffect, useRef, useState } from "react";
 
 export function Amount({ cents, format }: { cents: number; format: (n: number) => string }) {
+  return <AnimatedNumber value={cents} format={format}/>;
+}
+
+export function AnimatedNumber({value,format}:{value:number;format:(n:number)=>string}){
   const { animations } = useContext(Display);
-  const [shown, show] = useState(cents);
-  const current = useRef(cents);
-  useEffect(() => {
+  const [shown, show] = useState(value);
+  const current = useRef(0);
+  useLayoutEffect(() => {
     const start = current.current;
-    if (start === cents) return;
+    if (start === value) {show(value);return;}
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const then = performance.now();
     let frame: number;
     function tick(now: number) {
-      const t = !animations || reduced.matches ? 1 : Math.max(0, Math.min(1, (now - then) / 360));
-      current.current = Math.round(cents + (start - cents) * (1 - t) ** 3);
+      const t = !animations || reduced.matches ? 1 : Math.max(0, Math.min(1, (now - then) / 500));
+      current.current = t===1 ? value : value + (start - value) * (1 - t) ** 3;
       show(current.current);
       if (t < 1) frame = requestAnimationFrame(tick);
     }
     tick(then);
     return () => cancelAnimationFrame(frame);
-  }, [cents, animations]);
+  }, [value, animations]);
   return <span className="animated-value">
     <span aria-hidden="true">{format(shown)}</span>
-    <span className="exact-value">{format(cents)}</span>
+    <span className="exact-value">{format(value)}</span>
   </span>;
 }
 

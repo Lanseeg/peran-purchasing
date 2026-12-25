@@ -48,7 +48,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
         ${drill?tx`${dim} dimension,l.source_key src,l.id line_id,l.line_no,o.order_number,s.name vendor,
           l.description,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
         ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
-        o.id as po,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
+        o.id as po,o.ordered_on,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
       from peran.purchase_orders o
       join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
@@ -88,6 +88,13 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback,erp
     from priced group by grouping sets ((iso,fallback,erp),(iso,fallback,erp,id,name,code))
     order by iso,sum(cost) desc,name`;
+  // Match the exact currency fallback, returns and filters used by the supplier breakdown.
+  const history=focus?.kind==="item"&&!drill&&!quantity?await tx<{
+    month:string;currency:string;amount:string;orders:number;lines:number
+  }[]>`${cte}
+    select to_char(ordered_on,'YYYY-MM') as month,iso as currency,round(sum(cost),6)::text as amount,
+      count(distinct po)::int as orders,count(*)::int as lines
+    from priced group by 1,2 order by 1,2`:[];
   // Catalogue links are independent of historical orders and can have zero spend.
   const linked = focus && !demo ? await tx<{code:string;name:string;archived:boolean}[]>`
     select distinct ${focus.kind==="item" ? tx`s.code,s.name,s.archived` : tx`i.code,i.name,i.archived`}
@@ -108,5 +115,5 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       ${drill.value===undefined?tx``:tx`and coalesce(dimension,'')=${drill.value}`}
       ${drill.source?tx`and src=${drill.source}`:tx``}
     order by order_number,line_no,line_id limit 25 offset ${drill.page*25}`:[];
-  return {groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
+  return {history,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
 }
