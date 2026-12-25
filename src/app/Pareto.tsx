@@ -4,15 +4,17 @@ import {classify,type Part} from "./abc";
 import {Chart} from "./Chart";
 import {More} from "./Progressive";
 
-type Props={quantity?:boolean;parts:Part[];format:(v:number)=>string;visit:(i:number)=>void;split?:boolean};
-export function Pareto({parts,format,visit,quantity,split}:Props){
+type Props={children?:React.ReactNode;quantity?:boolean;parts:Part[];format:(v:number)=>string;visit:(i:number)=>void;split?:boolean};
+export function Pareto({parts,format,visit,quantity,split,children}:Props){
   const {t,i18n}=useTranslation();
   const [limit,more]=useState(25);
   const rows=split?[]:classify(parts);
   const percent=(n:number)=>n.toLocaleString(i18n.language,{maximumFractionDigits:1})+" %";
   const title="Pareto ABC · "+t(quantity?"field_qty":"abcSpend");
-  if(!split&&!rows.length)return <p>{t("abcNone")}</p>;
+  if(!split&&!rows.length)return <>{children}<p>{t("abcNone")}</p></>;
   return <section className="abc">
+    <Chart rows={split?parts:rows} mode={split?"split":"pareto"} title={split?t("spHome"):title} format={format} visit={visit}/>
+    {children}
     {!split&&<>
       <strong>{title}</strong>
       <div className="abc-legend">{["A","B","C"].map(b=>{
@@ -21,7 +23,6 @@ export function Pareto({parts,format,visit,quantity,split}:Props){
       })}</div>
       <small>{t("abcNote")}</small>
     </>}
-    <Chart rows={split?parts:rows} mode={split?"split":"pareto"} title={split?t("spHome"):title} format={format} visit={visit}/>
     {!split&&<>
       <small>{t("spRanking")} · {rows.length}</small>
       {rows.slice(0,limit).map((r,i)=><button key={r.index} className="abc-row" onClick={()=>visit(r.index)}>

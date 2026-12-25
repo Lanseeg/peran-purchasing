@@ -1074,12 +1074,12 @@ dialog.erp-dialog {
 }
 .abc-toggle,.local-abc summary {background:var(--bg);border-radius:8px;padding:10px;cursor:pointer;color:var(--orange);}
 .abc {display:grid;gap:8px;grid-template-columns:minmax(0,1fr);margin:10px 0;}
-.abc svg {display:block;width:100%;overflow:visible;}
+.abc > svg {display:block;width:100%;overflow:visible;}
 .abc g {cursor:pointer;}
 .abc [data-band=A] {--abc:#ec8944;}
 .abc [data-band=B] {--abc:#39b6aa;}
 .abc [data-band=C] {--abc:#8c91e5;}
-.abc rect {fill:var(--abc);}
+.abc [data-band] rect {fill:var(--abc);}
 .abc-legend,.abc .rev-actions {display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;}
 .abc-legend span,.abc-row b {border-bottom:3px solid var(--abc);padding:4px;font-size:13px;}
 .abc button.abc-row {display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;text-align:left;
@@ -1184,9 +1184,28 @@ dialog.erp-dialog .source-formats {
 }
 
 .spend-view {
-  .spend-basis { display:grid; gap:6px; padding:12px; background:var(--bg); border-radius:10px; }
-  .spend-basis label { display:flex; flex-wrap:wrap; gap:8px; align-items:center; font-weight:700; }
-  .spend-basis select { min-width:0; flex:1 1 175px; padding:9px; color:var(--text); background:var(--card); border:1px solid var(--border); border-radius:7px; }
+  .pp-controls {display:grid;grid-template-columns:minmax(0,1fr);gap:8px;container-type:inline-size;}
+  .spend-basis {
+    display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;
+    label {display:flex;align-items:center;position:relative;min-width:0;max-width:100%;}
+    label svg {position:absolute;left:10px;color:var(--orange);pointer-events:none;}
+    select {min-width:0;width:100%;height:34px;padding:0 7px 0 34px;border-radius:8px;
+      color:var(--text);background:var(--bg);border:1px solid var(--border);font-size:13px;font-weight:600;}
+    .pp-explain {width:34px;height:34px;border-radius:8px;background:var(--bg);color:var(--muted);}
+    .pp-explain:hover,.pp-explain[aria-expanded=true],small[role=status] {color:var(--orange);}
+    small {flex-basis:100%;}
+    svg {width:16px;height:16px;}
+  }
+  .pp-views {margin-inline-start:auto;}
+  @container(max-width:455px) {
+    .pp-views span {display:none;}
+    .spend-basis label {flex:1 1 152px;}
+  }
+  @container(max-width:365px) {
+    .spend-basis label {flex-basis:calc(100% - 40px);}
+    .pp-views {flex:1 1 100%;button{flex:1;}}
+    .source-tabs:not(.pp-tabs) button {flex-basis:88px;padding-inline:4px;}
+  }
   .sum-button, .share-list button:last-child, .abc-row span:last-child { font-variant-numeric:tabular-nums; overflow-wrap:normal; }
   .sum-button { flex-wrap:wrap; gap:6px; }
   .share-list button:last-child { white-space:nowrap; }
@@ -1391,7 +1410,6 @@ dialog.pp-settings-dialog {
   output {font-size:14px; font-variant-numeric:tabular-nums;}
   output b {color:var(--orange);}
   small {line-height:1.5;}
-  .pp-chart {height:clamp(210px,30vh,300px);}
 }
 @media (max-width:720px) {
   dialog.pp-settings-dialog .pp-settings,.pp-lexicon .pp-terms > div {grid-template-columns:minmax(0,1fr);}
@@ -1402,7 +1420,6 @@ dialog.pp-settings-dialog {
   .pp-flow,.pp-total {display:grid;grid-template-columns:minmax(0,1fr);gap:6px;min-width:0;}
   .pp-total {margin:5px 0;}
   .pp-views {display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
-  .pp-views strong {margin-right:auto;font-size:14px;}
   .pp-views button {background:var(--bg);border-radius:8px;min-width:34px;min-height:32px;padding:6px 9px;gap:6px;font-size:12px;}
   .pp-views [aria-pressed=true],.trail [aria-current] {color:var(--orange);box-shadow:inset 0 0 0 1px var(--orange);}
   .pp-tree {height:clamp(280px,38vh,450px);overflow:hidden;}
@@ -1458,4 +1475,24 @@ dialog.pp-settings-dialog {
     .pp-candidate .pp-scores {grid-column:1/-1;grid-row:2;justify-content:space-between;}
   }
   @container(max-width:370px){.pp-stages{grid-template-columns:1fr 1fr;}}
+}
+
+article.spend > .content:has(> .workspace > .spend-view) {overflow-anchor:none;}
+
+// Only the Spend window uses the full width under its title bar.
+article.spend > .content:has(> .workspace > .pp-overview) {
+  --sp-inset:clamp(12px,2vw,20px);
+  --sp-height:clamp(225px,39vh,410px);
+  padding:0 var(--sp-inset) 30px;
+  > .workspace {padding-top:0;}
+  .pp-overview .abc {margin-top:0;}
+  .pp-overview :is(.pp-chart,.pp-wave) {
+    width:auto;margin-inline:calc(-1 * var(--sp-inset));height:var(--sp-height);
+    border-radius:0;overflow:hidden;
+  }
+}
+main.floating article.spend > .content:has(> .workspace > .pp-overview) {
+  container-type:size;
+  scrollbar-gutter:stable;
+  .pp-overview {--sp-height:clamp(210px,min(56cqh,100cqh - 226px,78cqw),520px);}
 }

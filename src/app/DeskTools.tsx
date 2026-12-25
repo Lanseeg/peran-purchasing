@@ -6,7 +6,7 @@ import {SpendDetails} from "./SpendDetails";
 import type {Segment} from "../db/segments";
 import {ErpReport} from "./ErpReport";
 import {Kraljic} from "./KraljicMatrix";
-import {UploadCloud} from "lucide-react";
+import {Coins,Info,UploadCloud} from "lucide-react";
 import {Pareto} from "./Pareto";
 import { createContext, useContext, useEffect, useState, useRef, useLayoutEffect } from "react";
 import { Star } from "lucide-react";
@@ -48,6 +48,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   useEffect(()=>toggle(chart==="percent"),[chart]);
   const [basis,chooseBasis]=useState<NonNullable<Slice["basis"]>>(currency==="EUR"?"erp":"budget");
   useEffect(()=>chooseBasis(currency==="EUR"?"erp":"budget"),[currency,organization]);
+  const [explain,setExplain]=useState(false);
   const [unit,chooseUnit]=useState("");
   const [byQty,setQty]=useState(false);
   const [abc,chartABC]=useState(false);
@@ -61,6 +62,12 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const target = slice.focus ?? focus;
   const background=tab!=="home";
   const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,basis,focus:target,quantity:abc&&byQty}});
+  // Controls now sit below the plot. Bring the next plot into view on navigation.
+  useLayoutEffect(()=>{
+    if(focus)return;
+    const scroller=root.current?.closest("article.spend > .content");
+    if(scroller)scroller.scrollTop=0;
+  },[focus,steps,views,tab,abc,byQty,basis,unit,orders,details]);
   // Abort before the next paint, including when a breadcrumb interrupts a request.
   useLayoutEffect(()=>{
     if (background) return;
@@ -86,7 +93,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     inspect(uncoded);
     // Commit the trail immediately so even a slow request can be superseded.
     const scroller=root.current?.closest(".content");
-    if(scroller&&root.current){
+    if(focus&&scroller&&root.current){
       scroller.scrollTop+=root.current.getBoundingClientRect().top-scroller.getBoundingClientRect().top-10;
     }
     set(undefined);fail(false);navigate(next);reload(n=>n+1);
@@ -104,7 +111,10 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const enough=report?.rows.filter(r=>r.currency===selected?.currency&&Number(r.amount)>0).length??0;
   const showABC=abc&&enough>1;
   const home=!focus&&!steps.length;
-  return <section ref={root} className="spend-view" aria-busy={!background&&!report&&!failed}>
+  const warning=selected&&basis!=="native"&&(selected.fallback||(basis==="erp"&&!selected.erp));
+  const note=selected&&!background?t(basis==="native"?"spSplit":selected.erp?"spValued":
+    selected.fallback?"rateGap":basis==="erp"?"spIncomplete":"rateBasis"):null;
+  const controls=(plots?:React.ReactNode)=><div className="pp-controls">
     <div className="source-tabs pp-tabs">
       <button aria-pressed={tab==="home"&&!abc} onClick={()=>{if(qty)set(undefined);view("home");chartABC(false);setQty(false);inspect(false);if(!abc&&steps.length)go([]);}}>{t("spHome")}</button>
       {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>{
@@ -115,23 +125,20 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         <button aria-pressed={tab==="compare"} onClick={()=>{chartABC(false);setQty(false);view("compare");go([]);}}>{t("bcTitle")}</button></>}
     </div>
     {!qty&&tab!=="erp"&&<div className="spend-basis">
-      <label>{t("spBasis")}
-        <select value={basis} onChange={e=>{set(undefined);chooseUnit("");chooseBasis(e.target.value as NonNullable<Slice["basis"]>);}}>
+      <label title={t("spBasis")}>
+        <Coins size={16} aria-hidden/>
+        <select aria-label={t("spBasis")} value={basis} onChange={e=>{set(undefined);chooseUnit("");chooseBasis(e.target.value as NonNullable<Slice["basis"]>);}}>
           <option value="erp">{t("spERP")}</option>
           <option value="budget">{currency} · {t("spBudget")}</option>
           <option value="native">{t("spRaw")}</option>
         </select>
       </label>
-      {selected && tab==="home" && <small>{basis==="native"?t("spSplit"):selected.erp?t("spValued"):
-        selected.fallback?t("rateGap"):basis==="erp"?t("spIncomplete"):t("rateBasis")}</small>}
+      {note&&!warning&&<button type="button" className="pp-explain" aria-label={note} title={note}
+        aria-expanded={explain} onClick={()=>setExplain(!explain)}><Info size={16}/></button>}
+      {plots}
+      {note&&(warning||explain)&&<small role={warning?"status":undefined}>{note}</small>}
     </div>}
-    <div key={tab} className="pp-stage">
-    {tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
-     (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
-     tab==="compare"?<SupplierComparison organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
-       erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
-     tab==="kr"?<Kraljic inline erp={basis==="erp"} organization={organization}
-        expectedUser={expectedUser} currency={basis==="erp"?"EUR":currency} update={update} busy={busy} jump={jump}/>:<>
+    {!background&&<>
     {abc && <div className="source-tabs">
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
       <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} · {t("field_qty")}</button>
@@ -142,6 +149,17 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         onClick={()=>go(rank==="category"?[]:[{label:t(rank),slice:{rank}}])}>
         {t(rank==="category"?"categoryLevel":rank)}</button>)}
     </div>}
+    </>}
+  </div>;
+  return <section ref={root} className={"spend-view"+(!focus&&!steps.length&&!background&&!details?" pp-overview":"")} aria-busy={!background&&!report&&!failed}>
+    {background&&controls()}
+    <div key={tab} className="pp-stage">
+    {tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
+     (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
+     tab==="compare"?<SupplierComparison organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
+       erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
+     tab==="kr"?<Kraljic inline erp={basis==="erp"} organization={organization}
+        expectedUser={expectedUser} currency={basis==="erp"?"EUR":currency} update={update} busy={busy} jump={jump}/>:<>
     {steps.length>0 && <div className="trail">
       <button onClick={()=>go([])}>{t("portfolio")}</button>
       {steps.map((step,i)=><button key={i} aria-current={i===steps.length-1?"page":undefined} onClick={()=>go(steps.slice(0,i+1))}>› {step.label}</button>)}
@@ -169,14 +187,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         const plotted=parts.map((r,index)=>({index,value:Number(r.amount),label:rowLabel(r),
           share:denom>0&&Number(r.amount)>=0?ratio(r.amount):undefined}));
         const format=(v:number)=>amount(String(v),total.currency);
-        return <section key={total.currency} className="spend-slice">
-          {!details&&!abc&&<SpendFlow history={target?.kind==="item"?report.history:[]} currency={total.currency}
-            distribution={{rows:plotted,format,visit,preferred:views[report.kind],
-              choose:mode=>setViews(v=>({...v,[report.kind]:mode})),items:report.kind==="item",
-              title:t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind),
-              single:parts.length===1&&report.kind==="sub"}}/>}
-          {!details&&abc&&parts.length>1&&<Pareto quantity={byQty} key={body} split={!showABC}
-            parts={plotted} format={format} visit={visit}/>}
+        const summary=(plots?:React.ReactNode)=><>
           <div className="pp-total">
           <small>{t(abc&&byQty?"field_qty":"orderedSpend")}</small>
           <button className="sum-button" title={t("flipShare")} onClick={()=>toggle(!percent)}>
@@ -188,6 +199,18 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <span>{t("families")} <b>{total.families}</b></span>
           </div>}
           </div>
+          {controls(plots)}
+        </>;
+        return <section key={total.currency} className="spend-slice">
+          {details||abc&&parts.length<2?summary():abc?
+            <Pareto quantity={byQty} key={body} split={!showABC} parts={plotted} format={format} visit={visit}>
+              {summary()}
+            </Pareto>:
+            <SpendFlow summary={summary} history={target?.kind==="item"?report.history:[]} currency={total.currency}
+            distribution={{rows:plotted,format,visit,preferred:views[report.kind],
+              choose:mode=>setViews(v=>({...v,[report.kind]:mode})),items:report.kind==="item",
+              title:t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind),
+              single:parts.length===1&&report.kind==="sub"}}/>}
           {!focus&&!qty&&<button className="pp-inspect" aria-pressed={details} onClick={()=>{if(details&&slice.category==="none")go([]);else inspect(!details);}}>{t(slice.category==="none"?"spReturn":"spExplore")}</button>}
           {details&&!focus&&!qty&&<SpendDetails key={body+total.currency} organization={organization} expectedUser={expectedUser}
             slice={{...slice,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
@@ -220,6 +243,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         </button>)}</div>
       </>}
     </>}
+    {(!selected||failed)&&controls()}
     {home&&report&&!abc&&!details&&children}
     {!failed && report && (!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
     </>}

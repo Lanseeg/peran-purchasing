@@ -6,7 +6,9 @@ import {periods,type Period,type HistoryRow} from "./order-history";
 
 export type PlotMode="split"|"tree"|"bars";
 type Distribution=Pick<ChartProps,"rows"|"format"|"visit"> & {preferred?:PlotMode;choose:(mode:PlotMode)=>void;title:string;items:boolean;single:boolean};
-export function SpendFlow({history,currency,distribution:d}:{history:HistoryRow[];currency:string;distribution:Distribution}){
+export function SpendFlow({history,currency,distribution:d,summary}:{
+  history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
+}){
   const [showSuppliers,toggleSuppliers]=useState(false);
   const {t,i18n}=useTranslation();
   const [period,group]=useState<Period>("month");
@@ -32,15 +34,27 @@ export function SpendFlow({history,currency,distribution:d}:{history:HistoryRow[
   const crowded=d.rows.length>28;
   const mode=!positive?"bars":d.single?"single":preferred==="tree"?"tree":
     crowded?"bars":preferred??(d.items?"bars":"split");
-  const plots=[["split",ChartPie],["tree",LayoutPanelLeft],["bars",ChartColumn]] as const;
-  if(!trend&&!d.rows.length)return null;
+  const modes=[["split",ChartPie],["tree",LayoutPanelLeft],["bars",ChartColumn]] as const;
+  if(!trend&&!d.rows.length)return summary();
   const current=rows[index??rows.length-1]??rows[rows.length-1];
-  return <section className={trend?"pp-history":"pp-flow"}>
+  const plots=!trend&&mode!=="single"&&<div className="pp-views">
+    {modes.map(([key,Icon])=>
+      <button key={key} title={t("plot_"+key)} aria-label={t("plot_"+key)}
+        disabled={key!=="bars"&&(!positive||(key==="split"&&crowded))}
+        aria-pressed={key===mode} onClick={()=>d.choose(key)}>
+        <Icon size={16}/>{key==="tree"&&<span>{t("plot_tree")}</span>}
+      </button>)}
+  </div>;
+  return <section className="pp-flow">
+    <Chart key={trend?period+String(counts):mode} title={trend?t("historyTitle")+" · "+t(counts?"historyCount":"abcSpend"):d.title}
+      mode={trend?"trend":mode} integer={trend&&counts} rows={trend?rows:d.rows}
+      format={trend?format:d.format} visit={trend?select:d.visit}/>
+    {summary(plots)}
     {rows.length>0&&d.rows.length>1&&<div className="source-tabs">
       <button aria-pressed={trend} onClick={()=>toggleSuppliers(false)}>{t("historyShort")}</button>
       <button aria-pressed={!trend} onClick={()=>toggleSuppliers(true)}>{t("supplier")}</button>
     </div>}
-    {trend?<>
+    {trend&&<section className="pp-history">
     <div><strong>{t("historyTitle")}</strong>
       <select aria-label={t("historyPeriod")} value={period} onChange={e=>{group(e.target.value as Period);select(undefined);}}>
         {(["month","quarter","year"] as const).map(key=><option key={key} value={key}>{t("history_"+key)}</option>)}
@@ -50,26 +64,13 @@ export function SpendFlow({history,currency,distribution:d}:{history:HistoryRow[
       <button aria-pressed={!counts} onClick={()=>toggle(false)}>{t("abcSpend")} · {currency}</button>
       <button aria-pressed={counts} onClick={()=>toggle(true)}>{t("historyCount")}</button>
     </div>
-    </>:<div className="pp-views">
-      <strong>{d.title}</strong>
-      {mode!=="single"&&plots.map(([key,Icon])=>
-        <button key={key} title={t("plot_"+key)} aria-label={t("plot_"+key)}
-          disabled={key!=="bars"&&(!positive||(key==="split"&&crowded))}
-          aria-pressed={key===mode} onClick={()=>d.choose(key)}>
-          <Icon size={16}/>{key==="tree"&&<span>{t("plot_tree")}</span>}
-        </button>)}
-    </div>}
-    <Chart key={trend?period+String(counts):mode} title={trend?t("historyTitle")+" · "+t(counts?"historyCount":"abcSpend"):d.title}
-      mode={trend?"trend":mode} integer={trend&&counts} rows={trend?rows:d.rows}
-      format={trend?format:d.format} visit={trend?select:d.visit}/>
-    {trend&&<>
     <div>
       <select aria-label={t("historyInspect")} value={current.index} onChange={e=>select(+e.target.value)}>
         {rows.map(r=><option key={r.index} value={r.index}>{r.label}</option>)}
       </select>
       <output><b>{format(current.value)}</b> · {current.note}</output>
     </div>
-    <small>{t("historyNote")}</small></>}
+    <small>{t("historyNote")}</small></section>}
     {!trend&&!positive&&<small>{t("plotSigned")}</small>}
   </section>;
 }
