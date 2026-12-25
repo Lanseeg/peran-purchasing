@@ -6,7 +6,7 @@ import {breakdown} from "../../../db/erp-breakdown";
 import {spendSettings} from "../../../db/spend-settings";
 import {compareSuppliers} from "../../../db/supplier-comparison";
 import {matrix} from "../../../db/kraljic";
-import {review} from "../../../db/supplier-review";
+import {review,reviewBoard} from "../../../db/supplier-review";
 import {access,allowed,readJson} from "../../../db/workspace-access";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
@@ -100,7 +100,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "reviewBoard" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -173,11 +173,12 @@ export async function POST(request: Request) {
             return breakdown(tx,org.id,body.field,body.year);
           }));
         }
-        if (body.action==="kraljic" || body.action==="supplierComparison") {
+        if (body.action==="reviewBoard" || body.action==="kraljic" || body.action==="supplierComparison") {
           if(body.expectedUser!==user.id || body.demo) throw Error("DENIED");
           const result=await db.$client.begin("isolation level repeatable read read only",async tx=>{
             const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
             if(!org) throw Error("DENIED");
+            if (body.action==="reviewBoard")return reviewBoard(tx,org.id,body.year);
             if (body.action==="supplierComparison")
               return compareSuppliers(tx,org.id,body.year,body.currency,body.erp===true);
             return matrix(tx,org.id,body.level,body.year,body.category,body.currency,body.erp===true);

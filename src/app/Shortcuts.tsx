@@ -39,10 +39,10 @@ function fit(saved:Layout, columns:number, rows:number){
 }
 
 type Props={
-  storage:string;floating:boolean; opened:Module[];open:(key:Module)=>void;
+  workspace:boolean;storage:string;floating:boolean; opened:Module[];open:(key:Module)=>void;
   reset:()=>void;favorites:()=>void;
 };
-export function Shortcuts({storage,floating,opened,open,reset,favorites}:Props){
+export function Shortcuts({workspace,storage,floating,opened,open,reset,favorites}:Props){
   const {t}=useTranslation();
   const nav=useRef<HTMLElement>(null);
   const [size,resize]=useState({columns:1,rows:4});
@@ -87,7 +87,7 @@ export function Shortcuts({storage,floating,opened,open,reset,favorites}:Props){
       e.preventDefault();
       show({x:Math.max(0,Math.min(e.clientX,window.innerWidth-246)),y:Math.max(0,Math.min(e.clientY,window.innerHeight-126))});
     }}>
-    {keys.map(key=>{
+    {keys.filter(k=>workspace||k!=="reviews").map(key=>{
       const Icon=modules[key].Icon;
       const p=ghost?.key===key?ghost:layout[key]!;
       return <button key={key} data-app={key} aria-pressed={opened.includes(key)}

@@ -1,9 +1,10 @@
+import {orderBook} from "../src/db/order-book.ts";
 import {compareSuppliers} from "../src/db/supplier-comparison.ts";
 import {spendSettings} from "../src/db/spend-settings.ts";
 import {purchasing} from "../src/db/purchasing.ts";
 import {segments,saveSegment} from "../src/db/segments.ts";
 import {matrix} from "../src/db/kraljic.ts";
-import {review} from "../src/db/supplier-review.ts";
+import {review,reviewBoard} from "../src/db/supplier-review.ts";
 import {editSupplier} from "../src/db/supplier-directory.ts";
 import assert from "node:assert/strict";
 import type {TransactionSql} from "postgres";
@@ -93,6 +94,13 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   assert.equal((await matrix(tx,org,"item",2024,null,"GBP")).gap,true);
   console.log("OK · Kraljic SQL, annual spend, missing FX and unclassified items");
   const info=await review(tx,org,code,2024,values);
+  const board=await reviewBoard(tx,org,2024);
+  assert.equal(board.rows.find(v=>v.code===code)?.grades,values.grades);
+  assert.ok(board.years.includes(2024));
+  const following=(await reviewBoard(tx,org,2025)).rows.find(v=>v.code===code)!;
+  assert.equal(following.previous,values.grades);
+  assert.equal(following.grades,"------------");
+  await assert.rejects(reviewBoard(tx,org,2201),/INVALID_SUPPLIER/);
   const comparison=await compareSuppliers(tx,org,2024,"EUR",false);
   const vendorPoint=comparison.rows.find(v=>v.code===code)!;
   assert.equal(vendorPoint.orders,2);
@@ -131,6 +139,14 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   assert.equal(Number(raw.totals[0].amount),110);
   assert.equal(raw.totals[0].currency,"USD");
   assert.deepEqual(raw.history.map(r=>[r.month,r.currency,+r.amount]),[["2026-03","USD",110]]);
+  const book=await orderBook(tx,{organization:org},{valuation:"erp"},{kind:"item",code:part.code});
+  assert.equal(book.erp,true);
+  assert.equal(book.canConvert,true);
+  assert.equal(book.base,"EUR");
+  assert.equal(Number(book.values.find(v=>v.converted)?.amount),98);
+  assert.equal(Number(book.departments[0].values.find(v=>v.converted)?.amount),98);
+  assert.equal(Number(book.rows[0].convertedAmount),98);
+  assert.equal(Number(book.rows[0].amount),110);
   const tree=await segments(tx,org);
   const leaf=tree.find(n=>n.id===part.subcategory_id)!;
   const branch=tree.find(n=>n.id===leaf.parent)!;
@@ -144,6 +160,28 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   await apply(next);
   const [added]=await tx`select subcategory_id from peran.items where organization_id=${org} and code='QA12D:QA:P2'`;
   assert.equal(added.subcategory_id,part.subcategory_id);
+  // A partial ERP export must not result in a partial consolidated total.
+  await assert.rejects(tx.savepoint(async t=>{
+    await t`update peran.purchase_order_lines set erp_fields=erp_fields-'eur'
+      where organization_id=${org} and id=${book.rows[0].id}`;
+    // The full organization fixture already has USD rates for 2026.
+    await t`update peran.purchase_orders set ordered_on=date '2097-03-01'
+      where organization_id=${org} and source_key='QA12D'`;
+    const filter={valuation:"erp",year:"2097",currency:"USD"} as const;
+    const unpriced=await orderBook(t,{organization:org},filter);
+    assert.equal(unpriced.erp,false);
+    assert.equal(unpriced.lines,2);
+    assert.equal(unpriced.canConvert,false);
+    assert.equal(unpriced.rows[0].convertedAmount,null);
+    await t`insert into peran.fx_rates(organization_id,base_currency,quote_currency,kind,period_start,units_per_base)
+      values(${org},'EUR','USD','budget','2097-01-01',1.1)`;
+    const budget=await orderBook(t,{organization:org},filter);
+    assert.equal(budget.erp,false);
+    assert.equal(budget.canConvert,true);
+    assert.equal(Number(budget.values.find(v=>v.converted)?.amount),200);
+    assert.ok(budget.rows.every(r=>Number(r.convertedAmount)===100));
+    throw Error("ROLLBACK_BOOK_TEST");
+  }),/ROLLBACK_BOOK_TEST/);
   const uncoded=structuredClone(seeded);
   Object.assign(uncoded.rows[0].values,{order:"44",item:"",materialGroup:"ZZ"});
   await apply(uncoded);

@@ -57,3 +57,22 @@ export async function review(tx:TransactionSql, org:string, code:string, year:nu
     union select fiscal_year from peran.supplier_reviews where organization_id=${org} and supplier_id=${s.id}`;
   return {assessment,stats,erp,years:years.map(row=>row.year)};
 }
+
+export type ReviewRow={code:string;name:string;grades:string;previous:string|null};
+
+// No sales, contact details or inactive suppliers in the annual worklist.
+export async function reviewBoard(tx:TransactionSql,org:string,year:number){
+  if(!Number.isInteger(year)||year<1900||year>2200)invalid();
+  const rows=await tx<ReviewRow[]>`
+    select s.code,s.name,coalesce(r.grades,'------------') grades,p.grades previous
+    from peran.suppliers s
+    left join peran.supplier_reviews r on r.organization_id=s.organization_id
+      and r.supplier_id=s.id and r.fiscal_year=${year}
+    left join peran.supplier_reviews p on p.organization_id=s.organization_id
+      and p.supplier_id=s.id and p.fiscal_year=${year-1}
+    where s.organization_id=${org} and not s.archived order by s.name,s.code`;
+  const years=await tx<{year:number}[]>`
+    select distinct fiscal_year as year from peran.supplier_reviews where organization_id=${org}
+    union select distinct extract(year from ordered_on)::int from peran.purchase_orders where organization_id=${org}`;
+  return {rows,years:years.map(y=>y.year)};
+}

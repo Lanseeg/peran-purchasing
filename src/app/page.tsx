@@ -344,7 +344,7 @@ function App() {
         </section>
       ) : (
         <>
-          <Shortcuts key={storage+"."+revision} storage={storage} floating={desk.floating}
+          <Shortcuts workspace={!!workspace} key={storage+"."+revision} storage={storage} floating={desk.floating}
             opened={windows.filter(k=>!mini.includes(k))} open={open}
             reset={resetApps} favorites={()=>D("favorites")}/>
           <CatalogProvider>
@@ -383,7 +383,7 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{t(k)}</h2>
-                      <small>{workspace ? t(k==="spend" && canCreate ? "spExplore" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
+                      <small>{workspace ? t(k==="spend" && canCreate ? "spExplore" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}

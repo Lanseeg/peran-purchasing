@@ -3,14 +3,14 @@ import { ItemMatch } from "./ItemMatch";
 import type { Focus } from "../db/purchasing";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, CalendarDays, Coins, Tags, PackageCheck, Link2, RotateCcw } from "lucide-react";
 import type { OrderBook as Report, OrderFilter } from "../db/order-book";
 
 type Book=Omit<Report,"rows">&{rows:Report["rows"][number][]};
-type Props = {warn:(value:boolean)=>void;initial:boolean;focus?:Focus;organization:string;expectedUser:string;close:()=>void};
+type Props = {basis?:'erp'|'budget'|'native';warn:(value:boolean)=>void;initial:boolean;focus?:Focus;organization:string;expectedUser:string;close:()=>void};
 const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
-export function OrderBook({warn,initial,focus,organization,expectedUser,close}:Props) {
+export function OrderBook({basis,warn,initial,focus,organization,expectedUser,close}:Props) {
   const {t,i18n} = useTranslation();
   const fr = i18n.language==="fr";
   const [book,setBook] = useState<Book>();
@@ -30,12 +30,12 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
     lock(true);fail("");
     try {
       const response = await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter,focus}),
+        body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter:{...filter,valuation:basis==="budget"?"budget":"erp"},focus}),
         signal:AbortSignal.timeout(20000)});
       const result = await response.json();
       if (!response.ok || !result.book) throw Error();
       const next:Book=result.book;
-      if(append&&book&&next.lines!==book.lines){setBook(undefined);fail("orgUnavailable");return;}
+      if(append&&book&&(next.lines!==book.lines||next.erp!==book.erp||next.base!==book.base||next.canConvert!==book.canConvert)){setBook(undefined);fail("orgUnavailable");return;}
       if(append&&book){
         if(next.filter.page!==filter.page)throw Error();
         const seen=new Set(book.rows.map(r=>r.id));
@@ -106,29 +106,29 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
             placeholder={t("poFind")} value={query} onChange={e=>type(e.target.value)}/>
           <button disabled={busy} aria-label={t("search")}><Search size={16}/></button>
         </form>
-        <div className="po-tabs">
-          <select aria-label={t("all")} disabled={busy} value={book.filter.year} onChange={e=>change({year:e.target.value})}>
-            <option value="">{t("all")}</option>{book.years.map(y=><option key={y}>{y}</option>)}
-          </select>
-          <select aria-label={t("rateCurrency")} disabled={busy} value={book.filter.currency} onChange={e=>change({currency:e.target.value})}>
-            <option value="">{t("poCurrencies")}</option>{book.currencies.map(c=><option key={c}>{c}</option>)}
-          </select>
-        </div>
-        <select className="price-check" aria-label={t("ppvTitle")} disabled={busy}
+        <div className="po-tools">
+          <label><CalendarDays/><select aria-label={t("all")} disabled={busy} value={book.filter.year} onChange={e=>change({year:e.target.value})}>
+            <option value="">{t("poYearsShort")}</option>{book.years.map(y=><option key={y}>{y}</option>)}
+          </select></label>
+          <label><Coins/><select aria-label={t("rateCurrency")} disabled={busy} value={book.filter.currency} onChange={e=>change({currency:e.target.value})}>
+            <option value="">{t("poFxShort")}</option>{book.currencies.map(c=><option key={c}>{c}</option>)}
+          </select></label>
+        <label><Tags/><select className="price-check" aria-label={t("ppvTitle")} disabled={busy}
           value={book.filter.priceCheck} onChange={e=>change({priceCheck:e.target.value as OrderFilter["priceCheck"]})}>
           {["all","variance","above","below","equal","unknown"].map(k=>
             <option key={k} value={k}>{t("ppv_"+k)}</option>)}
-        </select>
-        <select className="receipt-filter" aria-label={t("receiptState")} disabled={busy}
+        </select></label>
+        <label><PackageCheck/><select className="receipt-filter" aria-label={t("receiptState")} disabled={busy}
           value={book.filter.delivery ?? "all"} onChange={e=>change({delivery:e.target.value as OrderFilter["delivery"]})}>
           {["all","open","none","partial","complete","excess","review"].map(k=>
-            <option key={k} value={k}>{t("receipt_"+k)}</option>)}
-        </select>
-        <select aria-label={t("poMatch")} disabled={busy} value={book.filter.status}
+            <option key={k} value={k}>{t(k==="all"?"poReceiptShort":"receipt_"+k)}</option>)}
+        </select></label>
+        <label><Link2/><select aria-label={t("poMatch")} disabled={busy} value={book.filter.status}
           onChange={e=>change({status:e.target.value as OrderFilter["status"]})}>
-          {["all","missing","unlinked"].map(k=><option key={k} value={k}>{t("po_"+k)}</option>)}
-        </select>
-        <button disabled={busy} onClick={()=>load({...empty,scenario})}>{t("poReset")}</button>
+          {["all","missing","unlinked"].map(k=><option key={k} value={k}>{t(k==="all"?"poActiveShort":"po_"+k)}</option>)}
+        </select></label>
+        <button title={t("poReset")} aria-label={t("poReset")} disabled={busy} onClick={()=>load({...empty,scenario})}><RotateCcw size={16}/></button>
+        </div>
       </>}
       <div className="po-summary">
         <small>{t("orders")} · {book.orders} &nbsp; {t("orderLines")} · {book.lines}</small>
@@ -140,7 +140,7 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
             </button>
           </div>
           {balances(book.values)}
-          <small>{t(converted?"poAnnual":book.canConvert?"poScope":"poNoFx")} {t("poValuation")}</small>
+          <small>{t(converted?book.erp?"poExport":"poAnnual":book.canConvert?"poScope":book.filter.valuation==="erp"?"poErpMissing":"poNoFx")} {t("poValuation")}</small>
         </>}
       </div>
       {!!book.lines && <section className="ppv-panel">
@@ -191,7 +191,8 @@ export function OrderBook({warn,initial,focus,organization,expectedUser,close}:P
             <span>{r.supplier} · {r.site}</span>
             <span>{r.description || r.name || r.raw || "—"}</span>
             {!r.raw?.trim() && <small>{t("po_missing")}</small>}
-            <strong>{decimal(r.qty)} {r.unit} · {decimal(r.amount,2)} {r.currency}</strong>
+            <strong>{decimal(r.qty)} {r.unit} · {converted&&r.convertedAmount!=null?decimal(r.convertedAmount,2)+" "+book.base:decimal(r.amount,2)+" "+r.currency}</strong>
+            {converted&&r.currency!==book.base&&<small>{t("poNative")} · {decimal(r.amount,2)} {r.currency}</small>}
             <small className="receipt-state" data-state={r.state}>
               {t("receipt_"+r.state)}
               {r.remaining!==null && Number(r.remaining)>0 && " · "+t("qtyOpen")+" "+decimal(r.remaining)+" "+r.unit}

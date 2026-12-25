@@ -3,7 +3,7 @@ import {useTranslation} from "react-i18next";
 import {score} from "./supplier-score";
 import type {Assessment,Insights} from "../db/supplier-review";
 
-type Props={organization:string;expectedUser:string;code:string;busy:boolean;writable:boolean};
+type Props={campaign?:number;onSaved?:()=>void;onDraft?:(dirty:boolean)=>void;organization:string;expectedUser:string;code:string;busy:boolean;writable:boolean};
 async function request({organization,expectedUser,code}:Pick<Props,"organization"|"expectedUser"|"code">,year:number,change?:Assessment,signal?:AbortSignal){
   const res=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},signal,
     body:JSON.stringify({action:"supplierReview",organization,expectedUser,code,year,change})});
@@ -11,9 +11,17 @@ async function request({organization,expectedUser,code}:Pick<Props,"organization
   if(!res.ok) throw Error(result.issue||"orgUnavailable");
   return result as Insights;
 }
+// Refresh other open review views without resetting the paged supplier directory.
+export function useReviewChanges(refresh:()=>void){
+  useEffect(()=>{
+    window.addEventListener("peran:review",refresh);
+    return ()=>window.removeEventListener("peran:review",refresh);
+  },[refresh]);
+}
+
 export function SupplierReview(props:Props){
   const {t,i18n}=useTranslation();
-  const [year,setYear]=useState(()=>new Date().getFullYear());
+  const [year,setYear]=useState(()=>props.campaign??new Date().getFullYear());
   const [data,setData]=useState<Insights>();
   const [draft,setDraft]=useState<Assessment>();
   const [pending,wait]=useState(false);
@@ -45,13 +53,14 @@ export function SupplierReview(props:Props){
     wait(true);tell("");
     try{
       setData(await request(props,year,{...draft,turnover}));
-      setDraft(undefined);tell("entrySaved");
+      setDraft(undefined);props.onDraft?.(false);props.onSaved?.();tell("entrySaved");
+      window.dispatchEvent(new Event("peran:review"));
     }catch(e){tell(e instanceof Error && e.message==="supplierConflict"?"supplierConflict":"orgUnavailable");}
     finally{wait(false);}
   }
   return <section className="supplier-review">
     <div className="review-top"><strong>{t("relation")}</strong>
-      <select aria-label={t("annualYear")} value={year} disabled={disabled||!!draft} onChange={e=>setYear(+e.target.value)}>
+      <select aria-label={t("annualYear")} value={year} disabled={disabled||!!draft||props.campaign!==undefined} onChange={e=>setYear(+e.target.value)}>
         {years.map(y=><option key={y}>{y}</option>)}
       </select>
     </div>
@@ -66,6 +75,8 @@ export function SupplierReview(props:Props){
     {s.missing>0 && <strong>{t("missingFX")}</strong>}
     {Number(s.dependency)>100 && <strong>{t("checkSales")}</strong>}
     {message && <small role="status">{t(message)}</small>}
+    {props.writable&&!draft&&<button className="edit-review" disabled={disabled}
+      onClick={()=>{setDraft(a);props.onDraft?.(true);tell("");}}>{t("assess")}</button>}
     {draft && <div className="review-inputs">
       <label>{t("annualSales")}<input disabled={disabled} inputMode="decimal" placeholder="0,00" value={draft.turnover??""}
         onChange={e=>setDraft({...draft,turnover:e.target.value})}/></label>
@@ -75,7 +86,7 @@ export function SupplierReview(props:Props){
         onChange={e=>setDraft({...draft,attraction:e.target.value===""?null:+e.target.value})}>
         <option value="">—</option>{Array.from({length:11},(_,n)=><option key={n} value={n}>{n} / 10</option>)}</select></label>
     </div>}
-    <details className="ratings">
+    <details className="ratings" open={props.campaign!==undefined||!!draft||undefined}>
       <summary>{t("rating")} · {rated}/12 {overall!==null && " · "+overall+" % · "+(overall>=90?"A":overall>=75?"B":overall>=50?"C":"D")}</summary>
       <progress max={12} value={rated}/>
       <small>{t("gradeHint")}</small>
@@ -92,10 +103,10 @@ export function SupplierReview(props:Props){
           })}</section>;
       })}
     </details>
-    {props.writable && (draft ? <div className="review-top">
-      <button disabled={disabled} onClick={()=>{setDraft(undefined);tell("");reload(v=>v+1);}}>{t("cancel")}</button>
+    {props.writable && draft && <div className="review-top">
+      <button disabled={disabled} onClick={()=>{setDraft(undefined);props.onDraft?.(false);tell("");reload(v=>v+1);}}>{t("cancel")}</button>
       <button disabled={disabled} className="primary save-review" onClick={save}>{t("saveEntry")}</button>
-    </div>:<button className="edit-review" disabled={disabled} onClick={()=>{setDraft(a);tell("");}}>{t("assess")}</button>)}
+    </div>}
     {erp.map(row=><details key={JSON.stringify([row.source_key,row.site,row.external_code])}>
       <summary>ERP · {row.source_key} / {row.site} · {row.external_code} · {row.observed}</summary>
       {Object.entries(row).filter(([k,v])=>v && !["source_key","site","external_code","observed"].includes(k))

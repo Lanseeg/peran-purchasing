@@ -1,3 +1,4 @@
+import {ReviewBoard} from "./ReviewBoard";
 import { SpendView } from "./DeskTools";
 import { ItemDirectory, type ItemActions } from "./ItemDirectory";
 import { Segmentation, type Classify } from "./Segmentation";
@@ -26,6 +27,7 @@ export function Workspace({ data, panel, open, creation, actions, classify, arti
   creation?: Creation; data: Overview; panel: Module; open: (key: Module) => void;
 }) {
   const { t,i18n } = useTranslation();
+  if (panel === "reviews") return <ReviewBoard key={data.id} writable={!!actions.edit}/>;
   if (panel === "spend") return <section className="workspace">
     <SpendView nodes={data.families} key={data.id+String(!data.counts.lines)}>
     <h3>{t("poOwn")} · {t("catalogLabel")}</h3>

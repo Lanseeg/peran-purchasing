@@ -4,6 +4,7 @@ import type { TransactionSql } from "postgres";
 type ReceiptState = "none"|"partial"|"complete"|"excess"|"review";
 type QuantitySummary = {unit:string;ordered:string;received:string|null;remaining:string|null;excess:string|null;review:number};
 export type OrderFilter = {
+  valuation?:"erp"|"budget";
   priceCheck?:"all"|"above"|"below"|"equal"|"unknown"|"variance";
   department?:string;
   scenario?:boolean;alert?:"all"|"late"|"variance";
@@ -12,6 +13,7 @@ export type OrderFilter = {
   order?:{source:string;number:string};
 };
 type Line = {
+  convertedAmount:string|null;
   department:string;id:string;source:string;number:string;line:number;date:string;supplier:string;vendor:string;
   site:string;raw:string|null;description:string|null;code:string|null;name:string|null;
   qty:string;unit:string;amount:string;currency:string;price:string|null;per:number|null;uom:string|null;
@@ -133,44 +135,55 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
   // Sum non-negative differences per line. A surplus must never cancel another shortfall.
   const [settings] = await tx<{base:string}[]>`
     select base_currency as base from peran.fx_settings where organization_id=${org}`;
-  const base = settings?.base ?? null;
+  const valuation=input?.valuation==="erp"?"erp":"budget";
+  const base = valuation==="erp" ? "EUR" : settings?.base ?? null;
+  const exported=valuation==="erp"
+    ? tx`case when o.currency='EUR' then l.net_amount else nullif(l.erp_fields->>'eur','')::numeric end`
+    : tx`null::numeric`;
+  const rates=tx`
+    select distinct on (period_start,quote_currency) period_start,quote_currency,units_per_base rate
+    from peran.fx_rates where organization_id=${org} and kind='budget' and base_currency=${base}
+    order by period_start,quote_currency,recorded_at desc,id desc`;
   // Aggregate across all pages. Value receipts at the line price, capped at the ordered
   // quantity. Keep excess separate and suppress uncertain balances instead of guessing.
-  type Group = QuantitySummary & {checked:number;above:string|null;below:string|null;delta:string|null;
+  type Group = QuantitySummary & {erp:boolean;checked:number;above:string|null;below:string|null;delta:string|null;
     currency:string;amount:string;orders:number;lines:number;
     department:string|null;converted:boolean;fulfilled:string|null;outstanding:string|null};
   const groups = await tx<Group[]>`
     with filtered as (
       select o.id,o.currency,date_trunc('year',o.ordered_on)::date yr,
         coalesce(l.department_code,'') dept,l.order_unit unit,l.quantity qty,
-        net.received got,receipt.state,ppv.impact,l.net_amount amount,
+        net.received got,receipt.state,ppv.impact,l.net_amount amount,${exported} as export_amount,
         case when receipt.state<>'review' then
           l.net_amount*least(net.received,l.quantity)/nullif(l.quantity,0) end fulfilled
       ${where}
-    ), rates as (
-      select distinct on (period_start,quote_currency) period_start,quote_currency,units_per_base rate
-      from peran.fx_rates where organization_id=${org} and kind='budget' and base_currency=${base}
-      order by period_start,quote_currency,recorded_at desc,id desc
-    ), valued as (
-      select f.*,case when currency=${base} then 1 else r.rate end divisor
+    ), rates as (${rates}), measured as (
+      select f.*,bool_and(export_amount is not null) over () as erp,
+        case when currency=${base} then 1 else r.rate end divisor
       from filtered f left join rates r on r.period_start=f.yr and r.quote_currency=f.currency
+    ), valued as (
+      -- Match Spend across the entire filtered selection, never mix ERP and budget on different pages.
+      select *,case when erp then export_amount else amount/divisor end as cost,
+        case when not erp then impact/divisor when currency='EUR' then impact
+          when amount<>0 then impact*export_amount/amount when impact=0 then 0 end as converted_impact
+      from measured
     ), summary as (
-      select currency,unit,dept as department,grouping(currency,unit)=3 as converted,
+      select bool_and(erp) erp,currency,unit,dept as department,grouping(currency,unit)=3 as converted,
         count(distinct id)::int orders,count(*)::int lines,
-        count(impact)::int checked,
-        case when grouping(currency,unit)=3 then sum(greatest(impact,0)/divisor)
+        case when grouping(currency,unit)=3 then count(converted_impact) else count(impact) end::int checked,
+        case when grouping(currency,unit)=3 then sum(greatest(converted_impact,0))
           else sum(greatest(impact,0)) end overage,
-        case when grouping(currency,unit)=3 then sum(least(impact,0)/divisor)
+        case when grouping(currency,unit)=3 then sum(least(converted_impact,0))
           else sum(least(impact,0)) end underage,
         sum(qty)::text ordered,count(*) filter(where state='review')::int review,
         case when bool_and(state<>'review') then sum(got)::text end received,
         case when bool_and(state<>'review') then sum(greatest(qty-got,0))::text end remaining,
         case when bool_and(state<>'review') then sum(greatest(got-qty,0))::text end excess,
         case when grouping(currency,unit)=3 then
-          case when bool_and(divisor is not null) then round(sum(amount/divisor),2) end
+          case when bool_and(cost is not null) then round(sum(cost),2) end
           else sum(amount) end total,
         case when bool_and(state<>'review') then
-          case when grouping(currency,unit)=3 then round(sum(fulfilled/divisor),2)
+          case when grouping(currency,unit)=3 then round(sum(cost*least(got,qty)/nullif(qty,0)),2)
             else round(sum(fulfilled),2) end end matched
       from valued group by grouping sets ((currency),(unit),(dept,currency),(dept,unit),(),(dept))
     )
@@ -183,6 +196,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
   const totals = overall.filter(g=>g.currency).map(({currency,amount,orders,lines})=>({currency,amount,orders,lines}));
   const quantities = overall.filter(g=>g.unit).map(({unit,ordered,received,remaining,excess,review})=>
     ({unit,ordered,received,remaining,excess,review}));
+  const erp=overall.some(g=>g.erp);
   const canConvert = overall.some(g=>g.converted);
   function values(rows:Group[]) {
     return rows.filter(g=>g.currency || (g.converted && canConvert)).map(g=>({
@@ -204,6 +218,10 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
   const pages = Math.max(1,Math.ceil(lines/20));
   const page = Math.max(1,Math.min(pages,Number.isSafeInteger(input?.page) ? input!.page! : 1));
   // Keep the original movements grouped by unit for the expanded line.
+  const convertedAmount = !canConvert ? tx`null::numeric` : erp ? exported : tx`
+    case when o.currency=${base} then l.net_amount else l.net_amount/(
+      select rate from (${rates}) fx where fx.period_start=date_trunc('year',o.ordered_on)::date
+        and fx.quote_currency=o.currency) end`;
   const rows = await tx<Line[]>`
     select a.*,case when a.simulated is null then coalesce((select json_agg(r order by r.unit) from (
       select sum(g.quantity)::text qty,g.unit from peran.goods_receipts g
@@ -221,12 +239,13 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
         coalesce(l.department_code,'') department,l.id,o.source_key as source,o.order_number as number,l.line_no as line,
         to_char(o.ordered_on,'YYYY-MM-DD') as date,s.code as vendor,s.name as supplier,
         p.code as site,l.source_item as raw,l.description,i.code,i.name,
+        round(${convertedAmount},2)::text as "convertedAmount",
         l.quantity::text qty,l.order_unit as unit,l.net_amount::text amount,o.currency,
         l.net_price::text price,l.price_unit as per,l.price_uom as uom
       ${where} order by o.ordered_on desc,o.source_key,o.order_number,l.line_no
       limit 20 offset ${(page-1)*20}
     ) a order by a.date desc,a.source,a.number,a.line`;
-  const filter:OrderFilter = {query,year,currency,status,page,order,delivery,scenario,alert,priceCheck,department:order ? undefined : department};
-  return {filter,base,canConvert,values:values(overall),departments,totals,quantities,lines,orders,pages,rows,years:[...new Set(options.map(o=>o.year))],
+  const filter:OrderFilter = {valuation,query,year,currency,status,page,order,delivery,scenario,alert,priceCheck,department:order ? undefined : department};
+  return {filter,base,erp,canConvert,values:values(overall),departments,totals,quantities,lines,orders,pages,rows,years:[...new Set(options.map(o=>o.year))],
     currencies:[...new Set(options.map(o=>o.currency))].sort()};
 }

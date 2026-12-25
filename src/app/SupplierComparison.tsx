@@ -1,3 +1,4 @@
+import {useReviewChanges} from "./SupplierReview";
 import {More} from "./Progressive";
 import {useEffect,useMemo,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
@@ -24,6 +25,7 @@ export default function SupplierComparison(props:Props){
   const [mode,view]=useState<Mode>("activity");
   const [result,set]=useState<Comparison>();
   const [retry,reload]=useState(0);
+  useReviewChanges(()=>reload(v=>v+1));
   const [loading,wait]=useState(true);
   const body=JSON.stringify({action:"supplierComparison",organization,expectedUser,currency,erp,year});
   useEffect(()=>{

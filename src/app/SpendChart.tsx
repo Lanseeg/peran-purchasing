@@ -1,14 +1,14 @@
 import {useContext,useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {init,use,type ECharts} from "echarts/core";
-import {BarChart,LineChart,PieChart} from "echarts/charts";
+import {BarChart,LineChart,PieChart,TreemapChart} from "echarts/charts";
 import {DataZoomComponent,GridComponent,MarkLineComponent,TooltipComponent} from "echarts/components";
 import {UniversalTransition} from "echarts/features";
 import {CanvasRenderer} from "echarts/renderers";
 import {Display} from "./Personal";
 import {palette,type ChartProps} from "./Chart";
 
-use([PieChart,BarChart,LineChart,TooltipComponent,GridComponent,DataZoomComponent,MarkLineComponent,UniversalTransition,CanvasRenderer]);
+use([PieChart,TreemapChart,BarChart,LineChart,TooltipComponent,GridComponent,DataZoomComponent,MarkLineComponent,UniversalTransition,CanvasRenderer]);
 const bands:Record<string,string>={A:"#ec8944",B:"#39b6aa",C:"#8c91e5"};
 
 export default function SpendChart({rows,mode,format,title,visit,integer}:ChartProps){
@@ -20,7 +20,8 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
   const lang=i18n.language;
   const trend=mode==="trend",abc=mode==="pareto",matrix=mode==="matrix";
   // A signed balance has no meaningful angle. Keep every value visible on a signed axis.
-  const pie=mode==="split"&&rows.length<=28&&rows.every(r=>r.value>=0)&&rows.some(r=>r.value>0);
+  const tree=mode==="tree",single=mode==="single";
+  const pie=single||mode==="split"&&rows.length<=28&&rows.every(r=>r.value>=0)&&rows.some(r=>r.value>0);
   useEffect(()=>{
     const el=host.current!;
     const chart=init(el);
@@ -45,19 +46,32 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
     const pct=(n:number)=>n.toLocaleString(lang,{maximumFractionDigits:1})+" %";
     const compact=new Intl.NumberFormat(lang,{notation:"compact",maximumFractionDigits:1});
     const clean=(label:string)=>label.replace(/[{}\r\n]/g," ");
-    const zoom=!pie&&!matrix&&rows.length>14;
-    const data=rows.map((r,i)=>({name:r.label,id:String(r.index),value:r.value,
+    const zoom=!tree&&!pie&&!matrix&&rows.length>14;
+    const data=rows.map((r,i)=>({name:r.label,rank:i,id:String(r.index),value:r.value,
       ...(pie&&i>=6?{label:{show:false},labelLine:{show:false}}:{}),
       itemStyle:{color:r.color??(r.band?bands[r.band]:palette[r.index%palette.length])}}));
     const common={id:"spend",universalTransition:true,data,emphasis:{focus:"self"}};
-    const series=trend?[{...common,type:"line",symbol:"circle",symbolSize:8,showAllSymbol:"auto",
+    // ECharts inserts a virtual root and sorts treemap nodes. Keep the original row on each node.
+    const treeRow=(e:{dataIndex:number;data?:unknown})=>{
+      const node=e.data;
+      return node&&typeof node==='object'&&'rank' in node&&typeof node.rank==='number'?node.rank:undefined;
+    };
+    const series=tree?[{...common,type:"treemap",roam:false,nodeClick:false,
+      left:3,right:3,top:3,bottom:3,visibleMin:0,sort:"desc",breadcrumb:{show:false},
+      itemStyle:{borderWidth:2,gapWidth:3,borderColor:light?"#f3f4f6":"#242426",borderRadius:6},
+      label:{show:true,position:"insideTopLeft",distance:8,color:"#161b22",fontWeight:650,
+        formatter:(e:{dataIndex:number;data?:unknown})=>{
+          const r=rows[treeRow(e)??-1];
+          return r?clean(r.label).slice(0,32)+"\n"+pct(r.share??0):"";
+        }},
+      emphasis:{focus:"none",itemStyle:{borderColor:light?"#333":"#fafafa"}}}]:trend?[{...common,type:"line",symbol:"circle",symbolSize:8,showAllSymbol:"auto",
       lineStyle:{width:3,color:"#3cbcb2"},itemStyle:{color:"#3cbcb2"},
       areaStyle:{color:{type:"linear",x:0,y:0,x2:0,y2:1,colorStops:[
-        {offset:0,color:"rgba(60,188,178,.34)"},{offset:1,color:"rgba(60,188,178,.02)"}]}}}]:pie?[{...common,type:"pie",radius:["48%","79%"],padAngle:1.2,
-      label:{show:wide,color,fontSize:12,overflow:"truncate",width:155,
+        {offset:0,color:"rgba(60,188,178,.34)"},{offset:1,color:"rgba(60,188,178,.02)"}]}}}]:pie?[{...common,type:"pie",radius:single?["69%","80%"]:["48%","79%"],padAngle:single?0:1.2,
+      label:{show:wide&&!single,color,fontSize:12,overflow:"truncate",width:155,
         formatter:({dataIndex,percent}:{dataIndex:number;percent:number})=>
           dataIndex<6?clean(rows[dataIndex].label).slice(0,18)+" · "+pct(percent):""},
-      labelLine:{show:wide,length:10,length2:8},minShowLabelAngle:6,labelLayout:{hideOverlap:true},
+      labelLine:{show:wide&&!single,length:10,length2:8},minShowLabelAngle:6,labelLayout:{hideOverlap:true},
       itemStyle:{borderRadius:4},
       emphasis:{scaleSize:7,focus:"self"}}]:
       matrix?data.map((d,i)=>({type:"bar",id:"position"+i,stack:"total",barWidth:20,
@@ -67,11 +81,11 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
           symbolSize:6,itemStyle:{color},lineStyle:{width:2.5},z:4,
           markLine:{silent:true,symbol:"none",label:{show:false},lineStyle:{type:"dashed",color,opacity:.38},
             data:[{yAxis:80},{yAxis:95}]}}]:[])];
-    const index=(e:{dataIndex:number;seriesIndex:number})=>matrix?e.seriesIndex:e.dataIndex;
+    const index=(e:{dataIndex:number;seriesIndex:number;data?:unknown})=>tree?(treeRow(e)??-1):matrix?e.seriesIndex:e.dataIndex;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const draw=()=>chart.setOption({
       animation:animations&&!media.matches,animationDuration:420,animationDurationUpdate:470,animationEasingUpdate:"cubicInOut",
-      grid:pie?[]:matrix?{top:0,bottom:0,left:0,right:0}:{top:24,left:8,right:abc?12:18,bottom:zoom?54:10,containLabel:true},
+      grid:tree||pie?[]:matrix?{top:0,bottom:0,left:0,right:0}:{top:24,left:8,right:abc?12:18,bottom:zoom?54:10,containLabel:true},
       tooltip:{renderMode:"richText",trigger:trend?"axis":"item",confine:true,
         formatter:(params:{dataIndex:number;seriesIndex:number;percent?:number}|{dataIndex:number;seriesIndex:number}[])=>{
           const e=Array.isArray(params)?params[0]:params;
@@ -82,9 +96,9 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
           return clean(r.label).slice(0,44)+"\n"+format(r.value)+(r.note?"\n"+r.note:"")+(share===undefined?"":"   ·   "+pct(share))+
             (r.cumulative===undefined?"":"\n"+r.band+"   ·   Σ "+pct(r.cumulative));
         }},
-      xAxis:pie?[]:matrix?{show:false,type:"value",max:"dataMax"}:{type:"category",data:rows.map((r,i)=>abc?String(i+1):clean(r.label)),
+      xAxis:tree||pie?[]:matrix?{show:false,type:"value",max:"dataMax"}:{type:"category",data:rows.map((r,i)=>abc?String(i+1):clean(r.label)),
         axisTick:{show:false},axisLine:{lineStyle},axisLabel:{color,hideOverlap:true,overflow:"truncate",width:78}},
-      yAxis:pie?[]:matrix?{show:false,type:"category",data:[""]}:[
+      yAxis:tree||pie?[]:matrix?{show:false,type:"category",data:[""]}:[
         {type:"value",minInterval:integer?1:0,splitNumber:4,axisLabel:{color,formatter:(n:number)=>compact.format(n)},splitLine:{lineStyle}},
         ...(abc?[{type:"value",min:0,max:100,interval:20,axisLabel:{color,formatter:"{value}%"},splitLine:{show:false}}]:[])],
       dataZoom:zoom?[{type:"slider",xAxisIndex:0,startValue:0,endValue:trend?rows.length-1:13,bottom:8,height:22,brushSelect:false,
@@ -92,15 +106,19 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
       series
     },{replaceMerge:["series","xAxis","yAxis","grid","dataZoom"]});
     draw();
-    const click=(event:{componentType:string;dataIndex:number;seriesIndex?:number})=>{
-      const r=rows[matrix?event.seriesIndex??0:event.dataIndex];
+    const click=(event:{componentType:string;dataIndex:number;seriesIndex?:number;data?:unknown})=>{
+      const r=rows[tree?(treeRow(event)??-1):matrix?event.seriesIndex??0:event.dataIndex];
       if(event.componentType==="series"&&r)visit(r.index);
     };
     chart.on("click",click);
     media.addEventListener("change",draw);
     return ()=>{chart.off("click",click);media.removeEventListener("change",draw);};
-  },[rows,mode,format,visit,lang,light,animations,abc,matrix,pie,wide,trend,integer]);
-  return <div className={"pp-chart"+(matrix?" pp-matrix":"")} role="img" aria-label={title}>
-    <div ref={host}/>{pie&&<b aria-hidden>{rows.length}</b>}
+  },[rows,mode,format,visit,lang,light,animations,abc,matrix,pie,tree,single,wide,trend,integer]);
+  return <div className={"pp-chart"+(matrix?" pp-matrix":single?" pp-single":tree?" pp-tree":"")}
+    role={single?"group":"img"} aria-label={title}>
+    <div ref={host}/>{single&&<button className="pp-orbit" onClick={()=>visit(rows[0].index)} title={rows[0].label}>
+      <span aria-hidden>{Array.from({length:32},(_,i)=><i key={i} style={{transform:"rotate("+(i*11.25)+"deg) translateY(-42cqh)"}}/>)}</span>
+      <strong>100 %</strong><small>{rows[0].label} ›</small>
+    </button>}{pie&&!single&&<b aria-hidden>{rows.length}</b>}
   </div>;
 }
