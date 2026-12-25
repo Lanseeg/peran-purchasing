@@ -1,4 +1,6 @@
-import { useState } from "react";
+import {DeskTools} from "./DeskTools";
+import {ArrowUpRight} from "lucide-react";
+import { useContext,useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Sources } from "../db/sourcing";
 
@@ -9,6 +11,7 @@ type Props = {side:"supplier"|"item";code:string;organization:string;expectedUse
 const clean = (n:string|null)=>n?.includes(".") ? n.replace(/0+$/,"").replace(/\.$/,"") : n || "—";
 
 export function Sourcing({side,code,organization,expectedUser,writable,busy,refresh}:Props) {
+  const {jump}=useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const [book,setBook] = useState<Sources>();
   const [draft,setDraft] = useState<Link|"site"|"new">();
@@ -126,7 +129,7 @@ export function Sourcing({side,code,organization,expectedUser,writable,busy,refr
       {!draft && book.links.map(row=>{
         const [latest,...older] = row.history;
         return <div className="source-card" key={JSON.stringify([row.site,row.code])}>
-          <b>{row.code} · {row.name}</b>
+          <b>{row.code} · {row.name} {side==="supplier"&&<button disabled={disabled} title={t("itemOpen18")} aria-label={t("itemOpen18")+" "+row.code} onClick={()=>jump({kind:"item",code:row.code},row.archived)}><ArrowUpRight size={16}/></button>}</b>
           <small>{row.site} · {row.siteName}{row.reference && " · "+row.reference}</small>
           {row.archived && <strong>{t("sourceArchived")}</strong>}
           {latest ? <>{summary(latest)}{latest.expired && <strong>{t("rateExpired")}</strong>}</> :

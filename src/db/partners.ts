@@ -1,8 +1,9 @@
+import {additionalPhones} from "./extra-phones.ts";
 import type { TransactionSql } from "postgres";
 
 type Entry = {id:string;archived:boolean;revision:number};
 type Location = Entry & {siren:string|null;siret:string|null;vat:string|null;account:string|null;terms:string|null;code:string;name:string;address:string|null;city:string|null;postcode:string|null;latitude:string|null;longitude:string|null;country:string|null};
-type Contact = Entry & {name:string;icon:string|null;postcode:string|null;job:string|null;email:string|null;phone:string|null;location:string|null};
+type Contact = Entry & {name:string;icon:string|null;postcode:string|null;job:string|null;email:string|null;phone:string|null;extraPhones?:string[];teams:string|null;location:string|null};
 export type Details = {savedId?:string;locations:Location[];contacts:Contact[]};
 
 function field(raw:unknown, limit:number) {
@@ -18,6 +19,16 @@ export function accounting(change:Record<string,unknown>){
   if((siret&&!/^\d{14}$/.test(siret))||(siren&&!/^\d{9}$/.test(siren))||
     (siren&&siret&&!siret.startsWith(siren)))throw Error("INVALID_ENTRY");
   return {siren,siret,vat:field(change.vat,40),account:field(change.account,80),terms:field(change.terms,120)};
+}
+
+export function teamsLink(raw:unknown){
+  const value=field(raw,2048);
+  if(!value)return null;
+  let url:URL;
+  try{url=new URL(value);}catch{throw Error("INVALID_ENTRY");}
+  if(!["https://teams.microsoft.com","https://teams.cloud.microsoft","https://teams.live.com","https://teams.ms"].includes(url.origin)
+    ||url.username||url.password||url.href.length>2048)throw Error("INVALID_ENTRY");
+  return url.href;
 }
 
 export async function partners(tx:TransactionSql, org:string, code:unknown, revision:unknown,
@@ -74,6 +85,8 @@ export async function partners(tx:TransactionSql, org:string, code:unknown, revi
         }
       } else {
         const email = field(change.email,254);
+        const teams=teamsLink(change.teams);
+        const extra=additionalPhones(change.extraPhones,"INVALID_ENTRY");
         const phone = field(change.phone,50);
         const location = field(change.location,36);
         if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Error("INVALID_ENTRY");
@@ -91,13 +104,13 @@ export async function partners(tx:TransactionSql, org:string, code:unknown, revi
         const job = field(change.job,120);
         if (!creating) {
           const [row] = await tx`update peran.supplier_contacts set name=${name},job_title=${job},
-            function_icon=${icon},postcode=${postcode},email=${email},phone=${phone},location_id=${location}
+            function_icon=${icon},postcode=${postcode},email=${email},phone=${phone},${extra?tx`extra_phones=${JSON.stringify(extra)}::jsonb,`:tx``}${change.teams===undefined?tx``:tx`teams_url=${teams},`}location_id=${location}
             where ${target} and not archived returning id`;
           if (!row) throw Error("STALE_ENTRY");
         } else {
           const [created]=await tx`insert into peran.supplier_contacts
-            (organization_id,supplier_id,name,location_id,job_title,email,phone,postcode,function_icon)
-            values (${org},${s.id},${name},${location},${job},${email},${phone},${postcode},${icon}) returning id`;
+            (organization_id,supplier_id,name,location_id,job_title,email,phone,postcode,function_icon,teams_url${extra?.length?tx`,extra_phones`:tx``})
+            values (${org},${s.id},${name},${location},${job},${email},${phone},${postcode},${icon},${teams}${extra?.length?tx`,${JSON.stringify(extra)}::jsonb`:tx``}) returning id`;
           savedId=created.id;
         }
       }
@@ -107,7 +120,7 @@ export async function partners(tx:TransactionSql, org:string, code:unknown, revi
     to_jsonb(l)->>'siren' as siren,to_jsonb(l)->>'siret' as siret,to_jsonb(l)->>'vat' as vat,
     to_jsonb(l)->>'account_code' as account,to_jsonb(l)->>'payment_terms' as terms,latitude::text,longitude::text
     from peran.supplier_locations l where organization_id=${org} and supplier_id=${s.id} order by code`;
-  const contacts = await tx<Contact[]>`select id,archived,revision,name,postcode,function_icon as icon,job_title as job,email,phone,location_id as location
-    from peran.supplier_contacts where organization_id=${org} and supplier_id=${s.id} order by name,id`;
+  const contacts = await tx<Contact[]>`select id,archived,revision,name,postcode,function_icon as icon,job_title as job,email,phone,to_jsonb(c)->'extra_phones' as "extraPhones",to_jsonb(c)->>'teams_url' as teams,location_id as location
+    from peran.supplier_contacts c where organization_id=${org} and supplier_id=${s.id} order by name,id`;
   return {locations,contacts,savedId};
 }

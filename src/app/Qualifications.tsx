@@ -6,13 +6,13 @@ import {histories,reference,status} from "./qualification-status";
 import type {Library,Save} from "./TechnicalLibrary";
 import type {Decision,Vendor} from "../db/qualifications";
 
-type Props={data:Library;initial:string;writable:boolean;disabled:boolean;save:Save;edit:(on:boolean)=>void};
+type Props={fixed?:string;data:Library;initial:string;writable:boolean;disabled:boolean;save:Save;edit:(on:boolean)=>void};
 const kinds=["supplier","material","process"];
 const states=["approved","soon","expired","future","pending","blocked","review"];
 const vendor=(v:Vendor)=>v.code+" · "+v.name;
 const matches=(text:string,query:string)=>text.toLowerCase().includes(query.trim().toLowerCase());
 
-export function Qualifications({data,initial,writable,disabled,save,edit}:Props){
+export function Qualifications({fixed,data,initial,writable,disabled,save,edit}:Props){
   const {t,i18n}=useTranslation();
   const date=(s:string)=>new Date(s+"T00:00:00").toLocaleDateString(i18n.language);
   const [document,chooseDoc]=useState(initial);
@@ -20,12 +20,12 @@ export function Qualifications({data,initial,writable,disabled,save,edit}:Props)
   const [state,chooseState]=useState("");
   const [query,search]=useState("");
   const [limit,more]=useState(25);
-  const [selected,open]=useState<Decision[]>();
-  const [writing,write]=useState(false);
+  const [selected,open]=useState<Decision[]|undefined>(fixed?[]:undefined);
+  const [writing,write]=useState(!!fixed);
   const [decision,decide]=useState("pending");
   const [start,begin]=useState("");
   const [term,find]=useState("");
-  const {panel,remember}=useListPosition(data,!!selected);
+  const {panel,remember}=useListPosition(data,!!selected&&!fixed);
   const docs=new Map(data.documents.map(d=>[d.id,d]));
   const suppliers=new Map(data.suppliers.map(v=>[v.id,v]));
   const available=data.suppliers.filter(v=>!v.archived);
@@ -102,11 +102,12 @@ export function Qualifications({data,initial,writable,disabled,save,edit}:Props)
     </div>}
     {writing&&<form onSubmit={submit}>
       {!current&&<>
+        {fixed?<><input type="hidden" name="supplier" value={fixed}/><strong className="wide">{vendor(suppliers.get(fixed)!)}</strong></>:<>
         <label className="wide">{t("qVendorSearch")}<input type="search" value={term} onChange={e=>find(e.target.value)}/></label>
         <label className="wide">{t("q_supplier")}<select key={term} required defaultValue="" name="supplier">
           <option value="" disabled>—</option>
           {available.filter(v=>matches(vendor(v),term)).map(v=><option key={v.id} value={v.id}>{vendor(v)}</option>)}
-        </select></label>
+        </select></label></>}
         <label className="wide">{t("qDoc")}<select required name="document" defaultValue={docs.get(document)?.archived?"":document}>
           <option value="" disabled>—</option>
           {activeDocs.map(d=><option key={d.id} value={d.id}>{reference(d)} · {d.title}</option>)}

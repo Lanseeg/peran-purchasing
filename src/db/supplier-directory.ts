@@ -1,12 +1,13 @@
+import {additionalPhones} from "./extra-phones.ts";
 import type { TransactionSql } from "postgres";
 
 export type Filter = { query: string; archived: boolean; page: number };
 export type Supplier = {
-  code:string; name:string; archived:boolean; revision:number; orders:number; articles:number;
+  code:string; name:string; phone?:string|null; extraPhones?:string[]; archived:boolean; revision:number; orders:number; articles:number;
 };
 export type Bulk = {operation:"archiveMany"; rows:{code:string;revision:number}[]};
 export type Edit = {code:string; revision:number} & (
-  {operation:"rename"; name:string} | {operation:"archive" | "restore"}
+  {operation:"rename"; name:string;phone?:string;extraPhones?:string[]} | {operation:"archive" | "restore"}
 );
 
 export async function directory(tx: TransactionSql, org: string, input?: Partial<Filter>) {
@@ -22,7 +23,7 @@ export async function directory(tx: TransactionSql, org: string, input?: Partial
   const pages = Math.max(1,Math.ceil(matches / 25));
   const page = Math.min(requested,pages);
   const rows = await tx<Supplier[]>`
-    select s.code,s.name,s.archived,s.revision,
+    select s.code,s.name,to_jsonb(s)->>'phone' as phone,to_jsonb(s)->'extra_phones' as "extraPhones",s.archived,s.revision,
       (select count(*)::int from peran.purchase_orders o
         where o.organization_id=s.organization_id and o.supplier_id=s.id and exists
           (select from peran.purchase_order_lines l where l.organization_id=o.organization_id
@@ -62,8 +63,11 @@ export async function editSupplier(tx:TransactionSql, org:string, value:unknown)
   const name = operation === "rename" && typeof input.name === "string" ? input.name.trim() : "";
   if (operation === "rename" && (!name || name.length>200 || /\p{Cc}/u.test(name)))
     throw Error("INVALID_SUPPLIER");
-  const change = operation === "rename" ? tx`name=${name}` : tx`archived=${operation==="archive"}`;
-  const [updated] = await tx`update peran.suppliers set ${change}
+  const phone=operation==="rename"?input.phone:undefined;
+  if(phone!==undefined&&(typeof phone!=="string"||phone.length>50||/\p{Cc}/u.test(phone)))throw Error("INVALID_SUPPLIER");
+  const extra=operation==="rename"?additionalPhones(input.extraPhones):undefined;
+  const change = operation === "rename" ? phone===undefined?tx`name=${name}`:tx`name=${name},phone=${phone.trim()||null}` : tx`archived=${operation==="archive"}`;
+  const [updated] = await tx`update peran.suppliers set ${change}${extra?tx`,extra_phones=${JSON.stringify(extra)}::jsonb`:tx``}
     where organization_id=${org} and code=${code} and revision=${revision}
       and archived=${operation==="restore"} returning revision`;
   if (!updated) throw Error("STALE_SUPPLIER");

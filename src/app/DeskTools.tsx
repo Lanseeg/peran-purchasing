@@ -8,7 +8,7 @@ import {SpendDetails} from "./SpendDetails";
 import type {Segment} from "../db/segments";
 import {ErpReport} from "./ErpReport";
 import {Kraljic} from "./KraljicMatrix";
-import {Coins,Info,UploadCloud} from "lucide-react";
+import {ArrowUpRight,ChevronRight,Coins,Info,UploadCloud} from "lucide-react";
 import {Pareto} from "./Pareto";
 import { createContext, useContext, useEffect, useState, useRef, useLayoutEffect } from "react";
 import { Star } from "lucide-react";
@@ -18,9 +18,13 @@ import type { Focus, Report, Slice } from "../db/purchasing";
 import { Display } from "./Personal";
 import { OrderBook } from "./OrderBook";
 
-const SupplierComparison = dynamic(()=>import("./SupplierComparison"),{loading:()=> <progress/>});
+const SupplierComparison = dynamic(()=>import("./SupplierComparison"),{loading:ChartLoading});
 
 type Tools = {
+  comparison?:boolean;
+  supplierBar?:HTMLDivElement|null;
+  taskbar?:HTMLDivElement|null;
+  layer?:HTMLDivElement|null;
   trail?:HTMLDivElement|null;
   refreshWorkspace?:()=>void;imports?:()=>void;
   warn:(value:boolean)=>void;update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
@@ -116,7 +120,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const crumbs=<div className="trail" onKeyDown={e=>e.stopPropagation()}>
     <button onClick={()=>go([])}>{t("portfolio")}</button>
     {steps.map((step,i)=><button key={i} title={step.label} aria-current={i===steps.length-1?"page":undefined}
-      onClick={()=>go(steps.slice(0,i+1))}>\u203a {step.label}</button>)}
+      onClick={()=>go(steps.slice(0,i+1))}><ChevronRight aria-hidden size={14}/>{step.label}</button>)}
   </div>;
   const selected=report?.totals.find(r=>r.currency===unit)??report?.totals[0];
   const qty=abc&&byQty;
@@ -234,6 +238,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
                 <i style={{background:colors[i%colors.length]}}/>
                 <button disabled={busy || (r.id==="none" && ["item","supplier"].includes(report.kind))}
                   onClick={()=>visit(i)}>{label}</button>
+                {!demo&&report.kind==="item"&&r.code&&r.id!=="none"&&<button className="item-open18" title={t("itemOpen18")} aria-label={t("itemOpen18")+" "+r.code} disabled={busy} onClick={()=>jump({kind:"item",code:r.code},report.linked.find(l=>l.code===r.code)?.archived)}><ArrowUpRight size={16}/></button>}
                 <button title={t("flipShare")} onClick={()=>toggle(!percent)}>
                   {percent ? denom ? ratio(r.amount).toLocaleString(locale,{maximumFractionDigits:2})+" %" : "—" :
                     amount(r.amount,r.currency)}
@@ -248,7 +253,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         <strong>{t(target.kind==="item"?"sourceVendors":"linkedItems")}</strong>
         <div className="source-links">{report.linked.map(l=><button key={l.code} disabled={busy}
           onClick={()=>jump({kind:target.kind==="item"?"supplier":"item",code:l.code},l.archived)}>
-          {l.code} · {l.name}{l.archived && " · "+t("archivedSup")}
+          {target.kind==="supplier"&&<ArrowUpRight size={16}/>} {l.code} · {l.name}{l.archived && " · "+t("archivedSup")}
           <small>{report.rows.filter(r=>r.code===l.code).map(r=>amount(r.amount,r.currency)).join(" / ") || t("noLinkedOrders")}</small>
         </button>)}</div>
       </>}

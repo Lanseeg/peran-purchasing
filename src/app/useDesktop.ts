@@ -9,13 +9,18 @@ import {
   change,
   fit,
   initialRect,
+  supplierPair,
   type Gesture,
   type Rect,
   type Size,
 } from "./geometry";
 import { keys, type Module } from "./registry";
 
-type Positions = Partial<Record<Module, Rect>>;
+export type WindowId=Module|`supplier:${number}`;
+export function windowModule(id:WindowId):Module {
+  return keys.find(key=>key===id)??"supplier";
+}
+type Positions = Partial<Record<WindowId, Rect>>;
 // Uniquement la géométrie des modules connus. Aucune ligne d’achat.
 const storageKey = "pp.desktop.v1";
 function readPositions(): Positions {
@@ -43,7 +48,7 @@ function readPositions(): Positions {
 
 type Drag = {
   pointer: number;
-  key: Module;
+  key: WindowId;
   action: Gesture;
   x: number;
   y: number;
@@ -54,15 +59,15 @@ export function useDesktop(active: boolean) {
   const main = useRef<HTMLElement>(null);
   const [area, setArea] = useState<Size>({ width: 0, height: 0 });
   const [positions, setPositions] = useState<Positions>(readPositions);
-  const [stack, setStack] = useState(keys);
-  const [full, setFull] = useState<Module | null>(null);
+  const [stack, setStack] = useState<WindowId[]>(keys);
+  const [full, setFull] = useState<WindowId | null>(null);
   const drag = useRef<Drag | null>(null);
 
   useEffect(() => {
     // Éviter les écritures synchrones à chaque mouvement.
     function save() {
       try {
-        localStorage.setItem(storageKey, JSON.stringify(positions));
+        localStorage.setItem(storageKey, JSON.stringify(positions,["left","top","width","height",...keys]));
       } catch {
         // Le bureau reste utilisable si le navigateur refuse le stockage.
       }
@@ -87,7 +92,7 @@ export function useDesktop(active: boolean) {
   }, [active]);
   const floating = area.width >= 680 && area.height >= 330;
 
-  function focus(key: Module) {
+  function focus(key: WindowId) {
     setStack((old) =>
       old[0] === key ? old : [key, ...old.filter((k) => k !== key)],
     );
@@ -98,15 +103,30 @@ export function useDesktop(active: boolean) {
     setFull(null);
     setStack(keys);
   }
-  function frame(key: Module) {
+  function compare(source:WindowId,copy:WindowId){
+    if(floating){
+      const rect=positions[source]??initialRect(keys.indexOf("supplier"),area);
+      const [a,b]=supplierPair(rect,area);
+      setPositions(old=>({...old,[source]:a,[copy]:b}));
+    }
+    setFull(null);
+    setStack(old=>[copy,source,...old.filter(k=>k!==source&&k!==copy)]);
+  }
+  function forget(key:WindowId){
+    if(!key.startsWith("supplier:"))return;
+    setStack(old=>old.filter(k=>k!==key));
+    setPositions(old=>{const next={...old};delete next[key];return next;});
+    setFull(old=>old===key?null:old);
+  }
+  function frame(key: WindowId) {
     const saved = positions[key];
     const rect = saved
       ? fit(saved, area)
-      : initialRect(keys.indexOf(key), area);
+      : initialRect(keys.indexOf(windowModule(key)), area);
     const maximized = full === key;
     const bounds = maximized ? { left: 0, top: 0, ...area } : rect;
     const style = floating
-      ? { ...bounds, zIndex: keys.length - stack.indexOf(key) }
+      ? { ...bounds, zIndex: stack.length - stack.indexOf(key) }
       : undefined;
     function apply(next: Rect) {
       setPositions((current) => ({ ...current, [key]: next }));
@@ -171,5 +191,5 @@ export function useDesktop(active: boolean) {
     }
     return { style, maximized, toggle, handle };
   }
-  return { main, frame, floating, focus, reset };
+  return { main, frame, floating, focus, reset, compare, forget };
 }

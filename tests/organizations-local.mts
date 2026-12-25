@@ -495,6 +495,8 @@ try {
     await tx.unsafe(readFileSync("supabase/migrations/20261218135013_peran_directory_updates.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261225152900_peran_supplier_locations.sql","utf8")).simple();
     await tx.unsafe(readFileSync("supabase/migrations/20261225180000_peran_site_accounting.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261226100000_peran_supplier_channels.sql","utf8")).simple();
+    await tx.unsafe(readFileSync("supabase/migrations/20261226120000_peran_additional_phones.sql","utf8")).simple();
     await myOrganizations(tx,u.id);
     const facility = {kind:"location",code:"0007",name:"Workshop"};
     const book = await partners(tx,a.id,"0001",4,facility);

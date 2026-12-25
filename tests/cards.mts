@@ -1,3 +1,4 @@
+import {createSupplier} from "../src/db/create-supplier.ts";
 import assert from "node:assert/strict";
 import type {TransactionSql} from "postgres";
 import {supplierMetrics,priceHistory,itemSpecs} from "../src/db/card-metrics.ts";
@@ -5,7 +6,7 @@ import {myOrganizations} from "../src/db/my-organizations.ts";
 import {technical} from "../src/db/technical.ts";
 import {partners} from "../src/db/partners.ts";
 import {review} from "../src/db/supplier-review.ts";
-import {directory} from "../src/db/supplier-directory.ts";
+import {directory,editSupplier} from "../src/db/supplier-directory.ts";
 
 // Only used by the local rollback suite.
 export async function testCards(tx:TransactionSql,admin:string){
@@ -34,8 +35,19 @@ export async function testCards(tx:TransactionSql,admin:string){
   assert.equal(loc.locations[0].siren,'123456789');
   assert.equal(loc.locations[0].account,'401A');
   assert.equal(loc.locations[0].postcode,'29200');
-  const contacts=await partners(tx,org,"S1",1,{kind:'contact',name:'TEST',icon:'quality',postcode:'29200'});
+  const contacts=await partners(tx,org,"S1",1,{kind:'contact',name:'TEST',phone:'+33100000001',extraPhones:['+33200000002'],teams:'https://teams.microsoft.com/l/chat/0/0',icon:'quality',postcode:'29200'});
+  assert.deepEqual(contacts.contacts[0].extraPhones,['+33200000002']);
+  const edited=await partners(tx,org,"S1",1,{...contacts.contacts[0],operation:'edit',kind:'contact',extraPhones:[]});
+  assert.deepEqual(edited.contacts[0].extraPhones,[]);
+  assert.equal(edited.contacts[0].phone,'+33100000001');
   assert.equal(contacts.savedId,contacts.contacts[0].id);
   assert.equal(contacts.contacts[0].icon,'quality');
+  assert.equal(contacts.contacts[0].teams,'https://teams.microsoft.com/l/chat/0/0');
+  await editSupplier(tx,org,{operation:'rename',name:'Test',code:'S1',revision:1,phone:'+33100000000',extraPhones:['+33100000001']});
+  assert.deepEqual((await directory(tx,org)).rows.find(r=>r.code==='S1')?.extraPhones,['+33100000001']);
+  assert.equal((await directory(tx,org)).rows.find(r=>r.code==='S1')?.phone,'+33100000000');
+  await createSupplier(tx,org,{name:'Test B',code:'S2',phone:'+33200000000',extraPhones:['+33200000001']});
+  assert.deepEqual((await directory(tx,org)).rows.find(r=>r.code==='S2')?.extraPhones,['+33200000001']);
+  assert.equal((await directory(tx,org)).rows.find(r=>r.code==='S2')?.phone,'+33200000000');
   await tx`reset role`;
 }

@@ -1205,6 +1205,11 @@ leaflet@1.9.4:
   resolved "https://registry.npmjs.org/leaflet/-/leaflet-1.9.4.tgz#23fae724e282fa25745aff82ca4d394748db7d8d"
   integrity sha512-nxS1ynzJOmOlHp+iL3FyWqK89GtNL8U8rvlMOsQdTTssxZwCXh8N2NB3GDQOL+YR3XnWyZAxwQixURb+FA74PA==
 
+libphonenumber-js@^1.13.19:
+  version "1.13.19"
+  resolved "https://registry.npmjs.org/libphonenumber-js/-/libphonenumber-js-1.13.19.tgz#5dc675708041d832ec63699e8761029a99b27dc8"
+  integrity sha512-8M4x3urCocM+QsOy5jX4GQkWFBMCBQEw9GUO8ydnWmeiZhRV9cRLFAnDR/dkwEnlJWNGfe8sBL2/xaAiOf4yNw==
+
 lucide-react@1.93.0:
   version "1.93.0"
   resolved "https://registry.npmjs.org/lucide-react/-/lucide-react-1.93.0.tgz#cb2650c25a8c8885b1efc6f20cae6ed77ead401f"

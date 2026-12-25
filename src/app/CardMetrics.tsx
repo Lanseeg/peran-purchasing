@@ -1,8 +1,11 @@
 import {useContext,useEffect,useState,useRef} from "react";
 import {useTranslation} from "react-i18next";
-import {ArrowUpRight,RefreshCw} from "lucide-react";
+import {Qualifications} from "./Qualifications";
+import {motion,useReducedMotion} from "framer-motion";
+import {Display} from "./Personal";
+import {Award,ArrowUpRight,RefreshCw} from "lucide-react";
 import {DeskTools} from "./DeskTools";
-import {Chart} from "./Chart";
+import {Chart,ChartLoading} from "./Chart";
 import {More} from "./Progressive";
 import {histories,status,reference} from "./qualification-status";
 import type {Library} from "./TechnicalLibrary";
@@ -24,9 +27,10 @@ function useCard<T>(section:string,code?:string,item?:string){
         signal:AbortSignal.any([signal,AbortSignal.timeout(25000)]),body:change?JSON.stringify({...JSON.parse(body),change}):body});
       const result=await response.json();
       if(!response.ok)throw Error(result.issue);
-      if(!signal.aborted)set(result);
-    }catch(e){if(!signal.aborted)fail(e instanceof Error&&["techConflict","techMigration"].includes(e.message)?e.message:"techFailure");}
+      if(!signal.aborted){set(result);return true;}
+    }catch(e){if(!signal.aborted)fail(e instanceof Error&&["techConflict","techMigration","techInvalid"].includes(e.message)?e.message:"techFailure");}
     finally{if(!signal.aborted)wait(false);}
+    return false;
   }
   useEffect(()=>{
     const c=new AbortController();
@@ -36,7 +40,7 @@ function useCard<T>(section:string,code?:string,item?:string){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[body,update,retry]);
   const refresh=<button type="button" disabled={pending} title={t("refreshData")} aria-label={t("refreshData")} onClick={()=>reload(v=>v+1)}><RefreshCw size={15}/></button>;
-  const notice=error?<div role="alert">{t(error)} {refresh}</div>:pending?<progress/>:null;
+  const notice=error?<div role="alert">{t(error)} {refresh}</div>:pending?<div className="short-wave"><ChartLoading/></div>:null;
   return {data,notice,refresh,pending,save:(change:object)=>load(new AbortController().signal,change)};
 }
 
@@ -60,12 +64,17 @@ export function ItemSpecs({item,writable}:{item:string;writable:boolean}){
   </section>;
 }
 
-export function SupplierQualifications({code}:{code:string}){
+export function SupplierQualifications({code,writable}:{code:string;writable:boolean}){
   const {t}=useTranslation();
-  const {data,refresh,notice}=useCard<Library>("technical");
+  const [adding,add]=useState(false);
+  const {data,refresh,notice,save,pending}=useCard<Library>("technical");
   const vendor=data?.suppliers.find(v=>v.code===code);
   const list=histories(data?.records.filter(d=>d.supplier===vendor?.id)??[]);
-  return <section className="card18"><h3>{t("techQualifications")} · {list.length} {refresh}</h3>{notice}
+  return <section className="card18"><h3>{t("techQualifications")} · {list.length} {refresh}
+    {vendor&&writable&&!adding&&<button disabled={pending} onClick={()=>add(true)}><Award size={18}/>{t("qNew")}</button>}</h3>{notice}
+    {adding&&vendor&&data&&<div className="tech">{data.documents.some(d=>!d.archived)?
+      <Qualifications fixed={vendor.id} initial="" data={data} writable={writable} disabled={pending} save={save} edit={add}/>:
+      <><p>{t("qNeed")}</p><button onClick={()=>add(false)}>{t("cancel")}</button></>}</div>}
     {data&&list.map(([d,...past])=>{
       const doc=data.documents.find(row=>row.id===d.document)!;
       return <details key={d.id}><summary>{t("q_"+d.kind)} · {d.scope} · <b>{t("q_"+status(d,data.today,doc.archived||!!vendor?.archived))}</b></summary>
@@ -83,6 +92,8 @@ export function SupplierMetrics({code}:{code?:string}){
   const {data,notice}=useCard<Awaited<ReturnType<typeof supplierMetrics>>>("metrics",code);
   const [mode,view]=useState(code?"orders18":"rank18");
   const [selected,choose]=useState<number>();
+  const reduce=useReducedMotion();
+  const animate=useContext(Display).animations&&!reduce;
   if(!data)return notice;
   const {ranking,months,delivery:d,master,erp}=data;
   const ranked=mode==="rank18";
@@ -92,7 +103,7 @@ export function SupplierMetrics({code}:{code?:string}){
   const missing=!count&&(ranked?ranking:months).some(r=>r.value===null);
   const fmt=(n:number)=>n.toLocaleString(i18n.language,{maximumFractionDigits:2})+(count?"":" €");
   const late=d.open?Math.round(d.late*100/d.open):null;
-  return <section className="card18">{notice}
+  return <motion.section className="card18" initial={animate?{opacity:0,y:12}:false} animate={{opacity:1,y:0}} transition={{duration:.32,ease:"easeOut"}}>{notice}
     {!!months.length&&<div className="modes18">{(code?["orders18","amount18","legal18"]:["rank18","orders18","amount18"]).map(k=>
         <button key={k} aria-pressed={mode===k} onClick={()=>{view(k);choose(undefined);}}>{t(k)}</button>)}</div>}
     {!!months.length&&mode!=="legal18"&&<>
@@ -113,7 +124,7 @@ export function SupplierMetrics({code}:{code?:string}){
       </div>)}
       <small>{t("masterGuide")}</small>
     </section>}
-  </section>;
+  </motion.section>;
 }
 
 export function PriceMonitor(){

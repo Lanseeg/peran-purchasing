@@ -35,6 +35,8 @@ export const memberships = peran.table("memberships", {
 // 07B.2 • SQL migrations own validation, indexes and access policies.
 
 export const suppliers = peran.table("suppliers", {
+  extraPhones:jsonb("extra_phones").$type<string[]>().default([]).notNull(),
+  phone:text("phone"),
   archived: boolean("archived").default(false).notNull(),
   revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),
@@ -75,6 +77,8 @@ export const supplierLocations = peran.table("supplier_locations", {
 ]).enableRLS();
 
 export const supplierContacts = peran.table("supplier_contacts", {
+  extraPhones:jsonb("extra_phones").$type<string[]>().default([]).notNull(),
+  teams:text("teams_url"),
   archived: boolean("archived").default(false).notNull(),
   revision: integer("revision").default(1).notNull(),
   id: uuid("id").defaultRandom().primaryKey(),

@@ -1,3 +1,4 @@
+import {locateSite} from "../../../db/geocode";
 import {itemSpecs,supplierMetrics,priceHistory} from "../../../db/card-metrics";
 import {technical} from "../../../db/technical";
 import "server-only";
@@ -259,6 +260,14 @@ export async function POST(request: Request) {
         }
         if (body.action === "sourcing" || body.action === "partners") {
           if (body.expectedUser !== user.id) throw Error("DENIED");
+          const site=body.change;
+          if(body.action==="partners"&&site?.kind==="location"&&["create","edit"].includes(site.operation)
+            && !site.latitude&&!site.longitude&&(site.address||site.city)){
+            const allowed=await db.$client.begin("read only",async tx=>(await myOrganizations(tx,user.id))
+              .some(o=>o.id===body.organization&&["admin","buyer"].includes(o.role)&&o.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701"));
+            if(!allowed)throw Error("DENIED");
+            Object.assign(site,await locateSite(site));
+          }
           const details = await db.$client.begin(body.change ? "read write" : "isolation level repeatable read read only", async tx => {
             const org = (await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
             if (!org || (body.change && (!["admin","buyer"].includes(org.role) ||

@@ -59,3 +59,13 @@ export function change(
     area,
   );
 }
+
+// Keep the source on its own side when the desktop has room for two cards.
+export function supplierPair(source:Rect,area:Size):[Rect,Rect] {
+  const gap=12;
+  const width=Math.floor((area.width-3*gap)/2);
+  const height=area.height-2*gap;
+  const left=fit({left:gap,top:gap,width,height},area);
+  const right={...left,left:area.width-gap-left.width};
+  return source.left+source.width/2<=area.width/2?[left,right]:[right,left];
+}
