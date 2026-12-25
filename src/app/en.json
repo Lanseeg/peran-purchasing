@@ -538,7 +538,7 @@
   "poBook": "Explore orders",
   "poOwn": "My organization",
   "poPick": "Choose a source. If your organization has no orders yet, explore the fictional Hermin Co. data.",
-  "poLoading": "Loading orders…",
+  "poLoading": "Loading data…",
   "poSample": "Hermin Co. · Fictional data only",
   "poResults": "Back to results",
   "poComplete": "All active lines of this order, without filters.",

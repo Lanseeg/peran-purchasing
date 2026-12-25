@@ -538,7 +538,7 @@
   "poBook": "Explorer les commandes",
   "poOwn": "Mon organisation",
   "poPick": "Choisissez une source. Si votre organisation n’a pas encore de commandes, explorez les données fictives de Hermin Co.",
-  "poLoading": "Lecture des commandes…",
+  "poLoading": "Chargement des données...",
   "poSample": "Hermin Co. · Données fictives uniquement",
   "poResults": "Retour aux résultats",
   "poComplete": "Tous les postes actifs de cette commande, hors filtres.",
