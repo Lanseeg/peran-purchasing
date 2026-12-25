@@ -1289,13 +1289,38 @@ dialog.erp-dialog {
   > b { position:absolute; inset:0; display:grid; place-items:center; font-size:26px; pointer-events:none; }
   &.pp-matrix { height:32px; background:transparent; }
 }
+.pp-wave {
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;
+  min-width:0;height:clamp(240px,34vh,360px);border-radius:14px;background:var(--bg);
+  >div {display:flex;align-items:center;justify-content:space-between;width:min(78%,254px);height:62px;}
+  span {
+    display:block;width:6px;max-width:2.5%;aspect-ratio:1;border-radius:50%;
+    background:var(--orange);box-shadow:0 12px 0 -1px #3cbcb2,0 23px 0 -2px #728fda;
+    transform:translateY(-10px);
+  }
+  small {color:var(--muted);}
+}
+@keyframes pp-wave-dot {
+  0%,100% {transform:translateY(-27px) scale(.84);opacity:.68;}
+  50% {transform:translateY(8px) scale(1.05);opacity:1;}
+}
+@keyframes pp-appear {from {opacity:0;} to {opacity:1;}}
+@keyframes pp-plot-in {
+  from {opacity:0;transform:translateY(5px) scale(.985);}
+  to {opacity:1;transform:none;}
+}
+@media(prefers-reduced-motion:no-preference) {
+  .shell[data-motion=true] .pp-wave > * {animation:pp-appear .16s ease-out .1s backwards;}
+  .shell[data-motion=true] .pp-wave span {animation:pp-wave-dot 1.36s ease-in-out infinite;}
+  .shell[data-motion=true] .pp-chart {animation:pp-plot-in .36s cubic-bezier(.2,.7,.25,1) backwards;}
+}
 .breakdown .pp-chart { height:210px; background:transparent; }
 .shell button.pp-more { width:100%; min-height:42px; padding:10px; border:1px solid var(--border);
   color:var(--muted); font-size:13px; border-radius:9px; }
 .shell button.pp-more:focus-visible { outline:2px solid var(--orange); }
 @keyframes pp-enter { from {opacity:0; transform:translateY(8px);} to {opacity:1; transform:none;} }
 @media(prefers-reduced-motion:no-preference) {
-  .shell[data-motion=true] :is(.pp-stage,.pp-chart,.vm-plot) { animation:pp-enter .26s ease-out; }
+  .shell[data-motion=true] :is(.pp-stage,.vm-plot) { animation:pp-enter .26s ease-out; }
   .shell[data-motion=true] .pp-tabs button {transition:background .2s, color .2s,box-shadow .2s;}
 }
 .spend-view .pp-tabs button[aria-pressed=true] {background:color-mix(in srgb,var(--orange) 10%,var(--bg));}
@@ -1380,7 +1405,6 @@ dialog.pp-settings-dialog {
   .pp-views strong {margin-right:auto;font-size:14px;}
   .pp-views button {background:var(--bg);border-radius:8px;min-width:34px;min-height:32px;padding:6px 9px;gap:6px;font-size:12px;}
   .pp-views [aria-pressed=true],.trail [aria-current] {color:var(--orange);box-shadow:inset 0 0 0 1px var(--orange);}
-  .pp-route {width:100%;height:3px;accent-color:var(--orange);}
   .pp-tree {height:clamp(280px,38vh,450px);overflow:hidden;}
   .pp-single {container-type:size;height:clamp(196px,26vh,260px);}
   button.pp-orbit {

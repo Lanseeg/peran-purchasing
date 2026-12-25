@@ -3,17 +3,16 @@ import {useTranslation} from "react-i18next";
 import {init,use,type ECharts} from "echarts/core";
 import {BarChart,LineChart,PieChart,TreemapChart} from "echarts/charts";
 import {DataZoomComponent,GridComponent,MarkLineComponent,TooltipComponent} from "echarts/components";
-import {UniversalTransition} from "echarts/features";
 import {CanvasRenderer} from "echarts/renderers";
 import {Display} from "./Personal";
 import {palette,type ChartProps} from "./Chart";
 
-use([PieChart,TreemapChart,BarChart,LineChart,TooltipComponent,GridComponent,DataZoomComponent,MarkLineComponent,UniversalTransition,CanvasRenderer]);
+use([PieChart,TreemapChart,BarChart,LineChart,TooltipComponent,GridComponent,DataZoomComponent,MarkLineComponent,CanvasRenderer]);
 const bands:Record<string,string>={A:"#ec8944",B:"#39b6aa",C:"#8c91e5"};
 
 export default function SpendChart({rows,mode,format,title,visit,integer}:ChartProps){
   const host=useRef<HTMLDivElement>(null);
-  const [wide,setWide]=useState(false);
+  const [wide,setWide]=useState<boolean>();
   const instance=useRef<ECharts|null>(null);
   const {light,animations}=useContext(Display);
   const {i18n}=useTranslation();
@@ -40,6 +39,7 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
     return ()=>{cancelAnimationFrame(frame);observer.disconnect();chart.dispose();instance.current=null;};
   },[]);
   useEffect(()=>{
+    if(wide===undefined)return;
     const chart=instance.current!;
     const color=light?"#444950":"#dedee1";
     const lineStyle={color:light?"#e1e2e4":"#49494c"};
@@ -50,7 +50,7 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
     const data=rows.map((r,i)=>({name:r.label,rank:i,id:String(r.index),value:r.value,
       ...(pie&&i>=6?{label:{show:false},labelLine:{show:false}}:{}),
       itemStyle:{color:r.color??(r.band?bands[r.band]:palette[r.index%palette.length])}}));
-    const common={id:"spend",universalTransition:true,data,emphasis:{focus:"self"}};
+    const common={id:"spend",data,emphasis:{focus:"self"}};
     // ECharts inserts a virtual root and sorts treemap nodes. Keep the original row on each node.
     const treeRow=(e:{dataIndex:number;data?:unknown})=>{
       const node=e.data;
@@ -84,7 +84,8 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
     const index=(e:{dataIndex:number;seriesIndex:number;data?:unknown})=>tree?(treeRow(e)??-1):matrix?e.seriesIndex:e.dataIndex;
     const media=window.matchMedia("(prefers-reduced-motion: reduce)");
     const draw=()=>chart.setOption({
-      animation:animations&&!media.matches,animationDuration:420,animationDurationUpdate:470,animationEasingUpdate:"cubicInOut",
+      animation:animations&&!media.matches,animationDuration:540,animationEasing:"cubicOut",animationDurationUpdate:320,animationEasingUpdate:"cubicInOut",
+      animationDelay:(i:number)=>Math.min(i,14)*10,
       grid:tree||pie?[]:matrix?{top:0,bottom:0,left:0,right:0}:{top:24,left:8,right:abc?12:18,bottom:zoom?54:10,containLabel:true},
       tooltip:{renderMode:"richText",trigger:trend?"axis":"item",confine:true,
         formatter:(params:{dataIndex:number;seriesIndex:number;percent?:number}|{dataIndex:number;seriesIndex:number}[])=>{

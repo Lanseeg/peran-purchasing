@@ -1,6 +1,6 @@
-import {SpendFlow} from "./ItemHistory";
+import {SpendFlow,type PlotMode} from "./ItemHistory";
 import {AnimatedNumber} from "./Indicators";
-import {palette as colors} from "./Chart";
+import {ChartLoading,palette as colors} from "./Chart";
 import dynamic from "next/dynamic";
 import {SpendDetails} from "./SpendDetails";
 import type {Segment} from "../db/segments";
@@ -8,7 +8,7 @@ import {ErpReport} from "./ErpReport";
 import {Kraljic} from "./KraljicMatrix";
 import {UploadCloud} from "lucide-react";
 import {Pareto} from "./Pareto";
-import { createContext, useContext, useEffect, useState, useRef } from "react";
+import { createContext, useContext, useEffect, useState, useRef, useLayoutEffect } from "react";
 import { Star } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Favorite } from "./Personal";
@@ -41,7 +41,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const {t,i18n} = useTranslation();
   const demo = false;
   const [steps,navigate] = useState<Step[]>([]);
-  const [destination,requestPath]=useState<Step[]>();
+  const [views,setViews]=useState<Record<string,PlotMode>>({});
   const root=useRef<HTMLElement>(null);
   const {chart} = useContext(Display);
   const [percent,toggle] = useState(chart==="percent");
@@ -60,26 +60,19 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const slice = steps.at(-1)?.slice ?? {};
   const target = slice.focus ?? focus;
   const background=tab!=="home";
-  const requested=(destination??steps).at(-1)?.slice??{};
-  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...requested,basis,focus:requested.focus??focus,quantity:abc&&byQty}});
-  useEffect(()=>{
+  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,basis,focus:target,quantity:abc&&byQty}});
+  // Abort before the next paint, including when a breadcrumb interrupts a request.
+  useLayoutEffect(()=>{
     if (background) return;
     const request = new AbortController();
     const timeout = setTimeout(()=>{fail(true);warn(true);request.abort();},20000);
-    if(destination===undefined)set(undefined);
+    set(undefined);
     fail(false);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body,signal:request.signal})
       .then(async r=>{
         if (!r.ok) throw Error();
         const data = await r.json();
         if (request.signal.aborted)return;
-        if(destination){
-          navigate(destination);requestPath(undefined);
-          const scroller=root.current?.closest(".content");
-          if(scroller&&root.current){
-            scroller.scrollTop+=root.current.getBoundingClientRect().top-scroller.getBoundingClientRect().top-10;
-          }
-        }
         set(data.book);
       }).catch(()=>{if (!request.signal.aborted) {fail(true);warn(true);}}).finally(()=>clearTimeout(timeout));
     return ()=>{clearTimeout(timeout);request.abort();};
@@ -89,10 +82,15 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v));
   function go(next:Step[]) {
     const uncoded=next.at(-1)?.slice.category==="none";
-    if(uncoded){if(abc&&byQty)set(undefined);chartABC(false);setQty(false);}
+    if(uncoded){chartABC(false);setQty(false);}
     inspect(uncoded);
-    // Keep the current canvas until the next report is ready for ECharts.
-    requestPath(next);reload(n=>n+1); }
+    // Commit the trail immediately so even a slow request can be superseded.
+    const scroller=root.current?.closest(".content");
+    if(scroller&&root.current){
+      scroller.scrollTop+=root.current.getBoundingClientRect().top-scroller.getBoundingClientRect().top-10;
+    }
+    set(undefined);fail(false);navigate(next);reload(n=>n+1);
+  }
   if (tab==="home" && !focus && !steps.length && !failed && report && !report.totals.length)
     return <section className="empty-spend">
       <UploadCloud size={30}/><strong role="status">{t("emptySpend")}</strong>
@@ -106,7 +104,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const enough=report?.rows.filter(r=>r.currency===selected?.currency&&Number(r.amount)>0).length??0;
   const showABC=abc&&enough>1;
   const home=!focus&&!steps.length;
-  return <section ref={root} className="spend-view" aria-busy={!!destination&&!failed}>
+  return <section ref={root} className="spend-view" aria-busy={!background&&!report&&!failed}>
     <div className="source-tabs pp-tabs">
       <button aria-pressed={tab==="home"&&!abc} onClick={()=>{if(qty)set(undefined);view("home");chartABC(false);setQty(false);inspect(false);if(!abc&&steps.length)go([]);}}>{t("spHome")}</button>
       {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>{
@@ -148,9 +146,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <button onClick={()=>go([])}>{t("portfolio")}</button>
       {steps.map((step,i)=><button key={i} aria-current={i===steps.length-1?"page":undefined} onClick={()=>go(steps.slice(0,i+1))}>› {step.label}</button>)}
     </div>}
-    {!!destination&&!failed&&<progress className="pp-route" aria-label={t("poLoading")}/>}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
-    !report ? <div role="status" className="wait-zone">{t("poLoading")}</div> : <>
+    !report ? <ChartLoading/> : <>
       {(focus || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}
       {report.totals.length>1 && <div className="source-tabs">
         {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>chooseUnit(r.currency)}>{r.currency}</button>)}
@@ -162,7 +159,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         const denom = Number(total.amount);
         const ratio = (value:string)=>denom ? Number(value)*100/denom : 0;
         function visit(index:number){
-          if(busy||destination||!report)return;
+          if(busy||!report)return;
           const row=parts[index],label=rowLabel(row);
           if(report.kind==="category")go([...steps,{label,slice:{category:row.id}}]);
           else if(report.kind==="sub")go([...steps,{label,slice:{...slice,sub:row.id}}]);
@@ -172,9 +169,10 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         const plotted=parts.map((r,index)=>({index,value:Number(r.amount),label:rowLabel(r),
           share:denom>0&&Number(r.amount)>=0?ratio(r.amount):undefined}));
         const format=(v:number)=>amount(String(v),total.currency);
-        return <section key={total.currency} className="spend-slice" inert={!!destination}>
+        return <section key={total.currency} className="spend-slice">
           {!details&&!abc&&<SpendFlow history={target?.kind==="item"?report.history:[]} currency={total.currency}
-            distribution={{rows:plotted,format,visit,level:report.kind,items:report.kind==="item",
+            distribution={{rows:plotted,format,visit,preferred:views[report.kind],
+              choose:mode=>setViews(v=>({...v,[report.kind]:mode})),items:report.kind==="item",
               title:t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind),
               single:parts.length===1&&report.kind==="sub"}}/>}
           {!details&&abc&&parts.length>1&&<Pareto quantity={byQty} key={body} split={!showABC}
@@ -222,7 +220,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         </button>)}</div>
       </>}
     </>}
-    {home&&!abc&&!details&&children}
+    {home&&report&&!abc&&!details&&children}
     {!failed && report && (!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
     </>}
     </div>
