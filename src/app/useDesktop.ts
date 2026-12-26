@@ -16,8 +16,9 @@ import {
 } from "./geometry";
 import { keys, type Module } from "./registry";
 
-export type WindowId=Module|`supplier:${number}`;
+export type WindowId=Module|`${"supplier"|"item"}:${number}`;
 export function windowModule(id:WindowId):Module {
+  if(id.startsWith("item:"))return "item";
   return keys.find(key=>key===id)??"supplier";
 }
 type Positions = Partial<Record<WindowId, Rect>>;
@@ -105,7 +106,7 @@ export function useDesktop(active: boolean) {
   }
   function compare(source:WindowId,copy:WindowId){
     if(floating){
-      const rect=positions[source]??initialRect(keys.indexOf("supplier"),area);
+      const rect=positions[source]??initialRect(keys.indexOf(windowModule(source)),area);
       const [a,b]=supplierPair(rect,area);
       setPositions(old=>({...old,[source]:a,[copy]:b}));
     }
@@ -113,7 +114,7 @@ export function useDesktop(active: boolean) {
     setStack(old=>[copy,source,...old.filter(k=>k!==source&&k!==copy)]);
   }
   function forget(key:WindowId){
-    if(!key.startsWith("supplier:"))return;
+    if(!key.includes(":"))return;
     setStack(old=>old.filter(k=>k!==key));
     setPositions(old=>{const next={...old};delete next[key];return next;});
     setFull(old=>old===key?null:old);

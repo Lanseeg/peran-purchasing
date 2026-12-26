@@ -8,7 +8,7 @@ export type Preferences = {
 export type Favorite = { archived?:boolean; kind: "supplier" | "item"; code: string; name: string };
 export type Personal = { preferences: Preferences | null; favorites: Favorite[] };
 export type Change = ({kind:"preferences"} & Preferences) |
-  {kind: Favorite["kind"]; code:string; star:boolean};
+  {kind:"items";codes:string[]} | {kind: Favorite["kind"]; code:string; star:boolean};
 export const Display = createContext({ light:false, animations:true, chart:"percent" });
 
 export function PersonalPanel({ personal, busy, save }: {

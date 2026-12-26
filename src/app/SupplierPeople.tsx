@@ -1,3 +1,5 @@
+import {teamsLink,teamsMode,type TeamsMode} from "./teams-link";
+import {Pencil} from "lucide-react";
 import {phonesOf} from "./phone-numbers";
 import {WindowTask,minimizeWindow} from "./WindowTask";
 import {createPortal} from "react-dom";
@@ -24,6 +26,7 @@ import type { Details } from "../db/partners";
 import type { Supplier } from "../db/supplier-directory";
 
 type Props = {
+  onEdit?:()=>void;
   organization:string; expectedUser:string; record:Supplier;
   writable:boolean; busy:boolean; lock:(value:boolean)=>void;
 };
@@ -45,7 +48,7 @@ export function SupplierPeople(props:Props){
   return <section className="people" aria-busy={busy}>
     <div className="supplier-title18">
       {book?.locations.some(l=>!l.archived)&&<SiteMap locations={book.locations}/>}
-      <h2>{record.name} <StarButton kind="supplier" code={record.code}/></h2>
+      <h2>{record.name} <span>{props.onEdit&&props.writable&&!record.archived&&<button type="button" disabled={busy} onClick={props.onEdit} title={t("renameSup")} aria-label={t("renameSup")}><Pencil size={16}/></button>} <StarButton kind="supplier" code={record.code}/></span></h2>
     </div>
     {phonesOf(record).map((phone,i)=><a key={i} className="call18" href={"tel:"+phone.replace(/[^+0-9]/g,"")}><Phone size={15}/>{phone}</a>)}
     <small>{record.code} {"\u00b7"} {t(record.archived?"archivedSup":"activeSup")}</small>
@@ -123,6 +126,7 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
     expand(false);setDraft(undefined);fail("");notify(false);
   }
   useEffect(()=>{if(modal.current)modal.current.scrollTop=0;},[draft,active]);
+  useEffect(()=>{if(issue)modal.current?.querySelector<HTMLElement>('[role="alert"]')?.scrollIntoView({block:"nearest"});},[issue]);
   async function load(next:Section, form?:HTMLFormElement) {
     if (busy) return;
     lock(true);
@@ -130,6 +134,16 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
     notify(false);
     try {
       const fields=form?new FormData(form):undefined;
+      if(fields&&next==="contact"&&fields.has("teamsMode")){
+        const mode=fields.get("teamsMode") as TeamsMode;
+        const email=String(fields.get("email")??"");
+        try{
+          const address=mode==="link"?fields.get("teams"):email;
+          if(mode!=="link"&&!email.trim())throw Error("INVALID_TEAMS");
+          fields.set("teams",teamsLink(address,mode)??"");
+          fields.delete("teamsMode");
+        }catch{fail("invalidTeams");form?.querySelector<HTMLElement>(mode==="link"?'[name="teams"]':'[name="email"]')?.focus();return;}
+      }
       const phones=fields?.getAll("phone").map(String).filter(Boolean)??[];
       const change = fields ? {...Object.fromEntries(fields),kind:next,
         ...(next==="contact"?{phone:phones[0]??"",extraPhones:phones.length>1||selected&&"phone" in selected&&selected.extraPhones?.length?phones.slice(1):undefined}:{}),
@@ -141,11 +155,10 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
       });
       const result = await response.json();
       if (!response.ok || !result.details) {
-        if (response.status === 401 || response.status === 403 || result.issue === "supplierConflict") {
-          setBook(undefined);
-          setDraft(undefined);
-        }
-        fail(result.issue || "orgUnavailable");
+        if(response.status===401||response.status===403){
+          if(!form)setBook(undefined);
+          fail(response.status===401?"authUnverified":"contactAccess");
+        }else fail(result.issue||"orgUnavailable");
         return;
       }
       pickRole("");setBook(result.details);
@@ -217,7 +230,7 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
         <button type="button" disabled={busy} onClick={close} aria-label={t("close")}><X size={18}/></button>
       </div>
       <MotionConfig reducedMotion={animate?"never":"always"} transition={{duration:animate ? 0.2 : 0}}>
-    {issue && <strong role="alert">{t(issue)}</strong>}
+    {issue && <strong role="alert">{t(issue)} {!adding&&<button disabled={busy} onClick={()=>load(section)}>{t("refreshData")}</button>}</strong>}
     {saved && <small role="status">{t("entrySaved")}</small>}
     {busy&&!book&&<ChartLoading/>}
     {book && expanded && <>
@@ -230,6 +243,7 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
       {canWrite && (adding ?
         <motion.form onInput={e=>{
           const target=e.target as HTMLInputElement;
+          if(issue==="invalidTeams")fail("");
           if(facilities&&["address","city","postcode","country"].includes(target.name)){
             for(const k of ["latitude","longitude"])(e.currentTarget.elements.namedItem(k) as HTMLInputElement).value="";
           }
@@ -280,7 +294,7 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
             {input("job","personJob",120)}
             {input("email","personMail",254,false,"email")}
             <PhoneField values={phonesOf(selected&&"phone" in selected?selected:undefined)}/>
-            {input("teams","teams18",2048,false,"url")}
+            <TeamsField value={selected&&"teams" in selected?selected.teams??"":""}/>
           </>}
           </>}
           <button disabled={busy} className="primary" type="submit">
@@ -331,6 +345,18 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
   </>;
 }
 
+function TeamsField({value}:{value:string}){
+  const {t}=useTranslation();
+  const [mode,choose]=useState<TeamsMode>("link");
+  return <div className="wide teams-field">
+    <label>{t("teams18")}<select name="teamsMode" value={mode} onChange={e=>choose(e.target.value as TeamsMode)}>
+      {(["link","chat","audio","video"] as const).map(k=><option key={k} value={k}>{t("teams_"+k)}</option>)}
+    </select></label>
+    <input hidden={mode!=="link"} disabled={mode!=="link"} name="teams" aria-label={t("teams_link")} placeholder="https://teams.microsoft.com/..." defaultValue={value}/>
+    <small>{t(mode==="link"?"teamsHint":"teamsEmail")}</small>
+  </div>;
+}
+
 function ContactCard({contact:c,company,site}:{contact:Details["contacts"][number];company:string;site?:Details["locations"][number]}){
   const {t}=useTranslation();
   const Icon=icons[c.icon as keyof typeof icons]??UserRound;
@@ -343,7 +369,7 @@ function ContactCard({contact:c,company,site}:{contact:Details["contacts"][numbe
     {c.email&&<span>{c.email}</span>}{phones.map((n,i)=><span key={i}>{n}</span>)}
     {!c.archived&&<div className="channels18">
       {email&&<a href={"mailto:"+email}><Mail size={15}/>{t("personMail")}</a>}
-      {(c.teams||email)&&<a target="_blank" rel="noopener noreferrer" href={c.teams||"https://teams.microsoft.com/l/chat/0/0?users="+email}><MessagesSquare size={15}/>Teams</a>}
+      {(c.teams||email)&&<a target="_blank" rel="noopener noreferrer" href={c.teams||"https://teams.microsoft.com/l/chat/0/0?users="+email}><MessagesSquare size={15}/>{c.teams&&teamsMode(c.teams)!=="link"?t("teams_"+teamsMode(c.teams)):"Teams"}</a>}
       {phones.map((n,i)=><a key={i} title={n} href={"tel:"+n.replace(/[^+0-9]/g,"")}><Phone size={15}/>{t("call18")}{phones.length>1?" "+(i+1):""}</a>)}
     </div>}
   </div>;

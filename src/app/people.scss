@@ -145,3 +145,19 @@ article.supplier>.content:has(.supplier-title18 .map18) {
   .supplier .bar:has(.supplier-actions) h2 {font-size:17px;}
   .bar .supplier-actions {gap:1px;}
 }
+.teams-field {display:grid;gap:6px;min-width:0;}
+.order-context {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;button{color:var(--orange);}}
+.item .bar:has(.supplier-actions) h2 {margin-right:0;}
+.bar .supplier-actions button[aria-pressed=true] {background:var(--panel);outline:1px solid var(--orange);}
+.workspace .item-book {
+  .item-head {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .item-head h2 {margin-right:auto;}
+  .item-head button {display:inline-flex;align-items:center;gap:5px;color:var(--orange);padding:7px;}
+  .selection18 {position:sticky;top:0;background:var(--panel);border-radius:8px;z-index:2;padding:6px;}
+  .star-row {grid-template-columns:22px 38px minmax(0,1fr);}
+  input[type=checkbox] {width:17px;height:17px;accent-color:var(--orange);padding:0;}
+}
+@container(max-width:520px){
+  .item .bar:has(.supplier-actions){gap:3px;padding-inline:6px;flex-wrap:wrap;}
+  .item .bar:has(.supplier-actions) small{display:none;}
+}

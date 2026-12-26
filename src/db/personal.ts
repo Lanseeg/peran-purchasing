@@ -4,6 +4,16 @@ import type { TransactionSql } from "postgres";
 export async function savePersonal(tx: TransactionSql, org: string, input: unknown) {
   if (!input || typeof input !== "object") throw Error("INVALID");
   const p = input as Record<string, unknown>;
+  if(p.kind==="items"){
+    const codes=p.codes;
+    if(!Array.isArray(codes)||!codes.length||codes.length>100||codes.some(c=>typeof c!=="string"||!c||c.length>80))throw Error("INVALID");
+    const rows=await tx`select id from peran.items where organization_id=${org} and code in (select jsonb_array_elements_text(${JSON.stringify(codes)}::jsonb))`;
+    if(rows.length!==codes.length)throw Error("NO_RECORD");
+    await tx`insert into peran.favorite_items (organization_id,user_id,item_id)
+      select organization_id,auth.uid(),id from peran.items where organization_id=${org} and code in (select jsonb_array_elements_text(${JSON.stringify(codes)}::jsonb))
+      on conflict do nothing`;
+    return;
+  }
   if (p.kind === "preferences") {
     const { theme, language, animations, chart } = p;
     if ((theme !== "light" && theme !== "dark") || (language !== "fr" && language !== "en") ||

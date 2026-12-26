@@ -140,7 +140,7 @@ export async function POST(request: Request) {
             }));
           }catch(error){
             const code=(error as {code?:string}).code;
-            if(code==="42P01")return reply({issue:"techMigration"},503);
+            if(code==="42P01"||code==="42703")return reply({issue:"techMigration"},503);
             if(code==="23505"||code==="40001"||error instanceof Error&&error.message==="TECH_CONFLICT")
               return reply({issue:"techConflict"},409);
             if(error instanceof Error&&error.message==="TECH_INVALID")return reply({issue:"techInvalid"},400);
@@ -336,6 +336,9 @@ export async function POST(request: Request) {
       if (error instanceof Error && error.message === "STALE_SEGMENT")
         return reply({issue:"segmentConflict"}, 409);
       if (error instanceof Error && error.message === "PROFILE_CONFLICT") return reply({},409);
+      if(body.action==="partners"&&((error instanceof Error&&error.message==="INVALID_TEAMS")||
+        ((error as {code?:string})?.code==="23514"&&String((error as {constraint_name?:string}).constraint_name).includes("teams_url"))))
+        return reply({issue:"invalidTeams"},400);
       if (error instanceof Error && error.message === "INVALID_ENTRY")
         return reply({issue:"invalidEntry"}, 400);
       if (error instanceof Error && error.message === "DUPLICATE_ENTRY")

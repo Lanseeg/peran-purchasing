@@ -16,18 +16,20 @@ import { useTranslation } from "react-i18next";
 import type { Favorite } from "./Personal";
 import type { Focus, Report, Slice } from "../db/purchasing";
 import { Display } from "./Personal";
-import { OrderBook } from "./OrderBook";
+import {ClipboardList} from "lucide-react";
+import type { OrderContext } from "./OrderBook";
 
 const SupplierComparison = dynamic(()=>import("./SupplierComparison"),{loading:ChartLoading});
 
 type Tools = {
+  explore:(context:OrderContext)=>void;
   comparison?:boolean;
   supplierBar?:HTMLDivElement|null;
   taskbar?:HTMLDivElement|null;
   layer?:HTMLDivElement|null;
   trail?:HTMLDivElement|null;
   refreshWorkspace?:()=>void;imports?:()=>void;
-  warn:(value:boolean)=>void;update?:object;target?:string;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
+  warn:(value:boolean)=>void;update?:object;target?:string;targetArchived?:boolean;organization:string;expectedUser:string;currency:string;busy:boolean;favorites:Favorite[];
   star:(entry:Focus,add:boolean)=>void; list:(sub:string)=>void;
   jump:(entry:Focus,archived?:boolean)=>void;
 };
@@ -44,14 +46,14 @@ export function StarButton({kind,code}:Focus) {
 
 type Step = {label:string;slice:Slice};
 export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment[];children?:React.ReactNode}) {
-  const {organization,expectedUser,currency,jump,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
+  const {organization,expectedUser,currency,jump,explore,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const demo = false;
   const {trail}=useContext(DeskTools);
   const [steps,navigate] = useState<Step[]>([]);
   useLayoutEffect(()=>{
-    if(!focus&&trail)trail.scrollLeft=trail.scrollWidth;
-  },[steps,trail,focus]);
+    if(trail)trail.scrollLeft=trail.scrollWidth;
+  },[steps,trail]);
   const [views,setViews]=useState<Record<string,PlotMode>>({});
   const root=useRef<HTMLElement>(null);
   const {chart} = useContext(Display);
@@ -65,7 +67,6 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [abc,chartABC]=useState(false);
   const [tab,view]=useState<"home"|"erp"|"kr"|"compare"|"ppv">("home");
   const [details,inspect]=useState(false);
-  const [orders,open] = useState(false);
   const [retry,reload] = useState(0);
   const [failed,fail] = useState(false);
   const [report,set] = useState<Report>();
@@ -78,7 +79,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     if(focus)return;
     const scroller=root.current?.closest("article.spend > .content");
     if(scroller)scroller.scrollTop=0;
-  },[focus,steps,views,tab,abc,byQty,basis,unit,orders,details]);
+  },[focus,steps,views,tab,abc,byQty,basis,unit,details]);
   // Abort before the next paint, including when a breadcrumb interrupts a request.
   useLayoutEffect(()=>{
     if (background) return;
@@ -115,8 +116,6 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <small>{t(imports?"emptyOrders":"emptyViewer")}</small>
       {imports && <button className="primary" disabled={busy} onClick={imports}>{t("importOrders")}</button>}
     </section>;
-  if (orders) return <OrderBook basis={basis} organization={organization} expectedUser={expectedUser}
-    warn={warn} initial={demo} focus={target} close={()=>open(false)}/>;
   const crumbs=<div className="trail" onKeyDown={e=>e.stopPropagation()}>
     <button onClick={()=>go([])}>{t("portfolio")}</button>
     {steps.map((step,i)=><button key={i} title={step.label} aria-current={i===steps.length-1?"page":undefined}
@@ -177,7 +176,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
        erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
      tab==="kr"?<Kraljic inline erp={basis==="erp"} organization={organization}
         expectedUser={expectedUser} currency={basis==="erp"?"EUR":currency} update={update} busy={busy} jump={jump}/>:<>
-    {steps.length>0&&(!focus&&trail?createPortal(crumbs,trail):crumbs)}
+    {steps.length>0&&(trail?createPortal(crumbs,trail):crumbs)}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
     !report ? <ChartLoading/> : <>
       {(focus || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}
@@ -238,7 +237,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
                 <i style={{background:colors[i%colors.length]}}/>
                 <button disabled={busy || (r.id==="none" && ["item","supplier"].includes(report.kind))}
                   onClick={()=>visit(i)}>{label}</button>
-                {!demo&&report.kind==="item"&&r.code&&r.id!=="none"&&<button className="item-open18" title={t("itemOpen18")} aria-label={t("itemOpen18")+" "+r.code} disabled={busy} onClick={()=>jump({kind:"item",code:r.code},report.linked.find(l=>l.code===r.code)?.archived)}><ArrowUpRight size={16}/></button>}
+                {!demo&&(report.kind==="item"||report.kind==="supplier")&&r.code&&r.id!=="none"&&<button className="item-open18" title={t(report.kind==="item"?"itemOpen18":"openVendor18")} aria-label={t(report.kind==="item"?"itemOpen18":"openVendor18")+" "+r.code} disabled={busy} onClick={()=>jump({kind:report.kind==="supplier"?"supplier":"item",code:r.code},report.linked.find(l=>l.code===r.code)?.archived)}><ArrowUpRight size={16}/></button>}
                 <button title={t("flipShare")} onClick={()=>toggle(!percent)}>
                   {percent ? denom ? ratio(r.amount).toLocaleString(locale,{maximumFractionDigits:2})+" %" : "—" :
                     amount(r.amount,r.currency)}
@@ -249,18 +248,13 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         </section>;
       })}
 
-      {target && !demo && report.linked.length>0 && <>
-        <strong>{t(target.kind==="item"?"sourceVendors":"linkedItems")}</strong>
-        <div className="source-links">{report.linked.map(l=><button key={l.code} disabled={busy}
-          onClick={()=>jump({kind:target.kind==="item"?"supplier":"item",code:l.code},l.archived)}>
-          {target.kind==="supplier"&&<ArrowUpRight size={16}/>} {l.code} · {l.name}{l.archived && " · "+t("archivedSup")}
-          <small>{report.rows.filter(r=>r.code===l.code).map(r=>amount(r.amount,r.currency)).join(" / ") || t("noLinkedOrders")}</small>
-        </button>)}</div>
-      </>}
     </>}
     {(!selected||failed)&&controls()}
     {home&&report&&!abc&&!details&&children}
-    {!failed && report && (!steps.length || target) && <button className="primary po-launch" onClick={()=>open(true)}>{t("poBook")}</button>}
+    {!failed && report && <button className="primary po-launch" onClick={()=>explore({
+      basis,focus:target,category:slice.category,sub:slice.sub,label:steps.map(s=>s.label).join(" \u203a "),
+      currency:basis==="native"||selected?.fallback?selected?.currency:undefined
+    })}><ClipboardList size={17}/>{t("poBook")}</button>}
     </>}
     </div>
   </section>;

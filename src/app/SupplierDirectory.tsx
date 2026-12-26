@@ -5,11 +5,10 @@ import {SupplierMetrics,SupplierQualifications} from "./CardMetrics";
 import {More,useDirectory,useListPosition} from "./Progressive";
 import {SupplierReview} from "./SupplierReview";
 import { DeskTools, SpendView, StarButton } from "./DeskTools";
-import { Sourcing } from "./Sourcing";
 import { SupplierPeople } from "./SupplierPeople";
 import { useState, useContext, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Archive, House, ChevronRight, Pencil, RotateCcw, Search } from "lucide-react";
+import { Archive, House, ChevronRight, RotateCcw, Search } from "lucide-react";
 import type { Overview } from "../db/workspace";
 import type { Bulk, Edit, Filter, Supplier } from "../db/supplier-directory";
 
@@ -108,6 +107,7 @@ function SupplierList({data, actions}:DirectoryProps) {
       {(stale||operation)&&<small>{record.code} · {t(record.archived ? "archivedSup" : "activeSup")}</small>}
       {(stale||operation)&&<h2>{record.name}</h2>}
       {!stale && !operation && <SupplierPeople key={record.code+expectedUser} record={record}
+        onEdit={()=>{setPhones(phonesOf(record));rename(record.name);setOperation("rename");panel.current?.closest(".content")?.scrollTo(0,0);}}
         organization={organization} expectedUser={expectedUser} writable={!!edit} busy={busy} lock={lock}/>}
       <div className="supplier-stats">
         <span>{t("linkedItems")} <b>{record.articles}</b></span>
@@ -117,8 +117,6 @@ function SupplierList({data, actions}:DirectoryProps) {
       {!stale && !operation && <SupplierReview key={JSON.stringify([expectedUser,record.code])}
         organization={organization} expectedUser={expectedUser} code={record.code} writable={!!edit&&!record.archived} busy={busy}/>}
       {!stale && !operation && <SpendView focus={{kind:"supplier",code:record.code}}/>}
-      {!stale && !operation && <Sourcing key={"sources-"+expectedUser} side="supplier" code={record.code}
-        organization={organization} expectedUser={expectedUser} busy={busy}/>}
       {stale ? <>
         <strong role="alert">{t("supplierConflict")}</strong>
         <button disabled={busy} onClick={()=>find(filter)}>{t("refreshData")}</button>
@@ -131,8 +129,6 @@ function SupplierList({data, actions}:DirectoryProps) {
           onClick={save}>{t("confirm_"+operation)}</button>
         <button disabled={busy} onClick={()=>{setOperation(undefined);fail("");}}>{t("cancel")}</button>
       </> : <>
-        {!record.archived && <button className="primary" disabled={busy}
-          onClick={()=>{setPhones(phonesOf(record));rename(record.name);setOperation("rename");}}><Pencil size={16}/>{t("renameSup")}</button>}
         <button disabled={busy} onClick={()=>setOperation(record.archived?"restore":"archive")}>
           {record.archived ? <RotateCcw size={16}/> : <Archive size={16}/>}
           {t(record.archived?"restoreSup":"archiveSup")}

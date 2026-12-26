@@ -1,7 +1,7 @@
 import type { TransactionSql } from "postgres";
 
 export type Item = {archived:boolean;id:string;code:string;name:string;sub:string|null;notes:string|null;revision:number};
-export type ItemChange = Pick<Item,"code"|"name"|"sub"|"notes"> & (
+export type ItemChange = {operation:"archiveMany";items:{id:string;revision:number}[]} | Pick<Item,"code"|"name"|"sub"|"notes"> & (
   {operation:"create"} | {operation:"edit"|"archive"|"restore";id:string;revision:number}
 );
 export type ItemFilter = {archived?:boolean;query:string;scope:string;page:number};
@@ -24,6 +24,15 @@ export async function itemDirectory(tx:TransactionSql, org:string, input?:Partia
 }
 
 export async function saveItem(tx:TransactionSql, org:string, input:ItemChange) {
+  if(input?.operation==="archiveMany"){
+    const rows=input.items;
+    if(!Array.isArray(rows)||!rows.length||rows.length>100||rows.some(r=>!uuid(r?.id)||!Number.isSafeInteger(r.revision)))throw Error("INVALID_ITEM");
+    const saved=await tx`update peran.items i set archived=true
+      from jsonb_to_recordset(${JSON.stringify(rows)}::jsonb) as r(id uuid,revision integer)
+      where i.organization_id=${org} and i.id=r.id and i.revision=r.revision and not i.archived returning i.id`;
+    if(saved.length!==rows.length)throw Error("STALE_ITEM");
+    return;
+  }
   if (!input || typeof input.name!=="string" || typeof input.code!=="string" ||
     (input.notes!==null && typeof input.notes!=="string")) throw Error("INVALID_ITEM");
   const code = input.code.trim();

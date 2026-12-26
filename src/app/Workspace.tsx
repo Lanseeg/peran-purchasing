@@ -1,6 +1,8 @@
+import {OrderBook,type OrderContext} from "./OrderBook";
+import {useContext} from "react";
 import {TechnicalLibrary} from "./TechnicalLibrary";
 import {ReviewBoard} from "./ReviewBoard";
-import { SpendView } from "./DeskTools";
+import { DeskTools,SpendView } from "./DeskTools";
 import { ItemDirectory, type ItemActions } from "./ItemDirectory";
 import { Segmentation, type Classify } from "./Segmentation";
 import { useTranslation } from "react-i18next";
@@ -21,13 +23,17 @@ const english = {
   families: ["Family", "Category", "Subcategory"],
 };
 
-export function Workspace({ data, panel, open, creation, actions, classify, articles }: {
+export function Workspace({ orderContext,data, panel, open, creation, actions, classify, articles }: {
+  orderContext:OrderContext;
   articles:ItemActions;
   classify?:Classify;
   actions: DirectoryActions;
   creation?: Creation; data: Overview; panel: Module; open: (key: Module) => void;
 }) {
   const { t,i18n } = useTranslation();
+  const tools=useContext(DeskTools);
+  if(panel==="orders")return <OrderBook key={JSON.stringify(orderContext)} context={orderContext}
+    organization={data.id} expectedUser={actions.expectedUser} warn={tools.warn} initial={false}/>;
   if (panel === "technical") return <TechnicalLibrary key={data.id} writable={!!actions.edit}/>;
   if (panel === "reviews") return <ReviewBoard key={data.id} writable={!!actions.edit}/>;
   if (panel === "spend") return <section className="workspace">

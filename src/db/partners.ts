@@ -1,3 +1,5 @@
+import {teamsLink} from "../app/teams-link.ts";
+export {teamsLink};
 import {additionalPhones} from "./extra-phones.ts";
 import type { TransactionSql } from "postgres";
 
@@ -19,16 +21,6 @@ export function accounting(change:Record<string,unknown>){
   if((siret&&!/^\d{14}$/.test(siret))||(siren&&!/^\d{9}$/.test(siren))||
     (siren&&siret&&!siret.startsWith(siren)))throw Error("INVALID_ENTRY");
   return {siren,siret,vat:field(change.vat,40),account:field(change.account,80),terms:field(change.terms,120)};
-}
-
-export function teamsLink(raw:unknown){
-  const value=field(raw,2048);
-  if(!value)return null;
-  let url:URL;
-  try{url=new URL(value);}catch{throw Error("INVALID_ENTRY");}
-  if(!["https://teams.microsoft.com","https://teams.cloud.microsoft","https://teams.live.com","https://teams.ms"].includes(url.origin)
-    ||url.username||url.password||url.href.length>2048)throw Error("INVALID_ENTRY");
-  return url.href;
 }
 
 export async function partners(tx:TransactionSql, org:string, code:unknown, revision:unknown,

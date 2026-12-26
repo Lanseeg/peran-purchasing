@@ -1,4 +1,5 @@
 "use client";
+import type {OrderContext} from "./OrderBook";
 import {WindowTask,minimizeWindow} from "./WindowTask";
 import {ErpGlossary} from "./ErpGlossary";
 import {Budget} from "./SpendDetails";
@@ -46,9 +47,10 @@ export default function Page() {
     </I18nextProvider>
   );
 }
-function WindowSlot({children}:{children:(bar:HTMLDivElement|null,bind:(node:HTMLDivElement|null)=>void)=>React.ReactNode}){
+function WindowSlot({children}:{children:(bar:HTMLDivElement|null,bind:(node:HTMLDivElement|null)=>void,trail:HTMLDivElement|null,bindTrail:(node:HTMLDivElement|null)=>void)=>React.ReactNode}){
   const [bar,bind]=useState<HTMLDivElement|null>(null);
-  return children(bar,bind);
+  const [trail,bindTrail]=useState<HTMLDivElement|null>(null);
+  return children(bar,bind,trail,bindTrail);
 }
 function App() {
   const session = useAccount();
@@ -64,7 +66,7 @@ function App() {
     [demoOpen, A] = useState(false),
     [popup, D] = useState(""),
     [drag, G] = useState(false);
-  const [links, setLinks] = useState<Partial<Record<"item" | "supplier", { name: string; id: number }>>>({});
+  const [links, setLinks] = useState<Partial<Record<WindowId, { name: string; id: number; archived?:boolean }>>>({});
   const active = (demoOpen && !identity) || Boolean(workspace);
   const desk = useDesktop(active);
   const [sets, S] = useState<Dataset[]>([]),
@@ -74,10 +76,10 @@ function App() {
     [error, E] = useState("");
   // Only an explicit desktop shortcut calls attention to a window.
   const [cue,signal] = useState<{key:WindowId;id:number}>();
-  const supplierSequence=useRef(1);
+  const [orderContext,orders]=useState<OrderContext>({});
+  const directorySequence=useRef({supplier:1,item:1});
   const [taskbar,setTaskbar]=useState<HTMLDivElement|null>(null);
   const [layer,setLayer]=useState<HTMLDivElement|null>(null);
-  const [spendBar,setSpendBar]=useState<HTMLDivElement|null>(null);
   const [windows, W] = useState<WindowId[]>([]),
     [mini, M] = useState<WindowId[]>([]);
   const dialog = useRef<HTMLDialogElement>(null),
@@ -155,7 +157,7 @@ function App() {
     E("");
   }
   function reset(i: number) {
-    setLinks({});
+    setLinks({});orders({});
     I(i);
     Y("");
     W(["spend", "supplier"]);
@@ -199,9 +201,15 @@ function App() {
   async function jump(entry:Focus,archived=false) {
     if (!workspace || authBusy) return;
     const {kind,code} = entry;
-    const error = kind==="item"
-      ? await session.request("workspace",undefined,undefined,undefined,{query:code,scope:"",page:1,archived})
-      : await session.request("workspace",undefined,undefined,{query:code,archived,page:1});
+    if(kind==="item"){
+      const source=windows.find(id=>windowModule(id)==="item");
+      const id=source?duplicateDirectory(source,"item"):"item";
+      setLinks(old=>({...old,[id]:{name:code,archived,id:(old[id]?.id??0)+1}}));
+      cancel();
+      if(!source)open(id);
+      return;
+    }
+    const error = await session.request("workspace",undefined,undefined,{query:code,archived,page:1});
     if (error) return;
     cancel();visit(kind,code);
   }
@@ -210,11 +218,12 @@ function App() {
     const error = await session.request("workspace",undefined,undefined,undefined,{query:"",scope:sub,page:1});
     if (!error) visit("item","");
   }
-  function duplicateSupplier(source:WindowId){
-    const copy:WindowId=`supplier:${++supplierSequence.current}`;
+  function duplicateDirectory(source:WindowId,kind:"item"|"supplier"){
+    const copy:WindowId=`${kind}:${++directorySequence.current[kind]}`;
     desk.compare(source,copy);
     W(old=>[copy,...old]);
     if(!desk.floating)desk.main.current?.scrollTo(0,0);
+    return copy;
   }
   function windowTitle(id:WindowId){
     const module=windowModule(id);
@@ -254,7 +263,7 @@ function App() {
   );
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
-    <DeskTools.Provider value={{taskbar,layer,warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
+    <DeskTools.Provider value={{taskbar,layer,explore:context=>{orders(previous=>({...context,launch:(previous.launch??0)+1}));open("orders");},warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
       refreshWorkspace:()=>void session.request("workspace"),imports:canCreate ? imports : undefined,busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
       star:(entry,star)=>void session.request("personal",undefined,{...entry,star})}}>
     <div aria-busy={authBusy} data-motion={prefs?.animations!==false}
@@ -373,11 +382,11 @@ function App() {
               .map((id) => {
                 const k=windowModule(id);
                 const { Panel, Icon } = modules[k];
-                const target = id === "supplier" || id === "item" ? links[id] : undefined;
+                const target = links[id];
                 const win = desk.frame(id);
                 const toggleLabel = t(win.maximized ? "restore" : "maximize");
                 return (
-                  <WindowSlot key={id}>{(supplierBar,setSupplierBar)=><article
+                  <WindowSlot key={id}>{(supplierBar,setSupplierBar,trail,bindTrail)=><article
                     data-window={id}
                     className={k}
                     hidden={mini.includes(id)}
@@ -404,12 +413,12 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{windowTitle(id)}</h2>
-                      {workspace&&k==="supplier"&&<div className="supplier-actions">
+                      {workspace&&(k==="supplier"||k==="item")&&<div className="supplier-actions">
                         <div className="supplier-portals" ref={setSupplierBar}/>
-                        <button title={t("duplicateSupplierWindow")} aria-label={t("duplicateSupplierWindow")} onClick={()=>duplicateSupplier(id)}><Copy size={17}/></button>
+                        <button title={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} aria-label={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} onClick={()=>duplicateDirectory(id,k)}><Copy size={17}/></button>
                       </div>}
-                      {workspace&&k==="spend"&&<div ref={setSpendBar} className="spend-trail"/>}
-                      <small>{workspace ? t(k==="spend" && canCreate ? "spExplore" : k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
+                      {workspace&&(k==="spend"||k==="supplier"||k==="item")&&<div ref={bindTrail} className="spend-trail"/>}
+                      <small>{workspace ? t(k==="orders"?"poBook":k==="spend" && canCreate ? "spExplore" : k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}
@@ -420,17 +429,18 @@ function App() {
                       </button>
                       <button
                         title={t("close")}
-                        onClick={() => {desk.forget(id);W(old=>old.filter(x=>x!==id));}}
+                        onClick={() => {if(id==="orders")orders({});if(k==="item")setLinks(old=>{const next={...old};delete next[id];return next;});desk.forget(id);W(old=>old.filter(x=>x!==id));}}
                       >
                         <X />
                       </button>
                     </div>
                     <div className="content">
-                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,supplierBar,comparison:id!==k,trail:k==="spend"?spendBar:null,target:target?.name}}>
-                      <Workspace key={workspace.id+"-"+target?.id} data={workspace} panel={k} open={open}
+                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,supplierBar,comparison:id!==k,trail,target:target?.name,targetArchived:target?.archived}}>
+                      <Workspace key={workspace.id+"-"+target?.id} orderContext={orderContext} data={workspace} panel={k} open={open}
                         articles={{
                           expectedUser:identity?.id ?? "",
                           search:filter=>session.request("workspace",undefined,undefined,undefined,filter),
+                          favorite:codes=>session.request("personal",undefined,{kind:"items",codes}),
                           save:canCreate ? input=>session.request("item",undefined,input) : undefined,
                         }}
                         classify={canCreate ? input=>session.request("segment",undefined,input) : undefined}
@@ -533,7 +543,7 @@ function App() {
                 className="primary pp-arrange"
                 onClick={() => {
                   resetApps();
-                  desk.reset();
+                  desk.reset();orders({});
                   W(["spend", "supplier"]);
                   M([]);
                   cancel();

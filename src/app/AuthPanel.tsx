@@ -78,7 +78,7 @@ export function useAccount() {
         report("logoutError");
         return "logoutError";
       }
-      if (action === "personal" && result.issue === "noRecord") return report("noRecord");
+      if (action === "personal" && result.issue === "noRecord") {report("noRecord");return "noRecord";}
       if (action === "personal" && response.ok) markSaved(true);
       if ((action === "item" || action === "segment" || action === "workspace" || action === "createSupplier" || action === "editSupplier") && scope &&
           result.workspace?.id === scope.org && result.account?.id === scope.user) {

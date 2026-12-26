@@ -27,7 +27,7 @@ function useCard<T>(section:string,code?:string,item?:string){
         signal:AbortSignal.any([signal,AbortSignal.timeout(25000)]),body:change?JSON.stringify({...JSON.parse(body),change}):body});
       const result=await response.json();
       if(!response.ok)throw Error(result.issue);
-      if(!signal.aborted){set(result);return true;}
+      if(!signal.aborted){set(result);if(change&&["specs","technical"].includes(section))window.dispatchEvent(new Event("peran:reference"));return true;}
     }catch(e){if(!signal.aborted)fail(e instanceof Error&&["techConflict","techMigration","techInvalid"].includes(e.message)?e.message:"techFailure");}
     finally{if(!signal.aborted)wait(false);}
     return false;
@@ -64,20 +64,23 @@ export function ItemSpecs({item,writable}:{item:string;writable:boolean}){
   </section>;
 }
 
-export function SupplierQualifications({code,writable}:{code:string;writable:boolean}){
+export function SupplierQualifications({code,writable,product=false}:{product?:boolean;code:string;writable:boolean}){
   const {t}=useTranslation();
   const [adding,add]=useState(false);
   const {data,refresh,notice,save,pending}=useCard<Library>("technical");
-  const vendor=data?.suppliers.find(v=>v.code===code);
-  const list=histories(data?.records.filter(d=>d.supplier===vendor?.id)??[]);
-  return <section className="card18"><h3>{t("techQualifications")} · {list.length} {refresh}
+  const {jump}=useContext(DeskTools);
+  const vendor=(product?data?.products:data?.suppliers)?.find(v=>v.code===code);
+  const list=histories(data?.records.filter(d=>(product?d.item:d.supplier)===vendor?.id)??[]);
+  return <section className="card18"><h3>{t(product?"productQual18":"techQualifications")} · {list.length} {refresh}
     {vendor&&writable&&!adding&&<button disabled={pending} onClick={()=>add(true)}><Award size={18}/>{t("qNew")}</button>}</h3>{notice}
     {adding&&vendor&&data&&<div className="tech">{data.documents.some(d=>!d.archived)?
-      <Qualifications fixed={vendor.id} initial="" data={data} writable={writable} disabled={pending} save={save} edit={add}/>:
-      <><p>{t("qNeed")}</p><button onClick={()=>add(false)}>{t("cancel")}</button></>}</div>}
+      <Qualifications product={product} fixed={product?undefined:vendor.id} fixedItem={product?vendor.id:undefined} initial="" data={data} writable={writable} disabled={pending} save={save} edit={add}/>:
+      <><p>{t(product?"qProductNeed":"qNeed")}</p><button onClick={()=>add(false)}>{t("cancel")}</button></>}</div>}
     {data&&list.map(([d,...past])=>{
       const doc=data.documents.find(row=>row.id===d.document)!;
-      return <details key={d.id}><summary>{t("q_"+d.kind)} · {d.scope} · <b>{t("q_"+status(d,data.today,doc.archived||!!vendor?.archived))}</b></summary>
+      const other=product?data.suppliers.find(s=>s.id===d.supplier):data.products.find(i=>i.id===d.item);
+      return <details key={d.id}><summary>{product&&doc.kind==="customer"&&doc.issuer+" / "}{other&&other.code+" "+other.name+" / "}{t("q_"+d.kind)} · {d.scope} · <b>{t("q_"+status(d,data.today,doc.archived||!!vendor?.archived||!!other?.archived))}</b></summary>
+        {other&&<button onClick={()=>jump({kind:product?"supplier":"item",code:other.code},other.archived)}>{other.name}<ArrowUpRight size={16}/></button>}
         <strong>{reference(doc)} · {doc.title}</strong>
         {doc.link.startsWith("https://")&&<a href={doc.link} target="_blank" rel="noopener noreferrer">{t("techOpen")}</a>}
         {[d,...past].map(row=><p key={row.id}>#{row.revision} · {t("qual_"+row.decision)} · {row.starts||"—"} → {row.expires||"—"} · {row.evidence} {row.notes}</p>)}

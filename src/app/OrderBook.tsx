@@ -10,10 +10,13 @@ import { ChevronLeft, ChevronRight, Search, CalendarDays, Coins, Tags, PackageCh
 import type { OrderBook as Report, OrderFilter } from "../db/order-book";
 
 type Book=Omit<Report,"rows">&{rows:Report["rows"][number][]};
-type Props = {basis?:'erp'|'budget'|'native';warn:(value:boolean)=>void;initial:boolean;focus?:Focus;organization:string;expectedUser:string;close:()=>void};
+export type OrderContext={launch?:number;basis?:'erp'|'budget'|'native';focus?:Focus;category?:string;sub?:string;currency?:string;label?:string};
+type Props = {context:OrderContext;warn:(value:boolean)=>void;initial:boolean;organization:string;expectedUser:string};
 const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
-export function OrderBook({basis,warn,initial,focus,organization,expectedUser,close}:Props) {
+export function OrderBook({context,warn,initial,organization,expectedUser}:Props) {
+  const {basis,focus,category,sub,label}=context;
+  const start={...empty,currency:context.currency??""};
   const {t,i18n} = useTranslation();
   const tools=useContext(DeskTools);
   const fr = i18n.language==="fr";
@@ -34,7 +37,7 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
     lock(true);fail("");
     try {
       const response = await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter:{...filter,valuation:basis==="budget"?"budget":"erp"},focus}),
+        body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter:{...filter,category,sub,valuation:basis==="budget"?"budget":"erp"},focus}),
         signal:AbortSignal.timeout(20000)});
       const result = await response.json();
       if (!response.ok || !result.book) throw Error();
@@ -53,7 +56,7 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
   useEffect(()=>{
     if (started.current) return;
     started.current=true;
-    void load(empty,initial);
+    void load(start,initial);
   },[]);
   function change(values:Partial<OrderFilter>) {
     if (book) void load({...book.filter,page:1,query,...values});
@@ -63,7 +66,7 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
     return raw===null ? "—" : (Number(raw)>0?"+":"")+decimal(raw,2);
   }
   const scenario = book?.filter.scenario;
-  const [consolidate,setConsolidate] = useState(false);
+  const [consolidate,setConsolidate] = useState(!!basis&&basis!=="native");
   const converted = consolidate && !!book?.canConvert;
   const selected = book?.filter.department;
   function departmentName(code:string) {
@@ -82,11 +85,10 @@ export function OrderBook({basis,warn,initial,focus,organization,expectedUser,cl
       </section>);
   }
   return <section className="workspace order-book" aria-busy={busy}>
-    <button disabled={busy} onClick={close}><ChevronLeft size={16}/>{t("spend")}</button>
-    <h2>{t("poBook")}</h2>
-    {focus && <strong>{t(focus.kind)} · {focus.code}</strong>}
+    {!order&&(focus||category||sub||context.currency)&&<div className="order-context"><strong>{label||(focus&&t(focus.kind)+" \u00b7 "+focus.code)}</strong>
+      <button disabled={busy} onClick={()=>tools.explore({})}><RotateCcw size={15}/>{t("allOrders18")}</button></div>}
     {!book && !busy && !issue && <p>{t("poPick")}</p>}
-    {issue && <button disabled={busy} role="alert" onClick={()=>load(book?{...book.filter,page:1}:empty)}>{t(issue)} · {t("refreshData")}</button>}
+    {issue && <button disabled={busy} role="alert" onClick={()=>load(book?{...book.filter,page:1}:start)}>{t(issue)} · {t("refreshData")}</button>}
     {busy && <small role="status">{t("poLoading")}</small>}
     {book && <>
       {demo && <strong className="po-demo">{t("poSample")}</strong>}

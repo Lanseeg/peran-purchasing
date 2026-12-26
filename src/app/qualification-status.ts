@@ -13,7 +13,7 @@ export function status(d:Decision,today:string,inactive:boolean){
 export function histories(records:Decision[]){
   const groups=new Map<string,Decision[]>();
   for(const d of records){
-    const key=JSON.stringify([d.supplier,d.document,d.kind,d.scope]);
+    const key=JSON.stringify([d.supplier,d.document,d.kind,d.scope,...(d.item?[d.item]:[])]);
     const group=groups.get(key);
     if(group)group.push(d);else groups.set(key,[d]);
   }

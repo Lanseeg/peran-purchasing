@@ -2,7 +2,7 @@ import type {TransactionSql} from "postgres";
 import {field,identifier,invalid} from "./technical-fields.ts";
 
 export type Decision={
-  id:string;supplier:string;document:string;kind:"supplier"|"material"|"process";scope:string;
+  id:string;item?:string|null;supplier:string|null;document:string;kind:"product"|"supplier"|"material"|"process";scope:string;
   revision:number;decision:"pending"|"approved"|"blocked";evidence:string;
   starts:string|null;expires:string|null;notes:string;created:string;
 };
@@ -25,36 +25,45 @@ export function evidenceFields(c:Record<string,unknown>){
 }
 
 export async function qualify(tx:TransactionSql,org:string,c:Record<string,unknown>){
-  let supplier,document,scope,kind,revision=1;
+  let item:string|null|undefined,supplier,document,scope,kind,revision=1;
   if(c.previous!==undefined){
-    const [prev]=await tx<Decision[]>`select supplier_id as supplier,document_id as document,kind,scope,revision
-      from peran.technical_qualifications where organization_id=${org} and id=${identifier(c.previous)}`;
+    const [prev]=await tx<Decision[]>`select to_jsonb(q)->>'item_id' as item,supplier_id as supplier,document_id as document,kind,scope,revision
+      from peran.technical_qualifications q where organization_id=${org} and id=${identifier(c.previous)}`;
     if(!prev)throw Error("TECH_CONFLICT");
-    ({supplier,document,scope,kind}=prev);
+    ({item,supplier,document,scope,kind}=prev);
     revision=prev.revision+1;
   }else{
-    supplier=identifier(c.supplier);
     document=identifier(c.document);
     scope=field(c.scope,160);
     kind=field(c.kind,12);
-    if(!["supplier","material","process"].includes(kind))invalid();
+    supplier=kind==="product"&&(c.supplier==null||c.supplier==="")?null:identifier(c.supplier);
+    if(kind==="product")item=identifier(c.item);
+    if(!["product","supplier","material","process"].includes(kind))invalid();
   }
   const {decision,evidence,starts,expires,notes}=evidenceFields(c);
-  const [active]=await tx`select 1 from peran.suppliers s join peran.technical_documents d
-    on d.organization_id=s.organization_id where s.organization_id=${org} and s.id=${supplier}
-    and d.id=${document} and not s.archived and not d.archived`;
+  const [active]=await tx`select 1 from peran.technical_documents d
+    where d.organization_id=${org} and d.id=${document} and not d.archived
+    ${supplier?tx`and exists(select 1 from peran.suppliers s where s.organization_id=d.organization_id
+      and s.id=${supplier} and not s.archived)`:tx``}`;
   if(!active)throw Error("TECH_CONFLICT");
+  if(item){
+    const [product]=await tx`select id from peran.items where organization_id=${org} and id=${item} and not archived`;
+    if(!product)throw Error("TECH_CONFLICT");
+  }
   await tx`insert into peran.technical_qualifications
-    (organization_id,supplier_id,document_id,kind,scope,revision,decision,evidence,starts,expires,notes)
-    values (${org},${supplier},${document},${kind},${scope},${revision},${decision},${evidence},${starts},${expires},${notes})`;
+    (organization_id,supplier_id,document_id,kind,scope,revision,decision,evidence,starts,expires,notes${item?tx`,item_id`:tx``})
+    values (${org},${supplier},${document},${kind},${scope},${revision},${decision},${evidence},${starts},${expires},${notes}${item?tx`,${item}`:tx``})`;
 }
 
 export async function qualifications(tx:TransactionSql,org:string){
   const [{today}]=await tx<{today:string}[]>`select current_date::text as today`;
   const suppliers=await tx<Vendor[]>`select id,code,name,archived from peran.suppliers
     where organization_id=${org} order by lower(name),code`;
-  const records=await tx<Decision[]>`select id,supplier_id as supplier,document_id as document,
+  const records=await tx<Decision[]>`select id,to_jsonb(q)->>'item_id' as item,supplier_id as supplier,document_id as document,
     kind,scope,revision,decision,evidence,starts::text,expires::text,notes,created_at::date::text as created
-    from peran.technical_qualifications where organization_id=${org} order by revision desc,created_at desc,id`;
-  return {records,suppliers,today};
+    from peran.technical_qualifications q where organization_id=${org} order by revision desc,created_at desc,id`;
+  const products=await tx<Vendor[]>`select id,code,name,archived from peran.items where organization_id=${org} order by code`;
+  const links=await tx<{item:string;document:string}[]>`select item_id as item,document_id as document
+    from peran.item_documents where organization_id=${org}`;
+  return {records,suppliers,today,products,links};
 }

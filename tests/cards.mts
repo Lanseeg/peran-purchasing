@@ -1,3 +1,6 @@
+import {saveItem,itemDirectory} from "../src/db/items.ts";
+import {savePersonal} from "../src/db/personal.ts";
+import {orderBook} from "../src/db/order-book.ts";
 import {createSupplier} from "../src/db/create-supplier.ts";
 import assert from "node:assert/strict";
 import type {TransactionSql} from "postgres";
@@ -23,6 +26,8 @@ export async function testCards(tx:TransactionSql,admin:string){
   await myOrganizations(tx,admin);
   const {documents:[doc]}=await technical(tx,org,{operation:"create",issuer:"Test",code:"D1",title:"Test",kind:"customer",edition:"A",link:"",scope:""});
   assert.equal((await directory(tx,org)).rows[0].articles,1);
+  assert.equal((await orderBook(tx,{organization:org},{category:"none"},{kind:"supplier",code:"S1"})).lines,2);
+  assert.equal((await orderBook(tx,{organization:org},{sub:"missing"},{kind:"item",code:"A"})).lines,0);
   const result=await supplierMetrics(tx,org);
   assert.equal(result.ranking[0].value,270);
   assert.equal(result.delivery.ontime,1);assert.equal(result.delivery.late,1);
@@ -49,5 +54,26 @@ export async function testCards(tx:TransactionSql,admin:string){
   await createSupplier(tx,org,{name:'Test B',code:'S2',phone:'+33200000000',extraPhones:['+33200000001']});
   assert.deepEqual((await directory(tx,org)).rows.find(r=>r.code==='S2')?.extraPhones,['+33200000001']);
   assert.equal((await directory(tx,org)).rows.find(r=>r.code==='S2')?.phone,'+33200000000');
+  await saveItem(tx,org,{operation:"create",code:"B",name:"Test B",sub:null,notes:null});
+  const decision={operation:"qualify",kind:"product",supplier:sid,document:doc.id,item,scope:"Pilot",decision:"pending",starts:"",expires:"",notes:"",evidence:""};
+  const library=await technical(tx,org,decision);
+  assert.equal(library.links.find(l=>l.document===doc.id)?.item,item);
+  assert.equal(library.records[0].item,item);
+  const items=(await itemDirectory(tx,org)).rows;
+  assert.equal(items.length,2);
+  const both=await technical(tx,org,{...decision,item:items[1].id});
+  assert.equal(both.records.length,2);
+  const revised=await technical(tx,org,{...decision,previous:library.records[0].id,decision:"blocked"});
+  assert.equal(revised.records.find(r=>r.revision===2)?.item,item);
+  const independent=await technical(tx,org,{...decision,supplier:""});
+  const standalone=independent.records.find(r=>r.supplier===null);
+  assert.equal(standalone?.item,item);
+  const updated=await technical(tx,org,{...decision,previous:standalone!.id,decision:"blocked"});
+  assert.equal(updated.records.find(r=>r.supplier===null&&r.revision===2)?.item,item);
+  await assert.rejects(technical(tx,org,{...decision,kind:"supplier",supplier:""}),/TECH_INVALID/);
+  await savePersonal(tx,org,{kind:"items",codes:["A","B"]});
+  assert.equal((await tx`select item_id from peran.favorite_items where organization_id=${org} and user_id=auth.uid()`).length,2);
+  await saveItem(tx,org,{operation:"archiveMany",items});
+  assert.equal((await itemDirectory(tx,org,{archived:true})).matches,2);
   await tx`reset role`;
 }
