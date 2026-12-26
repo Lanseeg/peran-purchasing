@@ -3,7 +3,7 @@ import read,{readSheetNames} from "read-excel-file/web-worker";
 
 // Keep the workbook styles and shared strings. Build only a small worksheet DOM
 // at a time for flat, single-sheet reports. Cell values still use the XLSX reader.
-export async function readReport(file:File,sheet:number){
+export async function readReport(file:File,sheet:number,progress?:(percent:number)=>void){
   let expanded=0;
   const parts=unzipSync(new Uint8Array(await file.arrayBuffer()),{filter:entry=>{
     expanded+=entry.originalSize;
@@ -39,7 +39,10 @@ export async function readReport(file:File,sheet:number){
     offset=match.index+match[0].length;
     const n=Number(match[0].match(/^<row\b[^>]*?\sr="(\d+)"/)?.[1]);
     if(!Number.isInteger(n)||n<=last||n>60030)throw Error("size");
-    if(block&&(n-first>=700||block.length>2_000_000))await flush();
+    if(block&&(n-first>=700||block.length>2_000_000)){
+      await flush();
+      progress?.(Math.floor(100*match.index/data.length));
+    }
     if(!block)first=n;
     last=n;
     block+=match[0].replace(/<(row|c)\b[^>]*>/g,tag=>tag.replace(/\sr="([A-Z]*)(\d+)"/,(_,col:string,index:string)=>{
@@ -49,6 +52,7 @@ export async function readReport(file:File,sheet:number){
   }
   if(data.slice(offset).trim())throw Error("layout");
   await flush();
+  progress?.(100);
   const width=rows.reduce((n,r)=>Math.max(n,r.length),0);
   for(const r of rows)while(r.length<width)r.push(null);
   return {sheets,rows};

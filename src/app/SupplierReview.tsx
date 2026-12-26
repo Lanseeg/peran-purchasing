@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {score} from "./supplier-score";
@@ -40,7 +41,7 @@ export function SupplierReview(props:Props){
     return ()=>controller.abort();
   },[year,code,organization,expectedUser,retry,manual,props.campaign]);
   if(!data) return message?<button onClick={()=>reload(v=>v+1)}>{t(message)} · {t("refreshData")}</button>:
-    <div role="status" className="wait-zone">{t("poLoading")}</div>;
+    <Loading/>;
   const {assessment:a,stats:s}=data;
   const form=draft??a;
   const disabled=pending || props.busy;
@@ -108,7 +109,7 @@ export function SupplierReview(props:Props){
     </details>
     {props.writable && draft && <div className="review-top">
       <button disabled={disabled} onClick={()=>{setDraft(undefined);props.onDraft?.(false);tell("");reload(v=>v+1);}}>{t("cancel")}</button>
-      <button disabled={disabled} className="primary save-review" onClick={save}>{t("saveEntry")}</button>
+      <button disabled={disabled} className="primary save-review" onClick={save}>{t("saveEntry")}{pending&&<Loading compact label=""/>}</button>
     </div>}
 
   </section>;

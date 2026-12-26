@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {createPortal} from "react-dom";
 import {useEffect} from "react";
 import {Archive,House,Pencil,Star,Upload} from "lucide-react";
@@ -44,7 +45,8 @@ export function ItemDirectory({data,busy,actions}:Props){
   const page=shared?data.item:result;
   return <>
     {failed&&<button role="alert" onClick={()=>search({...filter})}>{t("refreshData")}</button>}
-    {page?<ItemPanel data={{...data,item:page}} busy={busy||loading||failed} actions={{...actions,search}}/>:<span>{t("poLoading")}</span>}
+    {loading&&page&&<Loading compact/>}
+    {page?<ItemPanel data={{...data,item:page}} busy={busy||loading||failed} actions={{...actions,search}}/>:!failed&&<Loading/>}
   </>;
 }
 

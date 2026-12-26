@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {ImportHelp} from "./ImportHelp";
 import {BatchReview,ImportHistory,type Draft} from "./BatchReview";
 import {useEffect,useState} from "react";
@@ -60,7 +61,7 @@ export function ProfileLibrary(props:Props){
     {tab==="models" && library && !library.writable && <p>{t("libViewer")}</p>}
     {tab==="file" && <button className="center-drop" onClick={props.pick}>{t(props.file?"batch_replace":"batch_pick")} · CSV / XLSX</button>}
     {error && <p role="alert">{t(error)} <button onClick={()=>request()}>{t("libReload")}</button></p>}
-    {busy && <p role="status">{t("authWait")}</p>}
+    {busy && <Loading compact label={t("authWait")}/>}
     {tab==="models" && library?.writable && <details open className="profile-history">
       <summary>{t("libTitle")} · {heads.length}</summary>
       {!heads.length && <p>{t("libEmpty")}</p>}

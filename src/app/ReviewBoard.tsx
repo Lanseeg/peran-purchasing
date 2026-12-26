@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {useContext,useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {ChevronLeft,ChevronRight,ClipboardCheck,Search} from "lucide-react";
@@ -21,6 +22,7 @@ export function ReviewBoard({writable}:{writable:boolean}){
   const [data,set]=useState<Board>();
   const [selected,open]=useState<ReviewRow>();
   const [dirty,protect]=useState(false);
+  const [refreshing,wait]=useState(false);
   const [failed,fail]=useState(false);
   const [retry,reload]=useState(0);
   useReviewChanges(()=>reload(v=>v+1));
@@ -32,7 +34,7 @@ export function ReviewBoard({writable}:{writable:boolean}){
   useEffect(()=>{
     if(selected)return;
     const controller=new AbortController();
-    fail(false);
+    fail(false);wait(true);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
       signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),
       body:JSON.stringify({action:"reviewBoard",organization,expectedUser,year})})
@@ -40,7 +42,7 @@ export function ReviewBoard({writable}:{writable:boolean}){
         if(!res.ok)throw Error();
         const result=await res.json();
         if(!controller.signal.aborted)set(result);
-      }).catch(()=>{if(!controller.signal.aborted)fail(true);});
+      }).catch(()=>{if(!controller.signal.aborted)fail(true);}).finally(()=>{if(!controller.signal.aborted)wait(false);});
     return ()=>controller.abort();
   },[organization,expectedUser,year,retry,selected,update]);
 
@@ -70,7 +72,8 @@ export function ReviewBoard({writable}:{writable:boolean}){
         </select>
       </div>
       {failed?<button role="alert" onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:
-        !data?<progress aria-label={t("poLoading")}/>:<>
+        !data?<Loading/>:<>
+        {refreshing&&<Loading compact/>}
         <div className="pp-stages">
           {stages.map(key=><button key={key} aria-pressed={key===filter} onClick={()=>{show(key);more(30);}}>
             {t("review_"+key)}<b>{counts[key]}</b>

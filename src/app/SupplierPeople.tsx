@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {teamsLink,teamsMode,type TeamsMode} from "./teams-link";
 import {Pencil} from "lucide-react";
 import {phonesOf} from "./phone-numbers";
@@ -6,7 +7,6 @@ import {createPortal} from "react-dom";
 import {Minus} from "lucide-react";
 import {DeskTools} from "./DeskTools";
 import {PhoneField} from "./PhoneField";
-import {ChartLoading} from "./Chart";
 import {useContext,useRef} from "react";
 import {AnimatePresence,motion,MotionConfig,useReducedMotion} from "framer-motion";
 import {Mail,MessagesSquare,Phone,X,ChevronUp,ChevronDown,Plus,UserRound} from "lucide-react";
@@ -232,7 +232,7 @@ function PeopleWindow({organization,expectedUser,record,writable,busy,lock,kind,
       <MotionConfig reducedMotion={animate?"never":"always"} transition={{duration:animate ? 0.2 : 0}}>
     {issue && <strong role="alert">{t(issue)} {!adding&&<button disabled={busy} onClick={()=>load(section)}>{t("refreshData")}</button>}</strong>}
     {saved && <small role="status">{t("entrySaved")}</small>}
-    {busy&&!book&&<ChartLoading/>}
+    {busy&&<Loading compact={!!book}/> }
     {book && expanded && <>
       {!adding&&<div className="entry-actions">
         {[false,true].map(value=><button key={String(value)} disabled={busy || adding}

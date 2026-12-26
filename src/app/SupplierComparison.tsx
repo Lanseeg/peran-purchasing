@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {useReviewChanges} from "./SupplierReview";
 import {More} from "./Progressive";
 import {useEffect,useMemo,useRef,useState} from "react";
@@ -47,7 +48,7 @@ export default function SupplierComparison(props:Props){
         {result.years.map(y=><option key={y}>{y}</option>)}
       </select>}
     </div>
-    {loading?<div className="wait-zone" role="status">{t("poLoading")}</div>:
+    {loading?<Loading/>:
       !result?<button onClick={()=>{select(null);reload(n=>n+1);}}>{t("orgUnavailable")} · {t("refreshData")}</button>:
       result.gap?<p role="status">{t(erp?"krSourceGap":"krFX")}</p>:
       !result.rows.length?<p role="status">{t("bcEmpty")}</p>:<>

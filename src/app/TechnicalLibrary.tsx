@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {reference} from "./qualification-status";
 import {Qualifications} from "./Qualifications";
 import type {Decision,Vendor} from "../db/qualifications";
@@ -69,7 +70,7 @@ export function TechnicalLibrary({writable}:{writable:boolean}){
       <button title={t("refreshData")} aria-label={t("refreshData")} disabled={pending}
         onClick={()=>{wait(true);tell("");reload(n=>n+1);}}><RefreshCw size={16}/></button>
     </div>}
-    {pending&&<progress/>}
+    {pending&&<Loading compact={!!data}/>}
     {message&&<p tabIndex={-1} ref={alert} role={message==="techSaved"?"status":"alert"}>{t(message)}</p>}
     {data&&(filter===undefined?<Documents data={data} docs={data.documents} writable={writable} disabled={pending||busy}
       save={save} editing={editing} edit={form} linked={changeView}/>:
@@ -128,7 +129,7 @@ function Documents({data,linked,docs,writable,disabled,save,editing,edit}:Props)
     {!visible.length&&<p className="tech-empty">{t(!docs.length?"techEmpty":"techNoResult")}</p>}
     <div>{visible.slice(0,limit).map(d=><button className="tech-row" key={d.id} onClick={()=>show(d)} disabled={disabled}>
       <span><small>{t("tech_"+d.kind)} · {d.issuer}</small><strong>{d.code} · {d.title}</strong></span>
-      <b>{d.edition} \u00b7 {t("item")} ({byDoc.get(d.id)?.length??0})</b><ChevronRight size={16}/>
+      <b>{d.edition} &middot; {t("item")} ({byDoc.get(d.id)?.length??0})</b><ChevronRight size={16}/>
     </button>)}</div>
     <More shown={limit} total={visible.length} load={()=>more(n=>n+25)}/></>:<>
     <div className="tech-line"><button disabled={disabled} onClick={()=>edit(false)}><ChevronLeft size={16}/>{t("techBack")}</button></div>

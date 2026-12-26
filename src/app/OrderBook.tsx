@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {DeskTools} from "./DeskTools";
 import {useContext} from "react";
 import {ArrowUpRight} from "lucide-react";
@@ -89,7 +90,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
       <button disabled={busy} onClick={()=>tools.explore({})}><RotateCcw size={15}/>{t("allOrders18")}</button></div>}
     {!book && !busy && !issue && <p>{t("poPick")}</p>}
     {issue && <button disabled={busy} role="alert" onClick={()=>load(book?{...book.filter,page:1}:start)}>{t(issue)} · {t("refreshData")}</button>}
-    {busy && <small role="status">{t("poLoading")}</small>}
+    {busy && <Loading compact={!!book}/>}
     {book && <>
       {demo && <strong className="po-demo">{t("poSample")}</strong>}
       {demo && !order && <button className="po-field" aria-pressed={!!scenario} disabled={busy}

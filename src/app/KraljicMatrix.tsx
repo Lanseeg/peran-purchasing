@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {Chart} from "./Chart";
 import {More} from "./Progressive";
 import {useEffect,useMemo,useState} from "react";
@@ -61,7 +62,7 @@ function Explorer(props:Props){
       </select>}
     </div>
     {category && <button className="kr-link" onClick={()=>{setLevel("category");drill(undefined);}}>‹ {category.name}</button>}
-    {loading?<div className="wait-zone" role="status">{t("poLoading")}</div>:
+    {loading?<Loading/>:
       !portfolio?<button onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:
       result?.gap?<p role="status">{t(props.erp?"krSourceGap":"krFX")}</p>:
       <Grid key={body} {...props} portfolio={portfolio} level={level} inspect={entry=>{drill(entry);setLevel("item");}}/>}

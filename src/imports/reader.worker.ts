@@ -24,7 +24,7 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
     if (!file.size || file.size>12*1024*1024) throw Error("size");
     let rows:unknown[][],sheets:string[]=[];
     if (/\.xlsx$/i.test(file.name)) {
-      ({sheets,rows}=await readReport(file,sheet));
+      ({sheets,rows}=await readReport(file,sheet,percent=>self.postMessage({percent})));
     } else if (/\.csv$/i.test(file.name)) {
       const bytes=new Uint8Array(await file.arrayBuffer());
       encoding=bytes[0]===255&&bytes[1]===254?"UTF-16LE":bytes[0]===254&&bytes[1]===255?"UTF-16BE":"UTF-8";

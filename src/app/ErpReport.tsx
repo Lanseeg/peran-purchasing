@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {ErpGlossary} from "./ErpGlossary";
 import {Chart} from "./Chart";
 import {More} from "./Progressive";
@@ -55,7 +56,7 @@ function Groups({organization,expectedUser,update}:Props){
       <input type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={e=>{search(e.target.value);more(60);}}/>
     </div>
     <details className="pp-erp-guide"><summary>{t("lexTitle")}</summary><ErpGlossary/></details>
-    {failed?<button onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:!data?<p role="status">{t("busy")}</p>:<>
+    {failed?<button onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:!data?<Loading/>:<>
       <small>{t("erpSourceTotals")}</small>
       <p><strong>{!rows.length?"—":rows.some(r=>r.eur===null)?t("erpPartial"):
         t("erpControl")+" · "+amount(rows.reduce((n,r)=>n+Number(r.eur),0))+" EUR"}</strong></p>

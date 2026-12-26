@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import type {Draft} from "./BatchReview";
 import {useEffect,useState,useRef} from "react";
 import {useTranslation} from "react-i18next";
@@ -14,12 +15,15 @@ export function ImportDesk(props:Props) {
   const [sheet,pick]=useState(1);
   const [header,row]=useState(1);
   const [data,set]=useState<Preview>();
+  const [percent,progress]=useState<number>();
   const [error,fail]=useState("");
   useEffect(()=>{
+    progress(undefined);
     const worker=new Worker(new URL("../imports/reader.worker.ts",import.meta.url),{type:"module"});
     worker.onerror=()=>fail("erpError");
     reader.current=worker;
     worker.onmessage=({data})=>{
+      if(typeof data.percent==="number"){progress(data.percent);return;}
       if(data.draft){void props.save(data.draft);return;}
       if(data.error) fail(data.error);
       else if(data.token) show(data);
@@ -33,7 +37,7 @@ export function ImportDesk(props:Props) {
     <div className="review-steps">{["revSource","revMap","revSummary"].map((k,i)=>
       <span key={k} aria-current={step===i?"step":undefined}>{i+1} · {t(k)}</span>)}</div>
     {step===0 && <p>{t(props.remote?"libInfo":"erpLocal")}</p>}
-    {error ? <p role="alert">{t(error)}</p> : !data ? <p role="status">{t("busy")}</p> : <>
+    {error ? <p role="alert">{t(error)}</p> : !data ? <Loading label={percent===undefined?t("busy"):t("sheetRead18")+" "+percent+" %"}/> : <>
       {step===0 && <><div className="model-grid">
         {data.sheets.length>0 && <label>{t("erpSheet")}<select value={sheet} onChange={e=>{
           show(undefined);set(undefined);row(1);pick(+e.target.value);
@@ -167,7 +171,7 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       </label>)}
     </div>
     <strong>{data.count-header} {t("erpRows")} · {headers.length} {t("erpCols")}</strong>
-    {!result && <small role="status">{t("busy")}</small>}
+    {!result && <Loading compact/>}
     {hasFormats && <section className="source-formats">
       <strong>{t("readSource")}</strong><small>{t("readHint")}</small>
       {checks.map(({field,g,a,b,value,bad,blocked,mode,neutral,status,label})=>{

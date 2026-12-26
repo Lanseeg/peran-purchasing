@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {phonesOf} from "./phone-numbers";
 import {createPortal} from "react-dom";
 import {PhoneField} from "./PhoneField";
@@ -53,9 +54,10 @@ export function SupplierDirectory({data,actions}:DirectoryProps){
     jump:(entry,archived=false)=>entry.kind==="supplier"?
       search({filter:{query:entry.code,archived,page:1},target:entry.code}):tools.jump(entry,archived)}}>
     {issue&&<button role="alert" onClick={()=>search({...request})}>{t("orgUnavailable")} {"\u00b7"} {t("refreshData")}</button>}
+    {loading&&current&&<Loading compact/>}
     {current?<SupplierList key={current.target??""} data={current.page}
       actions={{...actions,busy:actions.busy||loading,search:filter=>search({filter})}}/>:
-      !issue&&<div role="status">{t("poLoading")}</div>}
+      !issue&&<Loading/>}
   </DeskTools.Provider>;
 }
 

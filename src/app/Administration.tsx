@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {UsersRound} from "lucide-react";
@@ -54,7 +55,7 @@ function Team({organization,actor,busy,refresh}:Props){
     if(!disabled&&window.confirm(t("teamConfirm")+"\n"+summary))void load(change);
   }
   return <div className="pp-team">
-    {pending&&<small role="status">{t("busy")}</small>}
+    {pending&&<Loading compact={!!team}/>}
     {issue&&<button type="button" disabled={disabled} role="alert" onClick={()=>load()}>{t(issue)} · {t("refreshData")}</button>}
     {saved&&<small role="status">{t("teamSaved")}</small>}
     {team&&<>

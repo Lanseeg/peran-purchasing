@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {MapPin,Search} from "lucide-react";
@@ -33,7 +34,7 @@ export function AddressLookup(){
       onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void search();}}}/>
       <button type="button" disabled={query.trim().length<3||status==="poLoading"} onClick={search}><Search size={16}/>{t("search")}</button></div>
     <small>{t("addressInfo")} · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a></small>
-    {status&&<small role="status">{t(status)}</small>}
+    {status==="poLoading"?<Loading compact/>:status&&<small role="status">{t(status)}</small>}
     {matches.map(({properties:p,geometry:g},i)=>{
       const address=[p.housenumber,p.street||p.name].filter(Boolean).join(" ");
       const city=p.city||p.locality||p.district||(!p.street?p.name:"");

@@ -1,4 +1,5 @@
 "use client";
+import {Loading} from "./Loading";
 import {Administration} from "./Administration";
 import { WorkspaceEnabled } from "./WorkspaceEnabled";
 import { useContext, useEffect, useRef, useState, type FormEvent } from "react";
@@ -123,9 +124,7 @@ export function useAccount() {
 
 export function AuthLoader(){
   const {t}=useTranslation();
-  return <span className="auth-loader" role="status" aria-label={t("authWait")}>
-    <i/><i/><i/>
-  </span>;
+  return <Loading compact label={t("authWait")}/>;
 }
 
 export function AuthPanel({session,children}:{session:ReturnType<typeof useAccount>;children?:React.ReactNode}) {

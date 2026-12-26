@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {createPortal} from "react-dom";
 import {DeskTools} from "./DeskTools";
 import {useContext,useRef,useEffect} from "react";
@@ -55,7 +56,7 @@ export function NewSupplier({ organization, busy, submit }: Creation) {
         if (error) { report(error); preview(null); return; }
         saved(draft);
         clear();
-      }}>{t(busy ? "authWait" : "supplierCreate")}</button>
+      }}>{t("supplierCreate")}{busy&&<Loading compact label=""/>}</button>
       <button disabled={busy} onClick={() => preview(null)}>{t("supplierBack")}</button>
     </> : <form onSubmit={event => {
       event.preventDefault();

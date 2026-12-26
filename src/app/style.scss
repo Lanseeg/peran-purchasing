@@ -961,14 +961,12 @@ dialog::backdrop {
 }
 .click-legend button { font-size: 13px; overflow-wrap: anywhere; text-align: left; }
 .click-legend button:last-child { margin-left: auto; color: var(--orange); }
-.wait-zone { display: flex; align-items: center; justify-content: center; gap: 10px; padding: 18px; }
-.wait-zone::before, .order-book[aria-busy=true] [role=status]::before,
 .shell[aria-busy=true] .refresh-workspace::before, .shell[aria-busy=true] .open-workspace::before,
-.sourcing[aria-busy=true] .source-open::before, .people[aria-busy=true]::before {
-  content: ""; display: inline-block; vertical-align: middle; width: 15px; height: 15px;
-  border-radius: 50%; border: 2px solid var(--border); border-top-color: var(--orange); animation: pp-wait .8s linear infinite;
+.sourcing[aria-busy=true] .source-open::before {
+  content:"";display:inline-block;width:5px;height:5px;margin-inline:10px;border-radius:50%;
+  color:var(--orange);background:currentColor;box-shadow:-8px 0,8px 0;
+  animation:pp-dot-rise 1.15s ease-in-out .15s infinite backwards;
 }
-@keyframes pp-wait { to { transform: rotate(360deg); } }
 .shell[data-motion=false] *::before { animation: none !important; }
 @media (prefers-reduced-motion: reduce) { .shell *::before { animation: none !important; } }
 @media (max-width: 640px) { .shell nav { justify-content: space-evenly; gap: 5px; } }
@@ -1214,8 +1212,6 @@ dialog.erp-dialog .source-formats {
 .abc input[type=range] { width:100%; accent-color:var(--orange); cursor:pointer; }
 .abc .abc-overview { max-height:150px; }
 dialog.erp-dialog {
-  .batch-wait { display:grid; gap:6px; }
-  .batch-wait progress { width:100%; accent-color:var(--orange); }
   .batch-overview { font-variant-numeric:tabular-nums; overflow-x:auto; }
   .batch-euro { padding:14px; background:var(--bg); border-radius:9px; }
   .batch-euro strong { display:block; font-size:clamp(18px,3vw,26px); margin-top:5px; color:var(--orange); white-space:nowrap; }
@@ -1309,28 +1305,35 @@ dialog.erp-dialog {
   &.pp-matrix { height:32px; background:transparent; }
 }
 .pp-wave {
-  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;
-  min-width:0;height:clamp(240px,34vh,360px);border-radius:14px;background:var(--bg);
-  >div {display:flex;align-items:center;justify-content:space-between;width:min(78%,254px);height:62px;}
-  span {
-    display:block;width:6px;max-width:2.5%;aspect-ratio:1;border-radius:50%;
-    background:var(--orange);box-shadow:0 12px 0 -1px #3cbcb2,0 23px 0 -2px #728fda;
-    transform:translateY(-10px);
-  }
+  display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;
+  min-width:0;height:clamp(150px,24vh,240px);overflow:hidden;
+  canvas {display:block;width:min(100%,760px);height:min(75%,175px);}
   small {color:var(--muted);}
 }
-@keyframes pp-wave-dot {
-  0%,100% {transform:translateY(-27px) scale(.84);opacity:.68;}
-  50% {transform:translateY(8px) scale(1.05);opacity:1;}
+.spend-view > .pp-wave {height:clamp(240px,34vh,360px);}
+.pp-dots {
+  display:inline-flex;gap:9px;align-items:center;justify-content:center;min-height:20px;
+  >span {display:inline-flex;gap:4px;}
+  i {display:block;width:5px;height:5px;border-radius:50%;background:var(--orange);}
 }
-@keyframes pp-appear {from {opacity:0;} to {opacity:1;}}
+.primary .pp-dots i {background:currentColor;}
+.pp-status-text {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);}
+:is(.tech,.order-book,.workspace):has(> .pp-dots) > :is(.tech-body,.po-list,.supplier-directory,.item-book,.pp-stages) {opacity:.68;}
+
+@keyframes pp-dot-rise {0%,65%,100% {opacity:.45;} 32% {opacity:1;transform:translateY(-3px);}}
 @keyframes pp-plot-in {
   from {opacity:0;transform:translateY(5px) scale(.985);}
   to {opacity:1;transform:none;}
 }
 @media(prefers-reduced-motion:no-preference) {
-  .shell[data-motion=true] .pp-wave > * {animation:pp-appear .16s ease-out .1s backwards;}
-  .shell[data-motion=true] .pp-wave span {animation:pp-wave-dot 1.36s ease-in-out infinite;}
+  .shell[data-motion=true] .pp-dots i {
+    animation:pp-dot-rise 1.15s ease-in-out infinite;
+    &:nth-child(2){animation-delay:.12s;}
+    &:nth-child(3){animation-delay:.24s;}
+  }
+  .shell[data-motion=true] :is(.pp-stages,.tech-body,.item-book,.supplier-detail,.supplier-directory,.po-list) {
+    animation:pp-plot-in .23s ease-out backwards;
+  }
   .shell[data-motion=true] .pp-chart {animation:pp-plot-in .36s cubic-bezier(.2,.7,.25,1) backwards;}
 }
 .breakdown .pp-chart { height:210px; background:transparent; }

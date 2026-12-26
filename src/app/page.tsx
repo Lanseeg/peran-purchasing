@@ -1,4 +1,5 @@
 "use client";
+import {Loading} from "./Loading";
 import type {OrderContext} from "./OrderBook";
 import {WindowTask,minimizeWindow} from "./WindowTask";
 import {ErpGlossary} from "./ErpGlossary";
@@ -530,7 +531,7 @@ function App() {
           </div>)}
           <AddFavorite busy={authBusy} save={change=>void session.request("personal",undefined,change)}/>
           {session.issue && <small role="alert">{t(session.issue)}</small>}
-        </div> : popup==="busy" ? <div className="wait-zone" role="status">{t("busy")}</div> :
+        </div> : popup==="busy" ? <Loading/> :
         popup === "settings" ? (
           <>
             {identity && <AuthPanel session={session}>

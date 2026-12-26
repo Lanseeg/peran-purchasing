@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { MatchPreview } from "../db/item-match";
@@ -31,7 +32,7 @@ export function ItemMatch({line,demo,organization,expectedUser,refresh}:Props) {
   }
   return <section className="item-match" aria-busy={busy}>
     <button disabled={busy} onClick={()=>request()}>{t("imFind")}</button>
-    {busy && <small role="status">{t("poLoading")}</small>}
+    {busy && <Loading compact/>}
     {failed && <small role="alert">{t("imFailed")}</small>}
     {preview && <>
       <strong>{preview.text || "—"}</strong>

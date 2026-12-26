@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import type {Batch,Simulation} from "../db/batches";
@@ -87,7 +88,7 @@ export function ImportHistory(a:Access){
   useEffect(()=>{void load();},[a.organization,a.user]);
   return <section className="batch-review">
     <small>{t("batch_undoNote")}</small>
-    {busy?<p role="status">{t("busy")}</p>:error?<p role="alert">{t("batch_blocked")}</p>:
+    {busy?<Loading/>:error?<p role="alert">{t("batch_blocked")}</p>:
       !runs.length&&<p>{t("batch_empty")}</p>}
     {runs.map(r=><details key={r.id}>
       <summary>{r.reversed_at?"↶ "+t("batch_reversed"):"✓"} · {r.site} · {r.source_key} · {r.name} v{r.revision}
@@ -168,7 +169,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
       {result && result.suggestions.length>100 && <small>{t("sapChoices")}</small>}
       <button className="primary simulate" disabled={busy||!stamp} onClick={()=>send()}>{t("batch_simulate")}</button>
     </>}
-    {busy&&<div className="batch-wait" role="status">{t(ack&&!changed?"spWait":"spCheck")}<progress/></div>}
+    {busy&&<Loading label={t(ack&&!changed?"spWait":"spCheck")}/>}
     {error&&<p role="alert">{t("batch_"+error)}</p>}
     {result&&!changed&&<>
       <Totals summary={result.summary}/>

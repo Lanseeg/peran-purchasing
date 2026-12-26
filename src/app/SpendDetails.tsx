@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {More} from "./Progressive";
 import {destinations,matchingDestination} from "./spend-classification";
 import {useEffect,useState} from "react";
@@ -57,7 +58,7 @@ export function Budget(props:Access){
       <button className="primary" disabled={busy||!/^\d{1,16}([.]\d{1,12})?$/.test(rate)||+rate<=0}>{t("saveEntry")}</button>
     </form>}
     {saved&&<p role="status">{saved}</p>}
-    {busy&&<p>{t("busy")}</p>}
+    {busy&&<Loading compact/>}
     {data&&!data.editable&&<p>{t("fxRestricted")}</p>}
     {data?.rates?.map(r=><p key={r.id}>{r.year} · 1 EUR = {r.rate} {r.currency}</p>)}
   </details>;
@@ -121,7 +122,7 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
       {["materialGroup","vendor","item","description","costCenter","buyerGroup","company","purchOrg","docType","account","storage"].map(k=>
         <option key={k} value={k}>{t("field_"+(k==="description"?"label":k))}</option>)}
     </select></label>
-    {error&&!report?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<small role="status">{t("poLoading")}</small>:<>
+    {error&&!report?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<Loading/>:<>
       {all.length>10&&<input type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>find(e.target.value)}/>}
       <div className="pp-groups">{all.filter(g=>[g.value,g.source,g.label].join(" ").toLowerCase().includes(search.trim().toLowerCase())).map((g,i)=>
         <button key={i} aria-pressed={group?.value===g.value&&group.source===g.source} onClick={()=>filter(g)}>

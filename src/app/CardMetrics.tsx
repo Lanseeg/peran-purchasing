@@ -1,3 +1,4 @@
+import {Loading} from "./Loading";
 import {useContext,useEffect,useState,useRef} from "react";
 import {useTranslation} from "react-i18next";
 import {Qualifications} from "./Qualifications";
@@ -5,7 +6,7 @@ import {motion,useReducedMotion} from "framer-motion";
 import {Display} from "./Personal";
 import {Award,ArrowUpRight,RefreshCw} from "lucide-react";
 import {DeskTools} from "./DeskTools";
-import {Chart,ChartLoading} from "./Chart";
+import {Chart} from "./Chart";
 import {More} from "./Progressive";
 import {histories,status,reference} from "./qualification-status";
 import type {Library} from "./TechnicalLibrary";
@@ -40,7 +41,7 @@ function useCard<T>(section:string,code?:string,item?:string){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[body,update,retry]);
   const refresh=<button type="button" disabled={pending} title={t("refreshData")} aria-label={t("refreshData")} onClick={()=>reload(v=>v+1)}><RefreshCw size={15}/></button>;
-  const notice=error?<div role="alert">{t(error)} {refresh}</div>:pending?<div className="short-wave"><ChartLoading/></div>:null;
+  const notice=error?<div role="alert">{t(error)} {refresh}</div>:pending?<div className="short-wave"><Loading compact={data!==undefined}/></div>:null;
   return {data,notice,refresh,pending,save:(change:object)=>load(new AbortController().signal,change)};
 }
 
