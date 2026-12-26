@@ -13,6 +13,7 @@ const bands:Record<string,string>={A:"#ec8944",B:"#39b6aa",C:"#8c91e5"};
 export default function SpendChart({rows,mode,format,title,visit,integer}:ChartProps){
   const host=useRef<HTMLDivElement>(null);
   const [wide,setWide]=useState<boolean>();
+  const entered=useRef(false);
   const instance=useRef<ECharts|null>(null);
   const {light,animations}=useContext(Display);
   const {i18n}=useTranslation();
@@ -107,6 +108,13 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
       series
     },{replaceMerge:["series","xAxis","yAxis","grid","dataZoom"]});
     draw();
+    if(tree&&!entered.current&&host.current){
+      entered.current=true;
+      if(animations&&!media.matches)host.current.animate?.([
+        {opacity:0,transform:"scale(.94)",clipPath:"inset(12% 8% round 22px)"},
+        {opacity:1,transform:"scale(1)",clipPath:"inset(0 round 0px)"}
+      ],{duration:420,easing:"cubic-bezier(.18,.8,.22,1)"});
+    }
     const click=(event:{componentType:string;dataIndex:number;seriesIndex?:number;data?:unknown})=>{
       const r=rows[tree?(treeRow(event)??-1):matrix?event.seriesIndex??0:event.dataIndex];
       if(event.componentType==="series"&&r)visit(r.index);

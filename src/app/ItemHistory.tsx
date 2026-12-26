@@ -6,8 +6,9 @@ import {periods,type Period,type HistoryRow} from "./order-history";
 
 export type PlotMode="split"|"tree"|"bars";
 type Distribution=Pick<ChartProps,"rows"|"format"|"visit"> & {preferred?:PlotMode;choose:(mode:PlotMode)=>void;title:string;items:boolean;single:boolean};
-export function SpendFlow({history,currency,distribution:d,summary}:{
-  history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
+export type PlotFrame=(chart:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode)=>React.ReactNode;
+export function SpendFlow({history,currency,distribution:d,summary,frame,transition}:{
+  transition:(commit:()=>void)=>void;frame?:PlotFrame;history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
 }){
   const [showSuppliers,toggleSuppliers]=useState(false);
   const {t,i18n}=useTranslation();
@@ -35,23 +36,24 @@ export function SpendFlow({history,currency,distribution:d,summary}:{
   const mode=!positive?"bars":d.single?"single":preferred==="tree"?"tree":
     crowded?"bars":preferred??(d.items?"bars":"split");
   const modes=[["split",ChartPie],["tree",LayoutPanelLeft],["bars",ChartColumn]] as const;
-  if(!trend&&!d.rows.length)return summary();
+  if(!trend&&!d.rows.length)return <>{frame?.(null)}{summary()}</>;
   const current=rows[index??rows.length-1]??rows[rows.length-1];
   const plots=!trend&&mode!=="single"&&<div className="pp-views">
     {modes.map(([key,Icon])=>
       <button key={key} title={t("plot_"+key)} aria-label={t("plot_"+key)}
         disabled={key!=="bars"&&(!positive||(key==="split"&&crowded))}
-        aria-pressed={key===mode} onClick={()=>d.choose(key)}>
-        <Icon size={16}/>{key==="tree"&&<span>{t("plot_tree")}</span>}
+        aria-pressed={key===mode} onClick={()=>{if(key!==mode)d.choose(key);}}>
+        <Icon size={16}/>{(frame||key==="tree")&&<span>{t("plot_"+key)}</span>}
       </button>)}
   </div>;
-  return <section className="pp-flow">
-    <Chart key={trend?period+String(counts):mode} title={trend?t("historyTitle")+" · "+t(counts?"historyCount":"abcSpend"):d.title}
+  const chart=<Chart key={trend?period+String(counts):mode} title={trend?t("historyTitle")+" · "+t(counts?"historyCount":"abcSpend"):d.title}
       mode={trend?"trend":mode} integer={trend&&counts} rows={trend?rows:d.rows}
-      format={trend?format:d.format} visit={trend?select:d.visit}/>
-    {summary(plots)}
+      format={trend?format:d.format} visit={trend?select:d.visit}/>;
+  return <section className="pp-flow">
+    {frame?frame(chart,plots,trend||mode==="single"?undefined:mode):chart}
+    {summary(frame?undefined:plots)}
     {rows.length>0&&d.rows.length>1&&<div className="source-tabs">
-      <button aria-pressed={trend} onClick={()=>toggleSuppliers(false)}>{t("historyShort")}</button>
+      <button aria-pressed={trend} onClick={()=>transition(()=>toggleSuppliers(false))}>{t("historyShort")}</button>
       <button aria-pressed={!trend} onClick={()=>toggleSuppliers(true)}>{t("supplier")}</button>
     </div>}
     {trend&&<section className="pp-history">

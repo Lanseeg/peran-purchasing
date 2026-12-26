@@ -41,7 +41,7 @@ export function SupplierReview(props:Props){
     return ()=>controller.abort();
   },[year,code,organization,expectedUser,retry,manual,props.campaign]);
   if(!data) return message?<button onClick={()=>reload(v=>v+1)}>{t(message)} · {t("refreshData")}</button>:
-    <Loading/>;
+    <Loading shape={props.campaign===undefined?"review":undefined}/>;
   const {assessment:a,stats:s}=data;
   const form=draft??a;
   const disabled=pending || props.busy;

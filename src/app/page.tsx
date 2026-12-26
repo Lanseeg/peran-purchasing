@@ -419,7 +419,7 @@ function App() {
                         <button title={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} aria-label={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} onClick={()=>duplicateDirectory(id,k)}><Copy size={17}/></button>
                       </div>}
                       {workspace&&(k==="spend"||k==="supplier"||k==="item")&&<div ref={bindTrail} className="spend-trail"/>}
-                      <small>{workspace ? t(k==="orders"?"poBook":k==="spend" && canCreate ? "spExplore" : k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>
+                      {(!workspace||k!=="spend")&&<small>{workspace ? t(k==="orders"?"poBook": k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>}
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}

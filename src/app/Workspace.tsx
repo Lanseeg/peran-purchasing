@@ -1,3 +1,4 @@
+import {ClassificationRules} from "./SpendDetails";
 import {OrderBook,type OrderContext} from "./OrderBook";
 import {useContext} from "react";
 import {TechnicalLibrary} from "./TechnicalLibrary";
@@ -51,6 +52,7 @@ export function Workspace({ orderContext,data, panel, open, creation, actions, c
   const csv = (i18n.language === "fr" ? headers : english)[panel].join(";") + "\r\n";
   return <section className="workspace">
     {panel === "supplier" && creation && <NewSupplier key={"new-"+data.id} {...creation}/>}
+    {panel === "families" && <ClassificationRules organization={data.id} expectedUser={actions.expectedUser} nodes={data.families} refresh={()=>tools.refreshWorkspace?.()}/>}
     {panel === "families" ? <Segmentation key={data.id} nodes={data.families} total={data.counts.item} activeLines={data.counts.lines}
       busy={actions.busy} save={classify} refresh={()=>actions.search(data.supplier.filter)}/> :
     panel === "supplier" ? <SupplierDirectory key={data.id} data={data.supplier} actions={actions}/> :

@@ -4,16 +4,17 @@ import {classify,type Part} from "./abc";
 import {Chart} from "./Chart";
 import {More} from "./Progressive";
 
-type Props={children?:React.ReactNode;quantity?:boolean;parts:Part[];format:(v:number)=>string;visit:(i:number)=>void;split?:boolean};
-export function Pareto({parts,format,visit,quantity,split,children}:Props){
+type Props={frame?:(plot:React.ReactNode)=>React.ReactNode;children?:React.ReactNode;quantity?:boolean;parts:Part[];format:(v:number)=>string;visit:(i:number)=>void;split?:boolean};
+export function Pareto({parts,format,visit,quantity,split,children,frame}:Props){
   const {t,i18n}=useTranslation();
   const [limit,more]=useState(25);
   const rows=split?[]:classify(parts);
   const percent=(n:number)=>n.toLocaleString(i18n.language,{maximumFractionDigits:1})+" %";
   const title="Pareto ABC · "+t(quantity?"field_qty":"abcSpend");
-  if(!split&&!rows.length)return <>{children}<p>{t("abcNone")}</p></>;
+  if(!split&&!rows.length)return <>{frame?.(null)}{children}<p>{t("abcNone")}</p></>;
+  const chart=<Chart rows={split?parts:rows} mode={split?"split":"pareto"} title={split?t("spHome"):title} format={format} visit={visit}/>;
   return <section className="abc">
-    <Chart rows={split?parts:rows} mode={split?"split":"pareto"} title={split?t("spHome"):title} format={format} visit={visit}/>
+    {frame?frame(chart):chart}
     {children}
     {!split&&<>
       <strong>{title}</strong>

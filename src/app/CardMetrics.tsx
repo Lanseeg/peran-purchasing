@@ -41,7 +41,7 @@ function useCard<T>(section:string,code?:string,item?:string){
     // eslint-disable-next-line react-hooks/exhaustive-deps
   },[body,update,retry]);
   const refresh=<button type="button" disabled={pending} title={t("refreshData")} aria-label={t("refreshData")} onClick={()=>reload(v=>v+1)}><RefreshCw size={15}/></button>;
-  const notice=error?<div role="alert">{t(error)} {refresh}</div>:pending?<div className="short-wave"><Loading compact={data!==undefined}/></div>:null;
+  const notice=error?<div role="alert">{t(error)} {refresh}</div>:pending?<div className="short-wave"><Loading compact={data!==undefined} shape={section==="technical"||section==="specs"?"rows":undefined}/></div>:null;
   return {data,notice,refresh,pending,save:(change:object)=>load(new AbortController().signal,change)};
 }
 
@@ -72,7 +72,7 @@ export function SupplierQualifications({code,writable,product=false}:{product?:b
   const {jump}=useContext(DeskTools);
   const vendor=(product?data?.products:data?.suppliers)?.find(v=>v.code===code);
   const list=histories(data?.records.filter(d=>(product?d.item:d.supplier)===vendor?.id)??[]);
-  return <section className="card18"><h3>{t(product?"productQual18":"techQualifications")} · {list.length} {refresh}
+  return <section className="card18"><h3>{t(product?"productQual18":"techQualifications")} {data&&<> &middot; {list.length}</>} {refresh}
     {vendor&&writable&&!adding&&<button disabled={pending} onClick={()=>add(true)}><Award size={18}/>{t("qNew")}</button>}</h3>{notice}
     {adding&&vendor&&data&&<div className="tech">{data.documents.some(d=>!d.archived)?
       <Qualifications product={product} fixed={product?undefined:vendor.id} fixedItem={product?vendor.id:undefined} initial="" data={data} writable={writable} disabled={pending} save={save} edit={add}/>:

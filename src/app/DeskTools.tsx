@@ -1,4 +1,6 @@
-import {createPortal} from "react-dom";
+import {SpendMenu} from "./SpendMenu";
+import {ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
+import {createPortal,flushSync} from "react-dom";
 import {PriceMonitor} from "./CardMetrics";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
 import {AnimatedNumber} from "./Indicators";
@@ -56,7 +58,30 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   },[steps,trail]);
   const [views,setViews]=useState<Record<string,PlotMode>>({});
   const root=useRef<HTMLElement>(null);
-  const {chart} = useContext(Display);
+  const {chart,animations} = useContext(Display);
+  const leaving=useRef<{animation:Animation;commit:()=>void} | null>(null);
+  useLayoutEffect(()=>()=>{leaving.current?.animation.cancel();leaving.current=null;},[]);
+  // Keep the live canvas until the exit finishes. Rapid clicks replace the destination.
+  function transition(commit:()=>void){
+    const tree=root.current?.querySelector<HTMLElement>(".pp-tree");
+    if(!tree?.animate||!animations||window.matchMedia("(prefers-reduced-motion: reduce)").matches){
+      leaving.current?.animation.cancel();leaving.current=null;
+      commit();return;
+    }
+    if(leaving.current){leaving.current.commit=commit;return;}
+    const animation=tree.animate([
+      {opacity:1,transform:"scale(1)",clipPath:"inset(0 round 6px)"},
+      {opacity:0,transform:"scale(.94)",clipPath:"inset(6% 3% round 18px)"}
+    ],{duration:190,easing:"cubic-bezier(.45,0,.8,.55)",fill:"forwards"});
+    leaving.current={animation,commit};
+    animation.onfinish=()=>{
+      const pending=leaving.current;
+      if(pending?.animation!==animation)return;
+      leaving.current=null;
+      flushSync(pending.commit);
+      animation.cancel();
+    };
+  }
   const [percent,toggle] = useState(chart==="percent");
   useEffect(()=>toggle(chart==="percent"),[chart]);
   const [basis,chooseBasis]=useState<NonNullable<Slice["basis"]>>(currency==="EUR"?"erp":"budget");
@@ -74,7 +99,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const target = slice.focus ?? focus;
   const background=tab!=="home";
   const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,basis,focus:target,quantity:abc&&byQty}});
-  // Controls now sit below the plot. Bring the next plot into view on navigation.
+  // Bring the next plot into view on navigation.
   useLayoutEffect(()=>{
     if(focus)return;
     const scroller=root.current?.closest("article.spend > .content");
@@ -99,7 +124,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const locale = i18n.language==="fr"?"fr-FR":"en-GB";
   const amount = (v:string,c:string)=>abc&&byQty ? Number(v).toLocaleString(locale,{maximumFractionDigits:6})+" "+c : new Intl.NumberFormat(locale,{style:"currency",currency:c,
     minimumFractionDigits:0,maximumFractionDigits:2}).format(Number(v));
-  function go(next:Step[]) {
+  function go(next:Step[]){transition(()=>navigateTo(next));}
+  function navigateTo(next:Step[]) {
     const uncoded=next.at(-1)?.slice.category==="none";
     if(uncoded){chartABC(false);setQty(false);}
     inspect(uncoded);
@@ -129,23 +155,66 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const warning=selected&&basis!=="native"&&(selected.fallback||(basis==="erp"&&!selected.erp));
   const note=selected&&!background?t(basis==="native"?"spSplit":selected.erp?"spValued":
     selected.fallback?"rateGap":basis==="erp"?"spIncomplete":"rateBasis"):null;
-  const controls=(plots?:React.ReactNode)=><div className="pp-controls">
+  function analysis(next:typeof tab|"abc"){
+    if(next===tab&&!abc&&!steps.length&&!details)return;
+    transition(()=>{
+      const pareto=next==="abc";
+      if(qty)set(undefined);
+      view(pareto?"home":next);
+      if(details||(!pareto&&(next!=="home"||(!abc&&steps.length))))navigateTo([]);
+      inspect(false);setQty(false);chartABC(pareto);
+    });
+  }
+  function changeBasis(key:typeof basis){
+    if(key!==basis)transition(()=>{set(undefined);chooseUnit("");chooseBasis(key);});
+  }
+  const analyses=(
     <div className="source-tabs pp-tabs">
-      <button aria-pressed={tab==="home"&&!abc} onClick={()=>{if(qty)set(undefined);view("home");chartABC(false);setQty(false);inspect(false);if(!abc&&steps.length)go([]);}}>{t("spHome")}</button>
-      {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>{
-        if(qty)set(undefined);view("home");inspect(false);setQty(false);chartABC(true);
-      }}>Pareto ABC</button>}
-      {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>{chartABC(false);setQty(false);view("erp");go([]);}}>{t("erpAnalysis")}</button>
-        <button aria-pressed={tab==="kr"} onClick={()=>{chartABC(false);setQty(false);view("kr");go([]);}}>{t("krTitle")}</button>
-        <button aria-pressed={tab==="compare"} onClick={()=>{chartABC(false);setQty(false);view("compare");go([]);}}>{t("bcTitle")}</button>
-        <button aria-pressed={tab==="ppv"} onClick={()=>{chartABC(false);setQty(false);view("ppv");go([]);}}>PPV</button></>}
+      <button aria-pressed={tab==="home"&&!abc} onClick={()=>analysis("home")}>{t("spHome")}</button>
+      {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>analysis("abc")}>Pareto ABC</button>}
+      {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>analysis("erp")}>{t("erpAnalysis")}</button>
+        <button aria-pressed={tab==="kr"} onClick={()=>analysis("kr")}>{t("krTitle")}</button>
+        <button aria-pressed={tab==="compare"} onClick={()=>analysis("compare")}>{t("bcTitle")}</button>
+        <button aria-pressed={tab==="ppv"} onClick={()=>analysis("ppv")}>PPV</button></>}
     </div>
+  );
+  const axes=<>
+    {abc && <div className="source-tabs">
+      <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
+      <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} &middot; {t("field_qty")}</button>
+    </div>}
+    {!focus && !details && <div className="source-tabs">
+      {(["category","supplier","item"] as const).map(rank=><button key={rank}
+        aria-pressed={!slice.focus && !slice.category && (slice.rank??"category")===rank}
+        onClick={()=>go(rank==="category"?[]:[{label:t(rank),slice:{rank}}])}>
+        {t(rank==="category"?"categoryLevel":rank)}</button>)}
+    </div>}
+  </>;
+  const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
+  const rail=(plots?:React.ReactNode,mode?:PlotMode)=><div className="sp-rail">
+    <SpendMenu icon={ChartColumn} label={t("spAnalysis")+" \u00b7 "+(abc?"Pareto ABC":tab==="ppv"?"PPV":t(({home:"spHome",kr:"krTitle",compare:"bcTitle",erp:"erpAnalysis"} as const)[tab]))}>
+      {analyses}
+    </SpendMenu>
+    {!qty&&tab!=="erp"&&tab!=="ppv"&&<SpendMenu icon={Coins} label={t("spBasis")+" "+basisName}>
+      {(["erp","budget","native"] as const).map(key=><button key={key} aria-pressed={basis===key}
+        onClick={()=>changeBasis(key)}>
+        {key==="erp"?t("spERP"):key==="native"?t("spRaw"):currency+" \u00b7 "+t("spBudget")}
+      </button>)}
+      {note&&<small>{note}</small>}
+    </SpendMenu>}
+    {plots&&mode&&<SpendMenu icon={mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
+      label={t("spChart")+" \u00b7 "+t("plot_"+mode)}>{plots}</SpendMenu>}
+  </div>;
+  const frame=focus?undefined:(plot:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode)=>
+    <div className={plot?"sp-visual":"sp-inline"}>{rail(plots,mode)}{plot}</div>;
+  const controls=(plots?:React.ReactNode)=>focus?<div className="pp-controls">
+    {analyses}
     {!qty&&tab!=="erp"&&tab!=="ppv"&&<div className="spend-basis">
       <label title={t("spBasis")}>
         <Coins size={16} aria-hidden/>
-        <select aria-label={t("spBasis")} value={basis} onChange={e=>{set(undefined);chooseUnit("");chooseBasis(e.target.value as NonNullable<Slice["basis"]>);}}>
+        <select aria-label={t("spBasis")} value={basis} onChange={e=>changeBasis(e.target.value as typeof basis)}>
           <option value="erp">{t("spERP")}</option>
-          <option value="budget">{currency} · {t("spBudget")}</option>
+          <option value="budget">{currency} &middot; {t("spBudget")}</option>
           <option value="native">{t("spRaw")}</option>
         </select>
       </label>
@@ -154,20 +223,9 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {plots}
       {note&&(warning||explain)&&<small role={warning?"status":undefined}>{note}</small>}
     </div>}
-    {!background&&<>
-    {abc && <div className="source-tabs">
-      <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
-      <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} · {t("field_qty")}</button>
-    </div>}
-    {!focus && !details && <div className="source-tabs">
-      {(["category","supplier","item"] as const).map(rank=><button key={rank}
-        aria-pressed={!slice.focus && !slice.category && (slice.rank??"category")===rank}
-        onClick={()=>go(rank==="category"?[]:[{label:t(rank),slice:{rank}}])}>
-        {t(rank==="category"?"categoryLevel":rank)}</button>)}
-    </div>}
-    </>}
-  </div>;
-  return <section ref={root} className={"spend-view"+(!focus&&!steps.length&&!background&&!details?" pp-overview":"")} aria-busy={!background&&!report&&!failed}>
+    {axes}
+  </div>:<div className="sp-inline">{rail()}{!background&&axes}</div>;
+  return <section ref={root} className={"spend-view"+(!focus?" sp-main":"")} aria-busy={!background&&!report&&!failed}>
     {background&&controls()}
     <div key={tab} className="pp-stage">
     {tab==="ppv"?<PriceMonitor/>:tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
@@ -181,7 +239,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     !report ? <ChartLoading/> : <>
       {(focus || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}
       {report.totals.length>1 && <div className="source-tabs">
-        {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>chooseUnit(r.currency)}>{r.currency}</button>)}
+        {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>{if(selected!==r)transition(()=>chooseUnit(r.currency));}}>{r.currency}</button>)}
       </div>}
       {report.totals.filter(r=>r===selected).map(total=>{
         const parts = report.rows.filter(r=>r.currency===total.currency);
@@ -195,13 +253,13 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           if(report.kind==="category")go([...steps,{label,slice:{category:row.id}}]);
           else if(report.kind==="sub")go([...steps,{label,slice:{...slice,sub:row.id}}]);
           else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,slice:{focus:{kind:report.kind,code:row.code}}}]);
-          else if(!focus){chartABC(false);setQty(false);inspect(true);}
+          else if(!focus)transition(()=>{chartABC(false);setQty(false);inspect(true);});
         }
         const plotted=parts.map((r,index)=>({index,value:Number(r.amount),label:rowLabel(r),
           share:denom>0&&Number(r.amount)>=0?ratio(r.amount):undefined}));
         const format=(v:number)=>amount(String(v),total.currency);
         const summary=(plots?:React.ReactNode)=><>
-          <div className="pp-total">
+          <div className={focus?"pp-flow":"sp-summary"}><div className="pp-total">
           <small>{t(abc&&byQty?"field_qty":"orderedSpend")}</small>
           <button className="sum-button" title={t("flipShare")} onClick={()=>toggle(!percent)}>
             <AnimatedNumber value={Number(total.amount)} format={v=>amount(String(v),total.currency)}/><span className="pp-unit">{percent?total.currency:"%"}</span>
@@ -212,19 +270,21 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <span>{t("families")} <b>{total.families}</b></span>
           </div>}
           </div>
-          {controls(plots)}
+          {focus?controls(plots):<div className="sp-axes">{axes}</div>}
+          </div>
+          {!focus&&warning&&<small className="sp-warning" role="status">{note}</small>}
         </>;
         return <section key={total.currency} className="spend-slice">
-          {details||abc&&parts.length<2?summary():abc?
-            <Pareto quantity={byQty} key={body} split={!showABC} parts={plotted} format={format} visit={visit}>
+          {details||abc&&parts.length<2?<>{frame?.(null)}{summary()}</>:abc?
+            <Pareto frame={frame} quantity={byQty} key={body} split={!showABC} parts={plotted} format={format} visit={visit}>
               {summary()}
             </Pareto>:
-            <SpendFlow summary={summary} history={target?.kind==="item"?report.history:[]} currency={total.currency}
+            <SpendFlow transition={transition} frame={frame} summary={summary} history={target?.kind==="item"?report.history:[]} currency={total.currency}
             distribution={{rows:plotted,format,visit,preferred:views[report.kind],
-              choose:mode=>setViews(v=>({...v,[report.kind]:mode})),items:report.kind==="item",
+              choose:mode=>transition(()=>setViews(v=>({...v,[report.kind]:mode}))),items:report.kind==="item",
               title:t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind),
               single:parts.length===1&&report.kind==="sub"}}/>}
-          {!focus&&!qty&&<button className="pp-inspect" aria-pressed={details} onClick={()=>{if(details&&slice.category==="none")go([]);else inspect(!details);}}>{t(slice.category==="none"?"spReturn":"spExplore")}</button>}
+          {details&&!focus&&<button className="pp-inspect" onClick={()=>go(steps.slice(0,-1))}>{t("spReturn")}</button>}
           {details&&!focus&&!qty&&<SpendDetails key={body+total.currency} organization={organization} expectedUser={expectedUser}
             slice={{...slice,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
             unclassified={slice.category==="none"} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}

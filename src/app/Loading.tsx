@@ -1,4 +1,4 @@
-import {useContext,useEffect,useRef,useState} from "react";
+import {createContext,useContext,useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {motion,useReducedMotion} from "framer-motion";
 import {Display} from "./Personal";
@@ -40,7 +40,20 @@ function Wave(){
   return <canvas aria-hidden="true" ref={ref}/>;
 }
 
-export function Loading({compact=false,label}:{compact?:boolean;label?:string}){
+type Placeholder="rows"|"review"|"chart";
+// Also covers chart bundles loaded lazily inside a secondary panel.
+export const LoadingShape=createContext<Placeholder|undefined>(undefined);
+
+function Skeleton({shape}:{shape:Placeholder}){
+  const count=shape==="review"?6:shape==="chart"?12:2;
+  return <span aria-hidden="true" className={"pp-skeleton pp-skeleton-"+shape}>
+    {Array.from({length:count},(_,i)=><span key={i}/>)}
+  </span>;
+}
+
+export function Loading({compact=false,label,shape}:{compact?:boolean;label?:string;shape?:Placeholder}){
+  const inherited=useContext(LoadingShape);
+  const placeholder=compact?undefined:shape??inherited;
   const [ready,set]=useState(false);
   const {t}=useTranslation();
   const {animations}=useContext(Display);
@@ -50,9 +63,9 @@ export function Loading({compact=false,label}:{compact?:boolean;label?:string}){
     return ()=>clearTimeout(timer);
   },[]);
   if(!ready)return null;
-  return <motion.span role="status" className={compact?"pp-dots":"pp-wave"}
+  return <motion.span role="status" className={compact?"pp-dots":placeholder?"pp-placeholder":"pp-wave"}
     initial={animations&&!reduced?{opacity:0,y:4}:false} animate={{opacity:1,y:0}} transition={{duration:.18}}>
-    {compact?<span aria-hidden="true"><i/><i/><i/></span>:<Wave/>}
-    {label===""?<small className="pp-status-text">{t("poLoading")}</small>:<small>{label??t("poLoading")}</small>}
+    {compact?<span aria-hidden="true"><i/><i/><i/></span>:placeholder?<Skeleton shape={placeholder}/>:<Wave/>}
+    {placeholder||label===""?<small className="pp-status-text">{t("poLoading")}</small>:<small>{label??t("poLoading")}</small>}
   </motion.span>;
 }

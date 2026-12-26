@@ -64,6 +64,24 @@ export function Budget(props:Access){
   </details>;
 }
 
+export function ClassificationRules(props:Access & {nodes:Segment[]}){
+  const {t}=useTranslation();
+  const {refresh,nodes}=props;
+  const labels=destinations(nodes);
+  const {data,load,busy,failed}=useSettings(props,"rules");
+  return <section className="pp-lines">
+    {busy&&!data&&<Loading compact/>}
+    {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
+    {data?.rules&&<details className="pp-rules"><summary>{t("spRules")} · {data.rules.length}</summary>
+      {!data.rules.length&&<p>{t("spNoRules")}</p>}
+      <div>{data.rules.map(r=><p key={r.id}>{r.automatic && <strong>{t("sapAutomatic")} · </strong>}{r.source} · {r.group} → {labels.find(n=>n.id===r.leaf)?.name}
+        {data.writable&&<button disabled={busy} onClick={async()=>{
+          if(window.confirm(t("spRemove")+" · "+r.group+" ?")&&await load({kind:"remove",id:r.id}))refresh();
+        }}>{t("spRemove")}</button>}</p>)}</div>
+    </details>}
+  </section>;
+}
+
 export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:string;nodes:Segment[];unclassified:boolean;jump:(code:string)=>void}){
   const {organization,expectedUser,refresh,slice,iso,nodes}=props;
   const {t,i18n}=useTranslation();
@@ -107,13 +125,6 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
   function filter(g?:typeof group){pick(g);show(0);select("");fail(false);}
   return <section className="pp-lines">
     {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
-    {data?.rules&&<details className="pp-rules"><summary>{t("spRules")} · {data.rules.length}</summary>
-      {!data.rules.length&&<p>{t("spNoRules")}</p>}
-      <div>{data.rules.map(r=><p key={r.id}>{r.automatic && <strong>{t("sapAutomatic")} · </strong>}{r.source} · {r.group} → {labels.find(n=>n.id===r.leaf)?.name}
-        {data.writable&&<button disabled={busy} onClick={async()=>{
-          if(window.confirm(t("spRemove")+" · "+r.group+" ?")&&await load({kind:"remove",id:r.id}))refresh();
-        }}>{t("spRemove")}</button>}</p>)}</div>
-    </details>}
     {props.unclassified&&<>
       <p>{t("spNone")}</p>
       {data&&(!data.writable||!group||field!=="materialGroup")&&<small>{t(data.writable?"spGuide":"spViewer")}</small>}

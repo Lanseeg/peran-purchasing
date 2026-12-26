@@ -1,4 +1,4 @@
-import {Loading} from "./Loading";
+import {Loading,LoadingShape} from "./Loading";
 import {phonesOf} from "./phone-numbers";
 import {createPortal} from "react-dom";
 import {PhoneField} from "./PhoneField";
@@ -118,7 +118,7 @@ function SupplierList({data, actions}:DirectoryProps) {
       {!stale&&!operation&&<><SupplierMetrics key={record.code} code={record.code}/><SupplierQualifications writable={!!edit&&!record.archived} code={record.code}/></>}
       {!stale && !operation && <SupplierReview key={JSON.stringify([expectedUser,record.code])}
         organization={organization} expectedUser={expectedUser} code={record.code} writable={!!edit&&!record.archived} busy={busy}/>}
-      {!stale && !operation && <SpendView focus={{kind:"supplier",code:record.code}}/>}
+      {!stale && !operation && <LoadingShape.Provider value="chart"><SpendView focus={{kind:"supplier",code:record.code}}/></LoadingShape.Provider>}
       {stale ? <>
         <strong role="alert">{t("supplierConflict")}</strong>
         <button disabled={busy} onClick={()=>find(filter)}>{t("refreshData")}</button>
