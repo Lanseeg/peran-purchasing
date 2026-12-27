@@ -3,7 +3,7 @@ import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
-export type Slice = {drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+export type Slice = {family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -19,13 +19,13 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const demo = "demo" in scope;
   const org = demo ? "dd08d32b-78fb-4666-a68d-5b63a633c701" : scope.organization;
   if (!["EUR","USD","GBP","CNY","JPY","CHF"].includes(target)) target="EUR";
-  const {category,sub} = slice;
+  const {family,category,sub} = slice;
   const quantity=slice.quantity===true;
   const erp=!quantity && slice.basis==="erp";
   const native=!quantity && slice.basis==="native";
   if(erp)target="EUR";
   const focus = checkFocus(slice.focus);
-  for (const id of [category,sub]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
+  for (const id of [family,category,sub]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
     throw Error("INVALID_ORDER");
   const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : category ? "sub" :
     slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
@@ -60,6 +60,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       where o.organization_id=${org} and not l.is_deleted
       ${demo ? tx`and o.source_key='DEMO:100' and exists (select from peran.organizations
         where id=${org} and name='Hermin Co. · Démo Peran')` : tx``}
+      ${family ? tx`and f.id::text=${family}` : tx``}
       ${category ? tx`and coalesce(c.id::text,'none')=${category}` : tx``}
       ${sub ? tx`and coalesce(b.id::text,'none')=${sub}` : tx``}
       ${focus?.kind==="item" ? tx`and i.code=${focus.code}` : focus ? tx`and s.code=${focus.code}` : tx``}
@@ -80,13 +81,15 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       select *,not ${quantity} and not erp and missing as fallback,
         case when ${quantity} then order_unit when erp then 'EUR' when missing then currency else ${target} end as iso,
         case when ${quantity} then quantity when erp then export_amount when missing then amount else converted end as cost from measured
+      ${slice.withoutItem===true?tx`where material_id is null`:tx``}
     )`;
   const rows=await tx<Row[]>`${cte}
     select count(distinct vendor_id)::int vendors,count(distinct material_id)::int items,count(distinct family_id)::int families,
+      ${slice.summaryOnly===true?tx`'total'::text as id,''::text as name,''::text as code`:tx`
       case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
-      coalesce(name,'') as name,coalesce(code,'') as code,iso as currency,
+      coalesce(name,'') as name,coalesce(code,'') as code`},iso as currency,
       round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback,erp
-    from priced group by grouping sets ((iso,fallback,erp),(iso,fallback,erp,id,name,code))
+    from priced group by grouping sets ((iso,fallback,erp)${slice.summaryOnly===true?tx``:tx`,(iso,fallback,erp,id,name,code)`})
     order by iso,sum(cost) desc,name`;
   // Match the exact currency fallback, returns and filters used by the supplier breakdown.
   const history=focus?.kind==="item"&&!drill&&!quantity?await tx<{
@@ -96,7 +99,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       count(distinct po)::int as orders,count(*)::int as lines
     from priced group by 1,2 order by 1,2`:[];
   // Observed orders complement explicit catalogue links without approving a source.
-  const linked = focus && !demo ? await tx<{code:string;name:string;archived:boolean}[]>`
+  const linked = focus && !demo && !slice.summaryOnly ? await tx<{code:string;name:string;archived:boolean}[]>`
     select distinct ${focus.kind==="item" ? tx`s.code,s.name,s.archived` : tx`i.code,i.name,i.archived`}
     from (
       select organization_id,item_id,supplier_id from peran.supplier_items where organization_id=${org}

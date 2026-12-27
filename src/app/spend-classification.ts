@@ -1,3 +1,4 @@
+import {repeatsCategory} from "../imports/category-path.ts";
 import type {Segment} from "../db/segments";
 
 // Family totals include lines classified by a rule, even without an item.
@@ -27,4 +28,13 @@ export function matchingDestination(choices:ReturnType<typeof destinations>,sour
   const matches=choices.filter(n=>n.active && n.family==="ERP · "+source &&
     n.category?.split(" · ")[0]===group && n.leaf===group);
   return matches.length===1 ? matches[0] : undefined;
+}
+
+// Keep every branch reachable, including historical purchases on archived leaves.
+export function categorySlice(nodes:Segment[],category:string) {
+  const branch=nodes.find(n=>n.level==="category" && n.id===category);
+  const children=nodes.filter(n=>n.level==="sub" && n.parent===category);
+  if(branch && !branch.archived && children.length===1 && !children[0].archived &&
+    repeatsCategory(branch.name,children[0].name)) return {category,sub:children[0].id};
+  return {category};
 }

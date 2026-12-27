@@ -1,3 +1,4 @@
+import {repeatsCategory} from "../imports/category-path.ts";
 import {createHash,randomUUID} from "node:crypto";
 import type {TransactionSql} from "postgres";
 import {prepare,type InputRow} from "../imports/batch.ts";
@@ -217,6 +218,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const inactive=new Set(nodes.filter(r=>r.archived).map(r=>r.id));
   const created=new Map<string,string>();
   const names=new Map(nodes.map(r=>[r.id,r.name as string]));
+  const repeatedGroups=new Set<string>();
   function groupFor(v:typeof entries[number]["v"],n:number,labels?:string[]){
     let parent:string|null=null;
     if(v.materialGroup){
@@ -230,6 +232,8 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
         if(!paths.has(path)) paths.set(path,create(table,values));
         parent=paths.get(path)!;
         if(!names.has(parent))names.set(parent,name);
+        if(table==="subcategories" && repeatsCategory(names.get(String(values.category_id))??"",names.get(parent)!))
+          repeatedGroups.add(v.materialGroup);
         labels?.push(names.get(parent)!);
         if(inactive.has(parent)){issue(n,"catalog");return null;}
       }
@@ -393,7 +397,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       and not (id=any(${inFile}::uuid[]))`:[];
   const classification=autoClassify?{groups,lines:groups.reduce((sum,g)=>sum+g.lines,0),
     outside:Number(outside?.lines??0),preserved,missing}:undefined;
-  const summary={classification,totals,newSite:site||multi?null:p.site,
+  const summary={repeatedGroups:[...repeatedGroups],classification,totals,newSite:site||multi?null:p.site,
     addedItems:made("items"),addedSuppliers:made("suppliers"),addedGroups:made("categories"),addedSites:made("sites"),
     sourceEuro:p.kind==="orders"&&entries.length&&entries.every(e=>e.v.eur!==undefined)?
       money(entries.reduce((n,e)=>n+(e.v.deleted?BigInt(0):micro(e.v.eur!)),BigInt(0))):null,

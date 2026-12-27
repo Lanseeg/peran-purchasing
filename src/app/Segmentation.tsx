@@ -1,7 +1,10 @@
+import {FamilySpend} from "./FamilySpend";
+import {createPortal} from "react-dom";
+import {ClassificationRules} from "./SpendDetails";
 import {unclassifiedLines} from "./spend-classification";
 import { DeskTools } from "./DeskTools";
-import { useContext, useState } from "react";
-import { ChevronRight, FolderTree, Pencil, Plus } from "lucide-react";
+import { useContext, useLayoutEffect, useState } from "react";
+import { ChartNoAxesCombined, ClipboardList, ChevronRight, FolderTree, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Level, Segment, SegmentChange } from "../db/segments";
 
@@ -12,7 +15,10 @@ const labels = ["familyLevel","categoryLevel","subLevel"];
 const additions = ["newFamily","newCategory","newSub"];
 
 export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) {
-  const {list} = useContext(DeskTools);
+  const {currency,list,trail:bar,organization,expectedUser,explore,classifyPending} = useContext(DeskTools);
+  const [analysis,showAnalysis]=useState<string>();
+  const [rules,showRules]=useState(false);
+  const pending=unclassifiedLines(nodes,activeLines);
   const {t,i18n} = useTranslation();
   const [path,go] = useState<string[]>(()=>{
     const roots=nodes.filter(n=>n.level==="family"&&!n.archived);
@@ -33,7 +39,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
   const count = activeRows.reduce((sum,n)=>sum+n.items,0);
 
   function navigate(ids:string[]) {
-    archive(false);go(ids); edit(undefined); filter(""); fail(""); notify("");
+    showAnalysis(undefined);archive(false);go(ids); edit(undefined); filter(""); fail(""); notify("");
   }
   function start(row?:Segment) {
     type(row?.name ?? ""); edit(row ?? "create"); fail(""); notify("");
@@ -48,24 +54,47 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     notify(base.name);
   }
 
-  return <section className="segments">
-    <div className="segment-path">
-      <button disabled={busy || !!draft} onClick={()=>navigate([])}><FolderTree size={16}/>{t("families")}</button>
-      {trail.map((n,i)=><button key={i} disabled={busy || !!draft} onClick={()=>navigate(path.slice(0,i+1))}>
+  useLayoutEffect(()=>{
+    if(bar)bar.scrollLeft=bar.scrollWidth;
+  },[bar,path,rules]);
+  function orders(n:Segment){
+    explore({label:n.name,[n.level]:n.id});
+  }
+  const current=trail.at(-1);
+  const crumbs=<div className={bar?"trail":"segment-path"} onKeyDown={e=>e.stopPropagation()}>
+      <button disabled={busy || !!draft} aria-current={!depth?"page":undefined} onClick={()=>navigate([])}><FolderTree size={16}/>{t("families")}</button>
+      {trail.map((n,i)=><button key={i} title={n?.name} aria-current={i===depth-1?"page":undefined} disabled={busy || !!draft} onClick={()=>navigate(path.slice(0,i+1))}>
         <ChevronRight size={15}/>{n?.name}
       </button>)}
+    </div>;
+  const tabs=<div className="family-tabs">
+    <button aria-pressed={!rules} onClick={()=>showRules(false)}>{t("catalogLabel")}</button>
+    <button aria-pressed={rules} disabled={busy||!!draft} onClick={()=>showRules(true)}>{t("classificationTab")} ({pending})</button>
+  </div>;
+  if(rules)return <section className="segments">
+    {tabs}
+    <div className="pp-pending">
+      <strong>{t("spPending")} · {pending.toLocaleString(i18n.language)}</strong>
+      <small>{t("spHelp")}</small>
+      {pending>0 && <button className="primary" onClick={classifyPending}>{t("openPending")}</button>}
     </div>
+    <ClassificationRules organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>
+  </section>;
+  return <section className="segments">
+    {bar?createPortal(crumbs,bar):crumbs}
+    {tabs}
     <div className="segment-summary">
       <span>{t(labels[depth])} <b>{activeRows.length}</b></span>
       <span>{t("linkedItems")} <b>{count}</b></span>
       {!depth && !archived && <span>{t("spItems")} <b>{total-rows.reduce((sum,n)=>sum+n.items,0)}</b></span>}
+      {!archived && <FamilySpend key={currency+parent} node={current} nodes={nodes}/>}
+      {current && <button className="segment-edit" disabled={busy||!!draft} onClick={()=>orders(current)}>
+        <ClipboardList size={16}/> {t("poBook")}
+      </button>}
     </div>
-    <div className="pp-pending">
-      <strong>{t("spPending")} · {unclassifiedLines(nodes,activeLines).toLocaleString(i18n.language)}</strong>
-      <small>{t("spHelp")}</small>
-    </div>
+    {depth===2 && <small>{t("pathHelp")}</small>}
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
-    <button className="archive-entry" disabled={busy||!!draft} onClick={()=>{archive(!archived);filter("");}}>
+    <button className="archive-entry" disabled={busy||!!draft} onClick={()=>{showAnalysis(undefined);archive(!archived);filter("");}}>
       {t(archived?"showActive":"showArchived")}</button>
     {!draft && issue && <strong role="alert">{t(issue)}</strong>}
     {save && !archived && (draft ? <form onSubmit={e=>{e.preventDefault();void submit();}}>
@@ -87,11 +116,17 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     {!visible.length && !draft && <p>{t(rows.length?"segmentNone":"segmentEmpty")}</p>}
     {visible.map(n=>{
       const content = <><strong>{n.name}</strong><small>{t("linkedItems")} · {n.items}{n.lines!==undefined&&<> · {t("orderLines")} · {n.lines}</>}</small></>;
+      const analyse=()=>showAnalysis(analysis===n.id?undefined:n.id);
       return <div key={n.id} className="segment-row">
         {archived?<span className="segment-label">{content}</span>:depth<2 ? <button className="segment-label" disabled={busy || !!draft}
           onClick={()=>navigate([...path,n.id])}>{content}<ChevronRight size={18}/></button> :
-          <button className="segment-label" disabled={busy || !!draft} onClick={()=>list(n.id)}>
+          <button className="segment-label" disabled={busy || !!draft} onClick={()=>!n.items&&n.lines?analyse():list(n.id)}>
             {content}<ChevronRight size={18}/></button>}
+        {n.level==="sub" && !!n.lines && <button className="segment-edit" disabled={busy||!!draft}
+          title={t("analyseLines")} aria-label={t("analyseLines")+" "+n.name} aria-expanded={analysis===n.id}
+          onClick={analyse}><ChartNoAxesCombined size={16}/></button>}
+        <button className="segment-edit" disabled={busy||!!draft} title={t("poBook")}
+          aria-label={t("poBook")+" "+n.name} onClick={()=>orders(n)}><ClipboardList size={16}/></button>
         {save && <button className="archive-entry" disabled={busy||!!draft} onClick={async()=>{
           if(!window.confirm(t(n.archived?"spRestore":"spArchive")+" · "+n.name))return;
           const error=await save({...n,operation:n.archived?"restore":"archive"});
@@ -99,6 +134,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
         }}>{t(archived?"restoreEntry":"archiveEntry")}</button>}
         {save && !archived && <button className="segment-edit" disabled={busy || !!draft} onClick={()=>start(n)}
           title={t("spRename")} aria-label={t("spRename")+" "+n.name}><Pencil size={16}/></button>}
+        {analysis===n.id && <FamilySpend key={currency+n.id} node={n} nodes={nodes} expanded/>}
       </div>;
     })}
   </section>;

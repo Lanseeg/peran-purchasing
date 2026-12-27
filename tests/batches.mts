@@ -128,6 +128,7 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   const seeded=await draft("orders",{order:"42",line:10,vendor:"SUP",name:"Vendor",item:"P1",label:"Part",
     materialGroup:"G1",groupName:"Parts",deleted:"",qty:1,unit:"EA",date:"2026-03-01",currency:"USD",amount:110,eur:98},"QA12D");
   seeded.bootstrap=true;
+  assert.deepEqual((await preview(seeded)).summary.repeatedGroups,["G1"]);
   await apply(seeded);
   await myOrganizations(tx,user);
   const [part]=await tx`select code,subcategory_id from peran.items where organization_id=${org} and code='QA12D:QA:P1'`;
@@ -154,6 +155,7 @@ export async function testBatches(tx:TransactionSql,org:string,user:string,viewe
   for(const n of [root,branch,leaf])await saveSegment(tx,org,{...n,operation:"rename",name:"Chosen "+n.level});
   await tx`reset role`;
   assert.equal((await preview(seeded)).summary.same,1);
+  assert.deepEqual((await preview(seeded)).summary.repeatedGroups,[]);
   const next=structuredClone(seeded);
   Object.assign(next.rows[0].values,{order:"43",item:"P2",groupName:"Revised"});
   assert.equal((await preview(next)).summary.addedGroups,0);

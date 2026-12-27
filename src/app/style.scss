@@ -869,15 +869,23 @@ dialog::backdrop {
   display: grid;
   gap: 12px;
   overflow-wrap: anywhere;
+  .family-tabs { display:flex; gap:6px; }
+  .family-tabs button { flex:1; padding:9px; background:var(--bg); border-radius:9px; }
+  .family-tabs button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--orange); color:var(--orange); }
   .segment-path, .segment-summary { display: flex; flex-wrap: wrap; gap: 8px; }
   .segment-path button { color: var(--orange); padding: 6px 0; text-align: left; }
-  .segment-summary span { flex: 1 1 90px; font-size: 13px; color: var(--muted); }
-  .segment-summary b { display: block; font-size: 23px; color: var(--text); }
+  .family-analysis, .family-note { flex:1 0 100%; min-width:0; order:2; }
+  .family-analysis { display:grid; gap:8px; }
+  .segment-summary .family-value { flex-basis:160px; }
+  .family-value b { display:block; font-variant-numeric:tabular-nums; }
+  .segment-summary .family-value b, .segment-row .family-value b { color:var(--orange); }
+  .segment-summary > span { flex: 1 1 90px; font-size: 13px; color: var(--muted); }
+  .segment-summary > span > b { display: block; font-size: 23px; color: var(--text); }
   form, .segment-row, .segment-summary { padding: 12px; border-radius: 12px; background: var(--panel); }
   form, label { display: grid; gap: 8px; }
   input { min-width: 0; width: 100%; padding: 10px; border-radius: 8px; background: var(--bg); }
-  .segment-row { display: flex; align-items: center; gap: 8px; }
-  .segment-label { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; text-align: left; }
+  .segment-row { display: flex; flex-wrap:wrap; align-items: center; gap: 8px; }
+  .segment-label { flex: 1 1 130px; min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) auto; text-align: left; }
   .segment-label small { grid-column: 1; }
   .segment-label svg { grid-area: 1 / 2 / 3; align-self: center; }
   .segment-edit { padding: 10px; border-radius: 8px; background: var(--bg); }
@@ -1268,6 +1276,8 @@ dialog.erp-dialog {
   .source-tabs { align-items: center; }
 }
 .pp-groups {
+  button:has(.group-meter) { position:relative; overflow:hidden; }
+  .group-meter { position:absolute; bottom:0; left:0; height:3px; background:var(--orange); opacity:.75; pointer-events:none; }
   display: grid; gap: 4px; max-height: 232px; overflow: auto;
   button { justify-content: space-between; text-align: left; flex-wrap: wrap; overflow-wrap: anywhere; font-size: 13px; }
 }

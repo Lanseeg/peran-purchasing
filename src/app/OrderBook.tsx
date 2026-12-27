@@ -11,12 +11,12 @@ import { ChevronLeft, ChevronRight, Search, CalendarDays, Coins, Tags, PackageCh
 import type { OrderBook as Report, OrderFilter } from "../db/order-book";
 
 type Book=Omit<Report,"rows">&{rows:Report["rows"][number][]};
-export type OrderContext={launch?:number;basis?:'erp'|'budget'|'native';focus?:Focus;category?:string;sub?:string;currency?:string;label?:string};
+export type OrderContext={launch?:number;basis?:'erp'|'budget'|'native';focus?:Focus;withoutItem?:boolean;family?:string;category?:string;sub?:string;currency?:string;label?:string};
 type Props = {context:OrderContext;warn:(value:boolean)=>void;initial:boolean;organization:string;expectedUser:string};
 const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
 export function OrderBook({context,warn,initial,organization,expectedUser}:Props) {
-  const {basis,focus,category,sub,label}=context;
+  const {basis,focus,withoutItem,family,category,sub,label}=context;
   const start={...empty,currency:context.currency??""};
   const {t,i18n} = useTranslation();
   const tools=useContext(DeskTools);
@@ -38,7 +38,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
     lock(true);fail("");
     try {
       const response = await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter:{...filter,category,sub,valuation:basis==="budget"?"budget":"erp"},focus}),
+        body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter:{...filter,withoutItem,family,category,sub,valuation:basis==="budget"?"budget":"erp"},focus}),
         signal:AbortSignal.timeout(20000)});
       const result = await response.json();
       if (!response.ok || !result.book) throw Error();
@@ -86,7 +86,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
       </section>);
   }
   return <section className="workspace order-book" aria-busy={busy}>
-    {!order&&(focus||category||sub||context.currency)&&<div className="order-context"><strong>{label||(focus&&t(focus.kind)+" \u00b7 "+focus.code)}</strong>
+    {!order&&(focus||withoutItem||family||category||sub||context.currency)&&<div className="order-context"><strong>{label||(focus&&t(focus.kind)+" \u00b7 "+focus.code)}</strong>
       <button disabled={busy} onClick={()=>tools.explore({})}><RotateCcw size={15}/>{t("allOrders18")}</button></div>}
     {!book && !busy && !issue && <p>{t("poPick")}</p>}
     {issue && <button disabled={busy} role="alert" onClick={()=>load(book?{...book.filter,page:1}:start)}>{t(issue)} · {t("refreshData")}</button>}

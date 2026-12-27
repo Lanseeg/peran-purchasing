@@ -10,7 +10,7 @@ import {ItemMatch} from "./ItemMatch";
 
 type Access={organization:string;expectedUser:string;refresh:()=>void};
 type Settings=Awaited<ReturnType<typeof spendSettings>>;
-function useSettings({organization,expectedUser}:Access,section:"rules"|"rates"){
+function useSettings({organization,expectedUser}:Access,section:"rules"|"rates",enabled=true){
   const [data,set]=useState<Settings>();
   const [failed,fail]=useState(false);
   const [busy,lock]=useState(true);
@@ -26,7 +26,7 @@ function useSettings({organization,expectedUser}:Access,section:"rules"|"rates")
     } catch {if(!signal?.aborted)fail(true);return false;}
     finally{if(!signal?.aborted)lock(false);}
   }
-  useEffect(()=>{const c=new AbortController();void load(undefined,c.signal);return ()=>c.abort();},[organization,expectedUser,section]);
+  useEffect(()=>{if(!enabled)return;const c=new AbortController();void load(undefined,c.signal);return ()=>c.abort();},[organization,expectedUser,section,enabled]);
   return {data,load,busy,failed};
 }
 
@@ -72,7 +72,7 @@ export function ClassificationRules(props:Access & {nodes:Segment[]}){
   return <section className="pp-lines">
     {busy&&!data&&<Loading compact/>}
     {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
-    {data?.rules&&<details className="pp-rules"><summary>{t("spRules")} · {data.rules.length}</summary>
+    {data?.rules&&<details open className="pp-rules"><summary>{t("spRules")} · {data.rules.length}</summary>
       {!data.rules.length&&<p>{t("spNoRules")}</p>}
       <div>{data.rules.map(r=><p key={r.id}>{r.automatic && <strong>{t("sapAutomatic")} · </strong>}{r.source} · {r.group} → {labels.find(n=>n.id===r.leaf)?.name}
         {data.writable&&<button disabled={busy} onClick={async()=>{
@@ -85,9 +85,10 @@ export function ClassificationRules(props:Access & {nodes:Segment[]}){
 export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:string;nodes:Segment[];unclassified:boolean;jump:(code:string)=>void}){
   const {organization,expectedUser,refresh,slice,iso,nodes}=props;
   const {t,i18n}=useTranslation();
-  const {data,load,busy,failed}=useSettings(props,"rules");
+  const {data,load,busy,failed}=useSettings(props,"rules",props.unclassified);
   const [search,find]=useState("");
-  const [field,by]=useState("materialGroup");
+  const [limit,extend]=useState(40);
+  const [field,by]=useState(props.unclassified?"materialGroup":"description");
   const [group,pick]=useState<Report["groups"][number]>();
   const [leaf,select]=useState("");
   const [page,show]=useState(0);
@@ -97,9 +98,9 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
   const [retry,reload]=useState(0);
   const {basis}=slice;
   const query=JSON.stringify({action:"purchasing",organization,expectedUser,currency:props.currency,
-    slice:{...slice,basis,drill:{iso,field,page,value:group?.value,source:group?.source}}});
+    slice:{...slice,basis,summaryOnly:true,drill:{iso,field,page,value:group?.value,source:group?.source}}});
   useEffect(()=>{
-    const c=new AbortController();fail(false);wait(true);if(!page)set(undefined);
+    const c=new AbortController();fail(false);wait(true);if(!page)set(old=>old?{...old,details:[]}:undefined);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body:query,
       signal:AbortSignal.any([c.signal,AbortSignal.timeout(45000)])})
       .then(async r=>{if(!r.ok)throw Error();return r.json();})
@@ -115,6 +116,9 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
     return ()=>c.abort();
   },[query,retry]);
   const all=report?.groups??[];
+  const queryText=search.trim().toLowerCase();
+  const matches=queryText?all.filter(g=>[g.value,g.source,g.label].join(" ").toLowerCase().includes(queryText)):all;
+  const peak=all.reduce((max,g)=>Math.max(max,Math.abs(Number(g.amount))),0);
   const count=group?.lines??all.reduce((s,r)=>s+r.lines,0);
   const withoutItem=group?.withoutItem??all.reduce((sum,r)=>sum+r.withoutItem,0);
   const labels=destinations(nodes);
@@ -129,16 +133,21 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
       <p>{t("spNone")}</p>
       {data&&(!data.writable||!group||field!=="materialGroup")&&<small>{t(data.writable?"spGuide":"spViewer")}</small>}
     </>}
-    <label>{t("spGroup")}<select value={field} onChange={e=>{by(e.target.value);find("");filter();}}>
+    <label>{t("spGroup")}<select value={field} onChange={e=>{set(undefined);by(e.target.value);find("");extend(40);filter();}}>
       {["materialGroup","vendor","item","description","costCenter","buyerGroup","company","purchOrg","docType","account","storage"].map(k=>
-        <option key={k} value={k}>{t("field_"+(k==="description"?"label":k))}</option>)}
+        <option key={k} value={k}>{t(k==="description"?"shortText":"field_"+k)}</option>)}
     </select></label>
-    {error&&!report?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<Loading/>:<>
-      {all.length>10&&<input type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>find(e.target.value)}/>}
-      <div className="pp-groups">{all.filter(g=>[g.value,g.source,g.label].join(" ").toLowerCase().includes(search.trim().toLowerCase())).map((g,i)=>
+    {error&&(!report||!page)?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<Loading compact/>:<>
+      {all.length>10&&<input type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>{find(e.target.value);extend(40);}}/>}
+      {!!queryText&&!matches.length&&<small role="status">{t("empty")}</small>}
+      <div className="pp-groups" key={field+queryText}>{matches.slice(0,limit).map((g,i)=>
         <button key={i} aria-pressed={group?.value===g.value&&group.source===g.source} onClick={()=>filter(g)}>
+          {!props.unclassified&&peak>0&&<i aria-hidden className="group-meter" style={{width:Math.abs(Number(g.amount))*100/peak+"%"}}/>}
           <span>{[g.source,g.value||t("spMissing"),g.label].filter(Boolean).join(" · ")||"—"} <small>({g.lines})</small></span><b>{amount(g.amount)}</b>
-        </button>)}</div>
+        </button>)}
+        <More total={matches.length} shown={Math.min(limit,matches.length)} disabled={false} load={()=>extend(n=>n+40)}/>
+      </div>
+      {group&&!props.unclassified&&<strong>{group.value||t("spMissing")} · {amount(group.amount)}</strong>}
       {group&&<button onClick={()=>filter()}>← {t("spBack")}</button>}
       {props.unclassified&&<>
         <div className="pp-counts" aria-live="polite">
@@ -168,6 +177,7 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
         </>}
       </>}
       <strong>{t("spRows")} · {count}</strong>
+      {loading&&!page&&<Loading compact/>}
       {report.details.map(r=><details key={r.line_id}>
         <summary>{r.order_number} / {r.line_no} · {r.vendor} · <b>{amount(r.amount)}</b></summary>
         <p>{r.description}</p>

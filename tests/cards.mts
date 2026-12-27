@@ -1,3 +1,4 @@
+import {purchasing} from "../src/db/purchasing.ts";
 import {saveItem,itemDirectory} from "../src/db/items.ts";
 import {savePersonal} from "../src/db/personal.ts";
 import {orderBook} from "../src/db/order-book.ts";
@@ -76,4 +77,26 @@ export async function testCards(tx:TransactionSql,admin:string){
   await saveItem(tx,org,{operation:"archiveMany",items});
   assert.equal((await itemDirectory(tx,org,{archived:true})).matches,2);
   await tx`reset role`;
+  const [{id:family}]=await tx`insert into peran.families(organization_id,name) values(${org},'ERP') returning id`;
+  const [{id:category}]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${family},'C-EQ') returning id`;
+  const [{id:sub}]=await tx`insert into peran.subcategories(organization_id,category_id,name) values(${org},${category},'C-EQ') returning id`;
+  await tx`insert into peran.classification_rules(organization_id,source_profile,source_label,subcategory_id)
+    values(${org},'spend:material:uncoded:SAP','C-EQ',${sub})`;
+  await tx`update peran.purchase_order_lines set item_id=null,source_item=null,description='Software rental',erp_fields='{"materialGroup":"C-EQ"}'
+    where organization_id=${org} and net_amount=200`;
+  const drill={iso:"USD",field:"description",page:0};
+  const analysis=await purchasing(tx,{organization:org},{withoutItem:true,rank:"item",drill,summaryOnly:true},"USD");
+  assert.equal(analysis.groups.length,1);
+  assert.equal(analysis.groups[0].value,"Software rental");
+  assert.equal(Number(analysis.totals[0].amount),200);
+  assert.equal(analysis.details.length,1);
+  assert.equal((await orderBook(tx,{organization:org},{withoutItem:true})).lines,1);
+  const familySpend=await purchasing(tx,{organization:org},{family,summaryOnly:true,drill},"USD");
+  assert.equal(Number(familySpend.totals[0].amount),200);
+  assert.equal(familySpend.rows.length,0);
+  assert.equal(familySpend.groups[0].withoutItem,1);
+  assert.equal((await purchasing(tx,{organization:org},{family,summaryOnly:true},"GBP")).totals[0].currency,"USD");
+  for(const filter of [{family},{category},{sub}])
+    assert.equal((await orderBook(tx,{organization:org},filter)).lines,1);
+  assert.equal((await orderBook(tx,{organization:org},{family:"missing"})).lines,0);
 }

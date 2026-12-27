@@ -47,6 +47,11 @@ function Totals({summary:s}:{summary:Simulation["summary"]}){
       <strong>{t(i?"spFlags":"spCatalog")}</strong>
       <div className="batch-totals">{group.map(k=>s[k]?<span key={k}>{t("sap_"+k)}<b>{volume(s[k])}</b></span>:null)}</div>
     </div>:null)}
+    {!!s.repeatedGroups?.length && <details className="batch-targets">
+      <summary>{t("repeatCode")} · {volume(s.repeatedGroups.length)}</summary>
+      <p>{t("pathHelp")}</p>
+      <small>{s.repeatedGroups.join(", ")}</small>
+    </details>}
     {s.classification && <div>
       <strong>{t("sapAutomatic")}</strong>
       <div className="batch-totals">
@@ -146,6 +151,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
           checked={autoClassify} onChange={e=>{classify(e.target.checked);set(undefined);dirty(true);accept(false);}}/>
           {t("sapAutoClassify")}</label>
         <small>{t(canClassify?"sapAutoHelp":"sapAutoMap")}</small>
+        {canClassify && (bootstrap||autoClassify) && <small>{t("pathHelp")}</small>}
         <small>{t("sapPolicy")}</small>
       </>}
       <label>{t("batch_stamp")}<input type="datetime-local" disabled={busy} value={stamp} onChange={e=>{

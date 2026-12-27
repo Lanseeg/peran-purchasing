@@ -1,3 +1,4 @@
+import {BlankTemplates} from "./BlankTemplates";
 import {Loading} from "./Loading";
 import {ImportHelp} from "./ImportHelp";
 import {BatchReview,ImportHistory,type Draft} from "./BatchReview";
@@ -59,6 +60,7 @@ export function ProfileLibrary(props:Props){
       {props.profiles.map(p=><p key={key(p)}>{p.site} · {p.source} · {p.variant} v{p.version}</p>)}
     </section>}
     {tab==="models" && library && !library.writable && <p>{t("libViewer")}</p>}
+    {tab==="file" && !props.file && <BlankTemplates/>}
     {tab==="file" && <button className="center-drop" onClick={props.pick}>{t(props.file?"batch_replace":"batch_pick")} · CSV / XLSX</button>}
     {error && <p role="alert">{t(error)} <button onClick={()=>request()}>{t("libReload")}</button></p>}
     {busy && <Loading compact label={t("authWait")}/>}

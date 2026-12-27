@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {destinations,matchingDestination,unclassifiedLines} from "../src/app/spend-classification.ts";
+import {categorySlice,destinations,matchingDestination,unclassifiedLines} from "../src/app/spend-classification.ts";
 
 const tree=[
   {id:"f",level:"family",name:"ERP · SAP:100",lines:32,items:0},
@@ -33,4 +33,12 @@ test("French and English messages have matching parameters and French formal add
     assert.doesNotMatch(value,/(?<!\p{L})(?:tu|te|toi|ton|ta|tes|choisis|vérifie|clique|sélectionne|saisis|précise|ouvre|essaie|réessaie)(?!\p{L})/iu,key);
     assert.deepEqual(parameters(value),parameters(en[key]),key);
   }
+});
+
+test("Only a unique repeated ERP code bypasses the intermediate chart",()=>{
+  assert.deepEqual(categorySlice(tree,"c"),{category:"c",sub:"s"});
+  assert.deepEqual(categorySlice(tree,"none"),{category:"none"});
+  for(const extra of [{name:"New label"},{archived:true}])
+    assert.deepEqual(categorySlice([...tree.slice(0,2),{...tree[2],...extra}],"c"),{category:"c"});
+  assert.deepEqual(categorySlice([...tree,{...tree[2],id:"second",archived:true}],"c"),{category:"c"});
 });

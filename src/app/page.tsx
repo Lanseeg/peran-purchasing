@@ -2,6 +2,7 @@
 import {Loading} from "./Loading";
 import type {OrderContext} from "./OrderBook";
 import {WindowTask,minimizeWindow} from "./WindowTask";
+import {BlankTemplates} from "./BlankTemplates";
 import {ErpGlossary} from "./ErpGlossary";
 import {Budget} from "./SpendDetails";
 import { useState, useEffect, useRef } from "react";
@@ -264,7 +265,10 @@ function App() {
   );
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
-    <DeskTools.Provider value={{taskbar,layer,explore:context=>{orders(previous=>({...context,launch:(previous.launch??0)+1}));open("orders");},warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
+    <DeskTools.Provider value={{taskbar,layer,classifyPending:()=>{
+        setLinks(old=>({...old,spend:{name:"none",id:(old.spend?.id??0)+1}}));
+        open("spend");
+      },explore:context=>{orders(previous=>({...context,launch:(previous.launch??0)+1}));open("orders");},warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
       refreshWorkspace:()=>void session.request("workspace"),imports:canCreate ? imports : undefined,busy:authBusy,favorites:selected?.favorites ?? [],currency:prefs?.currency ?? "EUR",jump,list,
       star:(entry,star)=>void session.request("personal",undefined,{...entry,star})}}>
     <div aria-busy={authBusy} data-motion={prefs?.animations!==false}
@@ -418,7 +422,7 @@ function App() {
                         <div className="supplier-portals" ref={setSupplierBar}/>
                         <button title={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} aria-label={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} onClick={()=>duplicateDirectory(id,k)}><Copy size={17}/></button>
                       </div>}
-                      {workspace&&(k==="spend"||k==="supplier"||k==="item")&&<div ref={bindTrail} className="spend-trail"/>}
+                      {workspace&&(k==="spend"||k==="supplier"||k==="item"||k==="families")&&<div ref={bindTrail} className="spend-trail"/>}
                       {(!workspace||k!=="spend")&&<small>{workspace ? t(k==="orders"?"poBook": k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>}
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
@@ -430,7 +434,7 @@ function App() {
                       </button>
                       <button
                         title={t("close")}
-                        onClick={() => {if(id==="orders")orders({});if(k==="item")setLinks(old=>{const next={...old};delete next[id];return next;});desk.forget(id);W(old=>old.filter(x=>x!==id));}}
+                        onClick={() => {if(id==="orders")orders({});if(k==="item"||k==="spend")setLinks(old=>{const next={...old};delete next[id];return next;});desk.forget(id);W(old=>old.filter(x=>x!==id));}}
                       >
                         <X />
                       </button>
@@ -577,7 +581,7 @@ function App() {
             </button>
           </>
         ) : popup === "help" && workspace ? (
-          <><ErpGlossary/><p>{t("workspaceHelp")}</p></>
+          <><ErpGlossary/><BlankTemplates/><p>{t("workspaceHelp")}</p></>
         ) : popup === "help" || popup === "tools" ? (
           <>
             {error && (
@@ -587,7 +591,7 @@ function App() {
                   : t(error === "format" ? "error" : error)}
               </p>
             )}
-            {popup === "help" && <><ErpGlossary/><p>{t("how")}</p></>}
+            {popup === "help" && <><ErpGlossary/><BlankTemplates/><p>{t("how")}</p></>}
             <p>{t("info")}</p>
             <b>{t("columns")}</b>
             <p>{t("local")}</p>
