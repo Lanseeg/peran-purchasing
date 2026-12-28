@@ -1,9 +1,10 @@
+import {DemoSpend, DemoRecord} from "./DemoExplorer";
 import { Amount } from "./Indicators";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useFavorites } from "./useFavorites";
 import { useDemoSource } from "./DemoSource";
-import { group, total, type Data } from "./spend";
+import { demo, group, total, type Data } from "./spend";
 import { Star, Search, ChevronLeft, ChevronRight } from "lucide-react";
 export function useMoney() {
   const { i18n } = useTranslation();
@@ -34,7 +35,11 @@ export type View = {
   year: string;
   select: (s: string) => void;
 };
-export function Spend({ data, filtered, year, select }: View) {
+export function Spend(props:View){
+  const money=useMoney();
+  return props.data===demo?<DemoSpend {...props} money={money}/>:<FileSpend {...props}/>;
+}
+function FileSpend({ data, filtered, year, select }: View) {
   const { t } = useTranslation(),
     money = useMoney();
   const [key, K] = useState<"supplier" | "category">("category");
@@ -232,6 +237,7 @@ function Directory({
               &nbsp; / &nbsp; {partners.length} {t(other)}
             </small>
             <small>{t("spendRank")} · {rank} / {portfolio.length}</small>
+            {data===demo && <DemoRecord kind={by} name={selected[0]}/>}
             <Breakdown title={t("byCategory")} rows={group(subset, "category")} />
             <Breakdown title={t(by === "item" ? "bySupplier" : "byItem")} rows={partners} onOpen={name => visit(other, name)} />
             <Breakdown title={t("byYear")} rows={group(subset, "year")} />

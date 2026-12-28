@@ -1,9 +1,11 @@
+import {demoLines} from "./demo-catalog.ts";
 export type Line = Readonly<{
   supplier: string;
   item: string;
   category: string;
   path?: [string, string, string];
   year: number;
+  month?: number;
   cents: number;
 }>;
 export type Data = readonly Line[];
@@ -76,34 +78,4 @@ export function group(data: Data, key: keyof Omit<Line, "cents">) {
 }
 export const total = (data: Data) =>
   data.reduce((acc, row) => acc + row.cents, 0);
-const suppliers = [
-  "Splann Logistics",
-  "Armor Systems",
-  "Penn Ar Tech",
-  "Iroise Industries",
-  "Kerné Services",
-];
-export const demo: Data = Object.freeze(
-  [2023, 2024, 2025, 2026].flatMap((year, i) =>
-    suppliers.flatMap((supplier, j) =>
-      [0, 1].map((n) =>
-        Object.freeze({
-          year,
-          supplier,
-          item: "PP-" + (100 + j * 10 + n),
-          category: [
-            "Logistics",
-            "Hardware",
-            "Machining",
-            "Electronics",
-            "Services",
-          ][j],
-          cents:
-            [680000, 915000, 825000, 1120000][i] *
-            [38, 26, 17, 11, 8][j] *
-            (n ? 1 : 2),
-        }),
-      ),
-    ),
-  ),
-);
+export const demo: Data = demoLines;

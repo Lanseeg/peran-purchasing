@@ -11,6 +11,10 @@ yarn dev
 
 Ouvrir http://localhost:3000 et choisir « Explorer la démo ». Pour vérifier la compilation de production, lancer `yarn build` puis `yarn start`. Le projet emploie TypeScript strict et SCSS. Le lint du modèle Next 15 reste à reconfigurer.
 
+## Démo publique 2025–2027
+
+Le fichier `src/app/demo-catalog.ts` produit en mémoire 756 lignes fictives pour 8 fournisseurs et 21 articles. Aucune connexion à la base ni lecture Excel n’est nécessaire. Dans Dépenses, ouvrez une catégorie pour voir ses articles. La courbe présente les exercices, puis les mois une fois une année sélectionnée. Les fiches affichent les coordonnées et certifications des fournisseurs ou les qualifications clients des articles. Ces informations sont réservées au jeu de démonstration intégré.
+
 ## Parcours de lecture dans src/app
 
 1. layout.tsx charge les polices et style.scss définit les thèmes via les variables CSS.
