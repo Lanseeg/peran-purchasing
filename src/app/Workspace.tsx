@@ -1,3 +1,4 @@
+import {FamilySpend} from "./FamilySpend";
 import {BlankTemplates} from "./BlankTemplates";
 import {OrderBook,type OrderContext} from "./OrderBook";
 import {useContext} from "react";
@@ -13,7 +14,8 @@ import { NewSupplier, type Creation } from "./NewSupplier";
 import { SupplierDirectory, type DirectoryActions } from "./SupplierDirectory";
 import type { Module } from "./registry";
 
-export function Workspace({ orderContext,data, panel, open, creation, actions, classify, articles }: {
+export function Workspace({ lineContext,orderContext,data, panel, open, creation, actions, classify, articles }: {
+  lineContext:{id?:string;launch:number};
   orderContext:OrderContext;
   articles:ItemActions;
   classify?:Classify;
@@ -22,6 +24,14 @@ export function Workspace({ orderContext,data, panel, open, creation, actions, c
 }) {
   const { t } = useTranslation();
   const tools=useContext(DeskTools);
+  if(panel==="lineAnalysis"){
+    const node=data.families.find(n=>n.id===lineContext.id);
+    return <section className="workspace spend-view line-analysis">
+      <h3>{node?.name??t("portfolio")}</h3>
+      {lineContext.id&&!node?<p>{t("empty")}</p>:
+        <FamilySpend key={lineContext.launch+tools.currency} node={node} nodes={data.families} expanded/>}
+    </section>;
+  }
   if(panel==="orders")return <OrderBook key={JSON.stringify(orderContext)} context={orderContext}
     organization={data.id} expectedUser={actions.expectedUser} warn={tools.warn} initial={false}/>;
   if (panel === "technical") return <TechnicalLibrary key={data.id} writable={!!actions.edit}/>;

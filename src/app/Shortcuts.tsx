@@ -1,8 +1,9 @@
 import {useEffect, useRef, useState} from "react";
 import {useTranslation} from "react-i18next";
 import {Star, LayoutGrid} from "lucide-react";
-import {keys, modules, type Module} from "./registry";
+import {keys as allKeys, modules, type Module} from "./registry";
 
+const keys=allKeys.filter(k=>k!=="lineAnalysis");
 type Point = {x:number; y:number};
 type Layout = Partial<Record<Module, Point>>;
 const width=112, height=104;

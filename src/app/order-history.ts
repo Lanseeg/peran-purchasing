@@ -23,3 +23,11 @@ export function periods(history:HistoryRow[],currency:string,period:Period){
   return range.map(key=>({year:Math.floor(key/12),month:key%12+1,
     ...(buckets.get(key)??{amount:0,orders:0,lines:0})}));
 }
+
+// A trailing average needs three consecutive months, including zero-spend months.
+export function rollingSpend(months:ReturnType<typeof periods>,i:number) {
+  if(i<2)return;
+  const a=months[i-2],b=months[i-1],c=months[i];
+  if((c.year-a.year)*12+c.month-a.month!==2)return;
+  return (a.amount+b.amount+c.amount)/3;
+}

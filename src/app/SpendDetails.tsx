@@ -1,7 +1,8 @@
+import {SpendFlow,type PlotMode} from "./ItemHistory";
 import {Loading} from "./Loading";
 import {More} from "./Progressive";
 import {destinations,matchingDestination} from "./spend-classification";
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import type {Report,Slice} from "../db/purchasing";
 import type {Segment} from "../db/segments";
@@ -82,11 +83,13 @@ export function ClassificationRules(props:Access & {nodes:Segment[]}){
   </section>;
 }
 
-export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:string;nodes:Segment[];unclassified:boolean;jump:(code:string)=>void}){
+export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:string;nodes:Segment[];unclassified:boolean;vendor:(code:string,archived:boolean)=>void;jump:(code:string)=>void}){
   const {organization,expectedUser,refresh,slice,iso,nodes}=props;
   const {t,i18n}=useTranslation();
   const {data,load,busy,failed}=useSettings(props,"rules",props.unclassified);
   const [search,find]=useState("");
+  const lines=useRef<HTMLElement>(null);
+  const [mode,chooseMode]=useState<PlotMode>();
   const [limit,extend]=useState(40);
   const [field,by]=useState(props.unclassified?"materialGroup":"description");
   const [group,pick]=useState<Report["groups"][number]>();
@@ -126,8 +129,16 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
   const suggested=group&&field==="materialGroup"?matchingDestination(active,group.source,group.value):undefined;
   const target=active.find(n=>n.id===leaf);
   const amount=(text:string)=>Number(text).toLocaleString(i18n.language,{maximumFractionDigits:2})+" "+iso;
-  function filter(g?:typeof group){pick(g);show(0);select("");fail(false);}
-  return <section className="pp-lines">
+  const textMode=field==="description";
+  const selectedText=textMode&&!!group;
+  function filter(g?:typeof group){
+    if(textMode && g!==group){
+      set(undefined);
+      const panel=lines.current,container=panel?.closest(".content");
+      if(panel&&container)container.scrollTop+=panel.getBoundingClientRect().top-container.getBoundingClientRect().top-10;
+    }
+    pick(g);show(0);select("");fail(false);}
+  return <section ref={lines} className="pp-lines">
     {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
     {props.unclassified&&<>
       <p>{t("spNone")}</p>
@@ -138,7 +149,27 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
         <option key={k} value={k}>{t(k==="description"?"shortText":"field_"+k)}</option>)}
     </select></label>
     {error&&(!report||!page)?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<Loading compact/>:<>
+      {selectedText&&group&&<>
+        <button onClick={()=>filter()}>← {t("spBack")}</button>
+        <strong>{group.value||t("spMissing")} · {amount(group.amount)}</strong>
+        <SpendFlow historyTitle={t("lineTrend")} history={report.history} currency={iso}
+          transition={commit=>commit()} summary={plots=>plots}
+          distribution={{title:t("supplier"),items:false,single:false,choose:chooseMode,preferred:mode,
+            format:v=>amount(String(v)),visit:i=>props.vendor(report.suppliers[i].code,report.suppliers[i].archived),
+            rows:report.suppliers.map((r,index)=>({index,label:r.name,value:Number(r.amount)}))}}/>
+        <strong>{t("supplier")} · {report.suppliers.length}</strong>
+        <div className="pp-groups">{report.suppliers.map(r=>
+          <button key={r.code} onClick={()=>props.vendor(r.code,r.archived)}>
+            <span>{r.code} · {r.name} ↗ <small>{t("historyOrders",{count:r.orders})}</small></span>
+            <b>{amount(r.amount)}</b>
+          </button>)}</div>
+      </>}
+      {!selectedText&&<>
       {all.length>10&&<input type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>{find(e.target.value);extend(40);}}/>}
+      {textMode && matches.length>0 && <SpendFlow history={[]} currency={iso} transition={commit=>commit()}
+        summary={plots=>plots} distribution={{title:t("shortText"),items:true,single:false,preferred:mode,choose:chooseMode,
+          format:v=>amount(String(v)),visit:i=>filter(matches[i]),
+          rows:matches.map((g,index)=>({index,label:g.value||t("spMissing"),value:Number(g.amount),note:t("historyLines",{count:g.lines})}))}}/>}
       {!!queryText&&!matches.length&&<small role="status">{t("empty")}</small>}
       <div className="pp-groups" key={field+queryText}>{matches.slice(0,limit).map((g,i)=>
         <button key={i} aria-pressed={group?.value===g.value&&group.source===g.source} onClick={()=>filter(g)}>
@@ -149,6 +180,7 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
       </div>
       {group&&!props.unclassified&&<strong>{group.value||t("spMissing")} · {amount(group.amount)}</strong>}
       {group&&<button onClick={()=>filter()}>← {t("spBack")}</button>}
+      </>}
       {props.unclassified&&<>
         <div className="pp-counts" aria-live="polite">
           {group&&<strong>{[group.source,group.value||t("spMissing")].filter(Boolean).join(" · ")}</strong>}

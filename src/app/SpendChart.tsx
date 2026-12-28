@@ -18,7 +18,7 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
   const {light,animations}=useContext(Display);
   const {i18n}=useTranslation();
   const lang=i18n.language;
-  const trend=mode==="trend",abc=mode==="pareto",matrix=mode==="matrix";
+  const trend=mode==="trend"||mode==="monthly",abc=mode==="pareto",matrix=mode==="matrix";
   // A signed balance has no meaningful angle. Keep every value visible on a signed axis.
   const tree=mode==="tree",single=mode==="single";
   const pie=single||mode==="split"&&rows.length<=28&&rows.every(r=>r.value>=0)&&rows.some(r=>r.value>0);
@@ -65,7 +65,11 @@ export default function SpendChart({rows,mode,format,title,visit,integer}:ChartP
           const r=rows[treeRow(e)??-1];
           return r?clean(r.label).slice(0,32)+"\n"+pct(r.share??0):"";
         }},
-      emphasis:{focus:"none",itemStyle:{borderColor:light?"#333":"#fafafa"}}}]:trend?[{...common,type:"line",symbol:"circle",symbolSize:8,showAllSymbol:"auto",
+      emphasis:{focus:"none",itemStyle:{borderColor:light?"#333":"#fafafa"}}}]:mode==="monthly"?[
+      {...common,type:"bar",barMaxWidth:48,itemStyle:{borderRadius:[4,4,0,0]}},
+      {id:"average",type:"line",data:rows.map(r=>r.average??null),symbol:"circle",symbolSize:6,
+        itemStyle:{color:"#3cbcb2"},lineStyle:{width:3},z:4}
+    ]:trend?[{...common,type:"line",symbol:"circle",symbolSize:8,showAllSymbol:"auto",
       lineStyle:{width:3,color:"#3cbcb2"},itemStyle:{color:"#3cbcb2"},
       areaStyle:{color:{type:"linear",x:0,y:0,x2:0,y2:1,colorStops:[
         {offset:0,color:"rgba(60,188,178,.34)"},{offset:1,color:"rgba(60,188,178,.02)"}]}}}]:pie?[{...common,type:"pie",radius:single?["69%","80%"]:["48%","79%"],padAngle:single?0:1.2,

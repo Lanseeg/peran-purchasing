@@ -1,14 +1,14 @@
 import {useMemo,useState} from "react";
 import {useTranslation} from "react-i18next";
-import {ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
+import {ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {Chart,type ChartProps} from "./Chart";
-import {periods,type Period,type HistoryRow} from "./order-history";
+import {rollingSpend,periods,type Period,type HistoryRow} from "./order-history";
 
 export type PlotMode="split"|"tree"|"bars";
 type Distribution=Pick<ChartProps,"rows"|"format"|"visit"> & {preferred?:PlotMode;choose:(mode:PlotMode)=>void;title:string;items:boolean;single:boolean};
-export type PlotFrame=(chart:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode)=>React.ReactNode;
-export function SpendFlow({history,currency,distribution:d,summary,frame,transition}:{
-  transition:(commit:()=>void)=>void;frame?:PlotFrame;history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
+export type PlotFrame=(chart:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode|"monthly")=>React.ReactNode;
+export function SpendFlow({timeline,historyTitle,history,currency,distribution:d,summary,frame,transition}:{
+  timeline?:{active:boolean;toggle:(on:boolean)=>void};historyTitle?:string;transition:(commit:()=>void)=>void;frame?:PlotFrame;history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
 }){
   const [showSuppliers,toggleSuppliers]=useState(false);
   const {t,i18n}=useTranslation();
@@ -29,7 +29,7 @@ export function SpendFlow({history,currency,distribution:d,summary,frame,transit
     });
     return {rows,format};
   },[history,currency,lang,t,period,counts]);
-  const trend=rows.length>0&&(d.rows.length<2||!showSuppliers);
+  const trend=!timeline&&rows.length>0&&(d.rows.length<2||!showSuppliers);
   const positive=d.rows.every(r=>r.value>0);
   const preferred=d.preferred;
   const crowded=d.rows.length>28;
@@ -38,26 +38,38 @@ export function SpendFlow({history,currency,distribution:d,summary,frame,transit
   const modes=[["split",ChartPie],["tree",LayoutPanelLeft],["bars",ChartColumn]] as const;
   if(!trend&&!d.rows.length)return <>{frame?.(null)}{summary()}</>;
   const current=rows[index??rows.length-1]??rows[rows.length-1];
+  const monthly=timeline?.active && rows.length>0;
   const plots=!trend&&mode!=="single"&&<div className="pp-views">
+    {timeline&&<button aria-pressed={!!monthly} onClick={()=>timeline.toggle(true)}>
+      <ChartNoAxesCombined size={16}/>{t("monthlySpend")}</button>}
     {modes.map(([key,Icon])=>
       <button key={key} title={t("plot_"+key)} aria-label={t("plot_"+key)}
         disabled={key!=="bars"&&(!positive||(key==="split"&&crowded))}
-        aria-pressed={key===mode} onClick={()=>{if(key!==mode)d.choose(key);}}>
+        aria-pressed={!monthly&&key===mode} onClick={()=>{if(monthly||key!==mode)d.choose(key);}}>
         <Icon size={16}/>{(frame||key==="tree")&&<span>{t("plot_"+key)}</span>}
       </button>)}
   </div>;
-  const chart=<Chart key={trend?period+String(counts):mode} title={trend?t("historyTitle")+" · "+t(counts?"historyCount":"abcSpend"):d.title}
+  const months=monthly?periods(history,currency,"month"):[];
+  const chart=monthly?<Chart mode="monthly" title={t("monthlySpend")} format={d.format} visit={select}
+    rows={rows.map((r,i)=>{
+      const average=rollingSpend(months,i);
+      return {...r,average,color:"#f58540",note:r.note+(average===undefined?"":"\n"+t("movingSpend")+" "+d.format(average))};
+    })}/>:<Chart key={trend?period+String(counts):mode} title={trend?(historyTitle??t("historyTitle"))+" · "+t(counts?"historyCount":"abcSpend"):d.title}
       mode={trend?"trend":mode} integer={trend&&counts} rows={trend?rows:d.rows}
       format={trend?format:d.format} visit={trend?select:d.visit}/>;
   return <section className="pp-flow">
-    {frame?frame(chart,plots,trend||mode==="single"?undefined:mode):chart}
+    {frame?frame(chart,plots,monthly?"monthly":trend||mode==="single"?undefined:mode):chart}
+    {monthly&&<div className="monthly-key">
+      <span>{t("monthlySpend")}</span>{months.length>=3&&<span>{t("movingSpend")}</span>}
+      {index!==undefined&&rows[index]&&<output>{rows[index].label} · {format(rows[index].value)}</output>}
+    </div>}
     {summary(frame?undefined:plots)}
-    {rows.length>0&&d.rows.length>1&&<div className="source-tabs">
+    {!timeline&&rows.length>0&&d.rows.length>1&&<div className="source-tabs">
       <button aria-pressed={trend} onClick={()=>transition(()=>toggleSuppliers(false))}>{t("historyShort")}</button>
       <button aria-pressed={!trend} onClick={()=>toggleSuppliers(true)}>{t("supplier")}</button>
     </div>}
     {trend&&<section className="pp-history">
-    <div><strong>{t("historyTitle")}</strong>
+    <div><strong>{(historyTitle??t("historyTitle"))}</strong>
       <select aria-label={t("historyPeriod")} value={period} onChange={e=>{group(e.target.value as Period);select(undefined);}}>
         {(["month","quarter","year"] as const).map(key=><option key={key} value={key}>{t("history_"+key)}</option>)}
       </select>
@@ -73,6 +85,6 @@ export function SpendFlow({history,currency,distribution:d,summary,frame,transit
       <output><b>{format(current.value)}</b> · {current.note}</output>
     </div>
     <small>{t("historyNote")}</small></section>}
-    {!trend&&!positive&&<small>{t("plotSigned")}</small>}
+    {!trend&&!monthly&&!positive&&<small>{t("plotSigned")}</small>}
   </section>;
 }

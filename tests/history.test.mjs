@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {periods} from "../src/app/order-history.ts";
+import {periods,rollingSpend} from "../src/app/order-history.ts";
 import {normalizeTerm,lexicon,systems,references} from "../src/app/erp-lexicon.ts";
 
 const sample=[
@@ -32,4 +32,11 @@ test("Glossary search ignores case and accents and both languages have field lab
       for(const [,field,fr,en] of lexicon[i])assert.ok(labels["field_"+field]&&fr&&en,field);
     }
   }
+});
+
+test("Trailing spend includes empty months and waits for three periods",()=>{
+  const months=periods(["2025-12","2026-02","2026-03"].map((month,i)=>({month,currency:"EUR",amount:String([60,30,-15][i]),orders:1,lines:1})),"EUR","month");
+  assert.equal(rollingSpend(months,1),undefined);
+  assert.equal(rollingSpend(months,2),30);
+  assert.equal(rollingSpend(months,3),5);
 });

@@ -3,7 +3,7 @@ import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
-export type Slice = {family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+export type Slice = {timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -25,7 +25,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const native=!quantity && slice.basis==="native";
   if(erp)target="EUR";
   const focus = checkFocus(slice.focus);
-  for (const id of [family,category,sub]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
+  for (const id of [family,category,sub,slice.scopeCategory]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
     throw Error("INVALID_ORDER");
   const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : category ? "sub" :
     slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
@@ -45,7 +45,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const cte=tx`
     with base as (
       select ${node},s.id vendor_id,i.id material_id,f.id family_id,
-        ${drill?tx`${dim} dimension,l.source_key src,l.id line_id,l.line_no,o.order_number,s.name vendor,
+        ${drill?tx`${dim} dimension,l.source_key src,s.code vendor_code,s.archived vendor_archived,l.id line_id,l.line_no,o.order_number,s.name vendor,
           l.description,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
         ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
         o.id as po,o.ordered_on,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
@@ -60,6 +60,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       where o.organization_id=${org} and not l.is_deleted
       ${demo ? tx`and o.source_key='DEMO:100' and exists (select from peran.organizations
         where id=${org} and name='Hermin Co. · Démo Peran')` : tx``}
+      ${slice.scopeCategory ? tx`and c.id::text=${slice.scopeCategory}` : tx``}
       ${family ? tx`and f.id::text=${family}` : tx``}
       ${category ? tx`and coalesce(c.id::text,'none')=${category}` : tx``}
       ${sub ? tx`and coalesce(b.id::text,'none')=${sub}` : tx``}
@@ -92,12 +93,20 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     from priced group by grouping sets ((iso,fallback,erp)${slice.summaryOnly===true?tx``:tx`,(iso,fallback,erp,id,name,code)`})
     order by iso,sum(cost) desc,name`;
   // Match the exact currency fallback, returns and filters used by the supplier breakdown.
-  const history=focus?.kind==="item"&&!drill&&!quantity?await tx<{
+  const description=drill?.field==="description" && drill.value!==undefined ? {value:drill.value,iso:drill.iso} : undefined;
+  // Filter after valuation to preserve the currency basis of the parent total.
+  const selectedText=description?tx`where iso=${description.iso} and coalesce(dimension,'')=${description.value}`:tx``;
+  const suppliers=description?await tx<{code:string;name:string;archived:boolean;amount:string;orders:number}[]>`${cte}
+    select vendor_code as code,vendor as name,vendor_archived as archived,
+      round(sum(cost),6)::text amount,count(distinct po)::int orders
+    from priced ${selectedText}
+    group by vendor_id,vendor_code,vendor,vendor_archived order by sum(cost) desc,vendor_code`:[];
+  const history=(description||(focus?.kind==="item"||slice.timeline===true)&&!drill)&&!quantity?await tx<{
     month:string;currency:string;amount:string;orders:number;lines:number
   }[]>`${cte}
     select to_char(ordered_on,'YYYY-MM') as month,iso as currency,round(sum(cost),6)::text as amount,
       count(distinct po)::int as orders,count(*)::int as lines
-    from priced group by 1,2 order by 1,2`:[];
+    from priced ${selectedText} group by 1,2 order by 1,2`:[];
   // Observed orders complement explicit catalogue links without approving a source.
   const linked = focus && !demo && !slice.summaryOnly ? await tx<{code:string;name:string;archived:boolean}[]>`
     select distinct ${focus.kind==="item" ? tx`s.code,s.name,s.archived` : tx`i.code,i.name,i.archived`}
@@ -124,5 +133,5 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       ${drill.value===undefined?tx``:tx`and coalesce(dimension,'')=${drill.value}`}
       ${drill.source?tx`and src=${drill.source}`:tx``}
     order by order_number,line_no,line_id limit 25 offset ${drill.page*25}`:[];
-  return {history,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
+  return {history,suppliers,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
 }

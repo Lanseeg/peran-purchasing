@@ -90,7 +90,18 @@ export async function testCards(tx:TransactionSql,admin:string){
   assert.equal(analysis.groups[0].value,"Software rental");
   assert.equal(Number(analysis.totals[0].amount),200);
   assert.equal(analysis.details.length,1);
+  const selected=await purchasing(tx,{organization:org},{family,summaryOnly:true,drill:{...drill,value:"Software rental"}},"USD");
+  assert.deepEqual(selected.suppliers.map(r=>[r.code,r.orders,+r.amount]),[["S1",1,200]]);
+  assert.deepEqual(selected.history.map(r=>[r.month,r.orders,+r.amount]),[["2026-02",1,200]]);
+  const empty=await purchasing(tx,{organization:org},{drill:{...drill,value:"missing"}},"USD");
+  assert.equal(empty.history.length+empty.suppliers.length,0);
   assert.equal((await orderBook(tx,{organization:org},{withoutItem:true})).lines,1);
+  for(const scope of [{family},{scopeCategory:category}]){
+    const timeline=await purchasing(tx,{organization:org},{...scope,timeline:true},"USD");
+    assert.equal(timeline.kind,"category");
+    assert.deepEqual(timeline.history.map(r=>[r.month,+r.amount]),[["2026-02",200]]);
+    assert.equal(+timeline.totals[0].amount,200);
+  }
   const familySpend=await purchasing(tx,{organization:org},{family,summaryOnly:true,drill},"USD");
   assert.equal(Number(familySpend.totals[0].amount),200);
   assert.equal(familySpend.rows.length,0);
