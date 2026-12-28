@@ -4,8 +4,8 @@ import {classify,type Part} from "./abc";
 import {Chart} from "./Chart";
 import {More} from "./Progressive";
 
-type Props={frame?:(plot:React.ReactNode)=>React.ReactNode;children?:React.ReactNode;quantity?:boolean;parts:Part[];format:(v:number)=>string;visit:(i:number)=>void;split?:boolean};
-export function Pareto({parts,format,visit,quantity,split,children,frame}:Props){
+type Props={shortcut?:(index:number)=>React.ReactNode;frame?:(plot:React.ReactNode)=>React.ReactNode;children?:React.ReactNode;quantity?:boolean;parts:Part[];format:(v:number)=>string;visit:(i:number)=>void;split?:boolean};
+export function Pareto({shortcut,parts,format,visit,quantity,split,children,frame}:Props){
   const {t,i18n}=useTranslation();
   const [limit,more]=useState(25);
   const rows=split?[]:classify(parts);
@@ -26,10 +26,10 @@ export function Pareto({parts,format,visit,quantity,split,children,frame}:Props)
     </>}
     {!split&&<>
       <small>{t("spRanking")} · {rows.length}</small>
-      {rows.slice(0,limit).map((r,i)=><button key={r.index} className="abc-row" onClick={()=>visit(r.index)}>
+      {rows.slice(0,limit).map((r,i)=><div key={r.index} className="abc-entry"><button className="abc-row" onClick={()=>visit(r.index)}>
         <b data-band={r.band}>{i+1} {r.band}</b><span>{r.label}</span>
         <span>{format(r.value)}<small>{percent(r.share)} · Σ {percent(r.cumulative)}</small></span>
-      </button>)}
+      </button>{shortcut?.(r.index)}</div>)}
       <More shown={limit} total={rows.length} load={()=>more(n=>n+25)}/>
     </>}
   </section>;

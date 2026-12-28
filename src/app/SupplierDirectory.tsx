@@ -26,7 +26,8 @@ export function SupplierDirectory({data,actions}:DirectoryProps){
   const tools=useContext(DeskTools);
   const {t}=useTranslation();
   const {organization,expectedUser}=actions;
-  const [request,search]=useState<{filter:Filter;target?:string}>(()=>tools.comparison?
+  const [request,search]=useState<{filter:Filter;target?:string}>(()=>tools.target?
+    {filter:{query:tools.target,archived:!!tools.targetArchived,page:1},target:tools.target}:tools.comparison?
     {filter:{query:"",archived:false,page:1}}:{filter:data.filter,target:tools.target});
   const [result,set]=useState<{page:typeof data;target?:string}>();
   const [issue,fail]=useState(false);

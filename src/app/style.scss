@@ -1088,6 +1088,17 @@ dialog.erp-dialog {
 .abc [data-band] rect {fill:var(--abc);}
 .abc-legend,.abc .rev-actions {display:flex;gap:8px;flex-wrap:wrap;justify-content:space-between;}
 .abc-legend span,.abc-row b {border-bottom:3px solid var(--abc);padding:4px;font-size:13px;}
+.abc-entry {display:flex;align-items:center;gap:6px;min-width:0;}
+.abc-entry .abc-row {flex:1;min-width:0;}
+.abc-entry .item-open18, .bar .spend-trail .trail button.item-open18 {
+  flex:none;padding:6px;color:var(--orange);
+  svg {color:inherit;}
+}
+.spend-view .sp-order-total {display:flex;gap:10px;align-items:center;min-width:0;max-width:100%;}
+.spend-view .sp-orders {
+  flex:none;width:36px;height:36px;color:var(--orange);background:var(--card);border-radius:8px;
+  &:hover,&:focus-visible {box-shadow:inset 0 0 0 1px currentColor;}
+}
 .abc button.abc-row {display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;text-align:left;
   padding:7px 0;border-bottom:1px solid var(--border);font-size:14px;width:100%;}
 .abc-row span:last-child {text-align:right;}
@@ -1556,7 +1567,7 @@ main.floating article.spend:has(.sp-main) >.content {
   .sp-family {min-width:0;max-width:235px;flex:1;padding:5px 8px;border-radius:7px;background:var(--card);color:var(--text);font-size:13px;text-overflow:ellipsis;}
   .monthly-key {display:flex;align-items:center;gap:6px 16px;flex-wrap:wrap;font-size:12px;color:var(--muted);}
   .monthly-key span::before {content:"";display:inline-block;width:10px;height:10px;background:#f58540;border-radius:2px;margin-right:6px;}
-  .monthly-key span+span::before {background:#3cbcb2;height:3px;vertical-align:middle;}
+  .monthly-key .curve::before,.monthly-key span+span::before {background:#3cbcb2;height:3px;vertical-align:middle;}
   .monthly-key output {margin-left:auto;color:var(--text);}
   .sp-picker > button {
     display:flex;align-items:center;justify-content:space-between;

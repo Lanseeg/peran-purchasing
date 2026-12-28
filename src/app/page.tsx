@@ -80,7 +80,7 @@ function App() {
   const [cue,signal] = useState<{key:WindowId;id:number}>();
   const [lineContext,analyse]=useState<{id?:string;launch:number}>({launch:0});
   const [orderContext,orders]=useState<OrderContext>({});
-  const directorySequence=useRef({supplier:1,item:1});
+  const directorySequence=useRef({supplier:1,item:1,spend:1});
   const [taskbar,setTaskbar]=useState<HTMLDivElement|null>(null);
   const [layer,setLayer]=useState<HTMLDivElement|null>(null);
   const [windows, W] = useState<WindowId[]>([]),
@@ -212,16 +212,15 @@ function App() {
       if(!source)open(id);
       return;
     }
-    const error = await session.request("workspace",undefined,undefined,{query:code,archived,page:1});
-    if (error) return;
-    cancel();visit(kind,code);
+    setLinks(old=>({...old,supplier:{name:code,archived,id:(old.supplier?.id??0)+1}}));
+    cancel();open("supplier");
   }
   async function list(sub:string) {
     if (!workspace || authBusy) return;
     const error = await session.request("workspace",undefined,undefined,undefined,{query:"",scope:sub,page:1});
     if (!error) visit("item","");
   }
-  function duplicateDirectory(source:WindowId,kind:"item"|"supplier"){
+  function duplicateDirectory(source:WindowId,kind:"item"|"supplier"|"spend"){
     const copy:WindowId=`${kind}:${++directorySequence.current[kind]}`;
     desk.compare(source,copy);
     W(old=>[copy,...old]);
@@ -419,9 +418,9 @@ function App() {
                     >
                       <Icon size={20} />
                       <h2>{windowTitle(id)}</h2>
-                      {workspace&&(k==="supplier"||k==="item")&&<div className="supplier-actions">
+                      {workspace&&(k==="supplier"||k==="item"||k==="spend")&&<div className="supplier-actions">
                         <div className="supplier-portals" ref={setSupplierBar}/>
-                        <button title={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} aria-label={t(k==="item"?"copyItem18":"duplicateSupplierWindow")} onClick={()=>duplicateDirectory(id,k)}><Copy size={17}/></button>
+                        <button title={t(k==="spend"?"copySpend":k==="item"?"copyItem18":"duplicateSupplierWindow")} aria-label={t(k==="spend"?"copySpend":k==="item"?"copyItem18":"duplicateSupplierWindow")} onClick={()=>duplicateDirectory(id,k)}><Copy size={17}/></button>
                       </div>}
                       {workspace&&(k==="spend"||k==="supplier"||k==="item"||k==="families")&&<div ref={bindTrail} className="spend-trail"/>}
                       {(!workspace||(k!=="spend"&&k!=="lineAnalysis"))&&<small>{workspace ? t(k==="orders"?"poBook": k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>}
@@ -435,7 +434,7 @@ function App() {
                       </button>
                       <button
                         title={t("close")}
-                        onClick={() => {if(id==="orders")orders({});if(id==="lineAnalysis")analyse({launch:0});if(k==="item"||k==="spend")setLinks(old=>{const next={...old};delete next[id];return next;});desk.forget(id);W(old=>old.filter(x=>x!==id));}}
+                        onClick={() => {if(id==="orders")orders({});if(id==="lineAnalysis")analyse({launch:0});if(k==="item"||k==="spend"||k==="supplier")setLinks(old=>{const next={...old};delete next[id];return next;});desk.forget(id);W(old=>old.filter(x=>x!==id));}}
                       >
                         <X />
                       </button>

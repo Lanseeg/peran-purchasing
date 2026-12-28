@@ -16,8 +16,9 @@ import {
 } from "./geometry";
 import { keys, type Module } from "./registry";
 
-export type WindowId=Module|`${"supplier"|"item"}:${number}`;
+export type WindowId=Module|`${"supplier"|"item"|"spend"}:${number}`;
 export function windowModule(id:WindowId):Module {
+  if(id.startsWith("spend:"))return "spend";
   if(id.startsWith("item:"))return "item";
   return keys.find(key=>key===id)??"supplier";
 }

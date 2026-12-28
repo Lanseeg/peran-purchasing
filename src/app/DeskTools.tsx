@@ -1,6 +1,6 @@
 import {categorySlice} from "./spend-classification";
 import {SpendMenu} from "./SpendMenu";
-import {EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
+import {ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {createPortal,flushSync} from "react-dom";
 import {PriceMonitor} from "./CardMetrics";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
@@ -11,7 +11,7 @@ import {SpendDetails} from "./SpendDetails";
 import type {Segment} from "../db/segments";
 import {ErpReport} from "./ErpReport";
 import {Kraljic} from "./KraljicMatrix";
-import {ArrowUpRight,ChevronRight,Coins,Info,UploadCloud} from "lucide-react";
+import {House,ArrowUpRight,ChevronRight,Coins,Info,UploadCloud} from "lucide-react";
 import {Pareto} from "./Pareto";
 import { createContext, useContext, useEffect, useState, useRef, useLayoutEffect } from "react";
 import { Star } from "lucide-react";
@@ -49,7 +49,7 @@ export function StarButton({kind,code}:Focus) {
     onClick={()=>star({kind,code},!saved)}><Star size={19} fill={saved?"currentColor":"none"}/></button>;
 }
 
-type Step = {label:string;slice:Slice};
+type Step = {archived?:boolean;label:string;slice:Slice};
 export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment[];children?:React.ReactNode}) {
   const {organization,expectedUser,currency,jump,explore,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
@@ -60,7 +60,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   useLayoutEffect(()=>{
     if(trail)trail.scrollLeft=trail.scrollWidth;
   },[steps,trail]);
-  const [monthly,showMonthly]=useState(true);
+  const [timeChart,setTimeChart]=useState<"combined"|"bars"|"line">("combined");
+  const [timeline,setTimeline]=useState<"monthly"|"annual"|null>("monthly");
   const [scope,chooseScope]=useState("");
   const branch=nodes.find(n=>n.id===scope);
   const family=branch?.level==="family"?branch.id:undefined;
@@ -152,10 +153,16 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <small>{t(imports?"emptyOrders":"emptyViewer")}</small>
       {imports && <button className="primary" disabled={busy} onClick={imports}>{t("importOrders")}</button>}
     </section>;
+  function shortcut(entry:Focus,archived?:boolean){
+    const title=t(entry.kind==="item"?"itemOpen18":"openVendor18");
+    return <button className="item-open18" title={title} aria-label={title+" "+entry.code}
+      disabled={busy} onClick={()=>jump(entry,archived)}><ArrowUpRight size={16}/></button>;
+  }
   const crumbs=<div className="trail" onKeyDown={e=>e.stopPropagation()}>
-    <button onClick={()=>go([])}>{t("portfolio")}</button>
+    <button title={t("portfolio")} aria-label={t("portfolio")} onClick={()=>go([])}><House size={16}/></button>
     {steps.map((step,i)=><button key={i} title={step.label} aria-current={i===steps.length-1?"page":undefined}
       onClick={()=>go(steps.slice(0,i+1))}><ChevronRight aria-hidden size={14}/>{step.label}</button>)}
+    {slice.focus&&shortcut(slice.focus,steps.at(-1)?.archived)}
   </div>;
   const selected=report?.totals.find(r=>r.currency===unit)??report?.totals[0];
   const qty=abc&&byQty;
@@ -165,7 +172,18 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const warning=selected&&basis!=="native"&&(selected.fallback||(basis==="erp"&&!selected.erp));
   const note=selected&&!background?t(basis==="native"?"spSplit":selected.erp?"spValued":
     selected.fallback?"rateGap":basis==="erp"?"spIncomplete":"rateBasis"):null;
-  function analysis(next:typeof tab|"abc"){
+  const activePeriod=portfolio&&!background?timeline:null;
+  const timeStyle=timeline==="annual"&&timeChart==="combined"?"bars":timeChart;
+  function analysis(next:typeof tab|"abc",period:typeof timeline=null){
+    if(next==="home"&&!focus){
+      transition(()=>{
+        setTimeline(period);
+        view("home");
+        if(!portfolio||background)navigateTo([]);
+        chartABC(false);setQty(false);inspect(false);
+      });
+      return;
+    }
     if(next===tab&&!abc&&!steps.length&&!details)return;
     transition(()=>{
       const pareto=next==="abc";
@@ -180,7 +198,11 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   }
   const analyses=(
     <div className="source-tabs pp-tabs">
-      <button aria-pressed={tab==="home"&&!abc} onClick={()=>analysis("home")}>{t("spHome")}</button>
+      <button aria-pressed={tab==="home"&&!abc&&!activePeriod} onClick={()=>analysis("home")}>{t("spHome")}</button>
+      {!focus&&(["monthly","annual"] as const).map(period=>
+        <button key={period} aria-pressed={activePeriod===period} onClick={()=>analysis("home",period)}>
+          {t(period==="monthly"?"monthlySpend":"annualSpend")}
+        </button>)}
       {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>analysis("abc")}>Pareto ABC</button>}
       {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>analysis("erp")}>{t("erpAnalysis")}</button>
         <button aria-pressed={tab==="kr"} onClick={()=>analysis("kr")}>{t("krTitle")}</button>
@@ -202,12 +224,21 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   </>;
   const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
   const families=nodes.filter(n=>n.level==="family"&&(!n.archived||n.lines));
-  const rail=(plots?:React.ReactNode,mode?:PlotMode|"monthly")=><div className="sp-rail">
-    <SpendMenu icon={ChartPie} label={t("spAnalysis")+" \u00b7 "+(abc?"Pareto ABC":tab==="ppv"?"PPV":t(({home:"spHome",kr:"krTitle",compare:"bcTitle",erp:"erpAnalysis"} as const)[tab]))}>
+  const rail=(plots?:React.ReactNode,mode?:PlotMode)=><div className="sp-rail">
+    <SpendMenu icon={ChartPie} label={t("spAnalysis")+" \u00b7 "+(activePeriod?t(activePeriod==="annual"?"annualSpend":"monthlySpend"):abc?"Pareto ABC":tab==="ppv"?"PPV":t(({home:"spHome",kr:"krTitle",compare:"bcTitle",erp:"erpAnalysis"} as const)[tab]))}>
       {analyses}
     </SpendMenu>
-    {plots&&mode&&<SpendMenu icon={mode==="monthly"?ChartNoAxesCombined:mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
-      label={t("spChart")+" \u00b7 "+t(mode==="monthly"?"monthlySpend":"plot_"+mode)}>{plots}</SpendMenu>}
+    {activePeriod?<SpendMenu icon={timeStyle==="combined"?ChartNoAxesCombined:timeStyle==="line"?ChartLine:ChartColumn}
+      label={t("spChart")+" \u00b7 "+t("plot_"+timeStyle)}>
+      <div className="pp-views">
+        {(["bars","line","combined"] as const).map(style=>style==="combined"&&activePeriod==="annual"?null:
+          <button key={style} aria-pressed={timeStyle===style} onClick={()=>setTimeChart(style)}>
+            {style==="combined"?<ChartNoAxesCombined size={16}/>:style==="line"?<ChartLine size={16}/>:<ChartColumn size={16}/>}
+            {t("plot_"+style)}
+          </button>)}
+      </div>
+    </SpendMenu>:mode&&<SpendMenu icon={mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
+      label={t("spChart")+" \u00b7 "+t("plot_"+mode)}>{plots}</SpendMenu>}
     {!focus&&!background&&!details&&!!families.length&&<select className="sp-family" aria-label={t("familyLevel")} value={branch?.id??""}
       onChange={e=>{const id=e.target.value;transition(()=>{chooseScope(id);navigateTo([]);chooseUnit("");});}}>
       <option value="">{t("allSpendFamilies")}</option>
@@ -225,7 +256,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {!background&&!details&&<button aria-pressed={percent} onClick={()=>toggle(!percent)}>{t("flipShare")}</button>}
     </SpendMenu>}
   </div>;
-  const frame=focus?undefined:(plot:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode|"monthly")=>
+  const frame=focus?undefined:(plot:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode)=>
     <div className={plot?"sp-visual":"sp-inline"}>{rail(plots,mode)}{plot}</div>;
   const controls=(plots?:React.ReactNode)=>focus?<div className="pp-controls">
     {analyses}
@@ -247,6 +278,9 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   </div>:<div className="sp-inline">{rail()}{!background&&axes}</div>;
   return <section ref={root} className={"spend-view"+(!focus?" sp-main":"")} aria-busy={!background&&!report&&!failed}>
     {background&&controls()}
+    {!background&&!focus&&(!selected||failed)&&<div className="sp-inline">
+      {rail()}
+    </div>}
     <div key={tab} className="pp-stage">
     {tab==="ppv"?<PriceMonitor/>:tab==="erp"?<ErpReport inline organization={organization} expectedUser={expectedUser} update={update}/>:
      (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
@@ -274,14 +308,25 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           if(report.kind==="category")go([...steps,{label,slice:categorySlice(nodes,row.id)}]);
           else if(report.kind==="sub")go([...steps,{label,slice:{...slice,sub:row.id}}]);
           else if(report.kind==="item"&&row.id==="none")go([...steps,{label,slice:{...slice,withoutItem:true}}]);
-          else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,slice:{focus:{kind:report.kind,code:row.code}}}]);
+          else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,archived:report.linked.find(l=>l.code===row.code)?.archived,slice:{focus:{kind:report.kind,code:row.code}}}]);
           else if(!focus)transition(()=>{chartABC(false);setQty(false);inspect(true);});
+        }
+        function rowShortcut(index:number){
+          const row=parts[index];
+          if(!report||demo||!row.code||row.id==="none"||(report.kind!=="item"&&report.kind!=="supplier"))return null;
+          return shortcut({kind:report.kind,code:row.code},report.linked.find(l=>l.code===row.code)?.archived);
         }
         const plotted=parts.map((r,index)=>({index,value:Number(r.amount),label:rowLabel(r),
           share:denom>0&&Number(r.amount)>=0?ratio(r.amount):undefined}));
         const format=(v:number)=>amount(String(v),total.currency);
         const summary=(plots?:React.ReactNode)=><>
-          <div className={focus?"pp-flow":"sp-summary"}><div className="pp-total">
+          <div className={focus?"pp-flow":"sp-summary"}>
+          <div className="sp-order-total">
+          <button className="sp-orders" title={t("poBook")} aria-label={t("poBook")} onClick={()=>explore({
+                basis,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,label:[branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
+                currency:!qty&&(basis==="native"||selected?.fallback)?selected?.currency:undefined
+          })}><ClipboardList size={17}/></button>
+          <div className="pp-total">
           <small>{t(abc&&byQty?"field_qty":"orderedSpend")}</small>
           <button className="sum-button" title={t("flipShare")} onClick={()=>toggle(!percent)}>
             <AnimatedNumber value={Number(total.amount)} format={v=>amount(String(v),total.currency)}/><span className="pp-unit">{percent?total.currency:"%"}</span>
@@ -291,19 +336,19 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <span>{t("supplier")} <b>{total.vendors}</b></span><span>{t("item")} <b>{total.items}</b></span>
             <span>{t("families")} <b>{total.families}</b></span>
           </div>}
-          </div>
+          </div></div>
           {focus?controls(plots):<div className="sp-axes">{axes}</div>}
           </div>
           {!focus&&warning&&<small className="sp-warning" role="status">{note}</small>}
         </>;
         return <section key={total.currency} className="spend-slice">
           {details||abc&&parts.length<2?<>{frame?.(null)}{summary()}</>:abc?
-            <Pareto frame={frame} quantity={byQty} key={body} split={!showABC} parts={plotted} format={format} visit={visit}>
+            <Pareto shortcut={rowShortcut} frame={frame} quantity={byQty} key={body} split={!showABC} parts={plotted} format={format} visit={visit}>
               {summary()}
             </Pareto>:
-            <SpendFlow key={body+total.currency} timeline={portfolio?{active:monthly,toggle:on=>transition(()=>showMonthly(on))}:undefined} transition={transition} frame={frame} summary={summary} history={portfolio||target?.kind==="item"?report.history:[]} currency={total.currency}
+            <SpendFlow key={body+total.currency+timeline} timeStyle={timeStyle} timeline={portfolio?timeline:undefined} transition={transition} frame={frame} summary={summary} history={portfolio||target?.kind==="item"?report.history:[]} currency={total.currency}
             distribution={{rows:plotted,format,visit,preferred:views[report.kind],
-              choose:mode=>transition(()=>{if(portfolio)showMonthly(false);setViews(v=>({...v,[report.kind]:mode}));}),items:report.kind==="item",
+              choose:mode=>transition(()=>setViews(v=>({...v,[report.kind]:mode}))),items:report.kind==="item",
               title:t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind),
               single:parts.length===1&&report.kind==="sub"}}/>}
           {details&&(!focus||slice.withoutItem)&&<button className="pp-inspect" onClick={()=>go(steps.slice(0,-1))}>{t("spReturn")}</button>}
@@ -319,7 +364,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
                 <i style={{background:colors[i%colors.length]}}/>
                 <button disabled={busy || (r.id==="none" && report.kind==="supplier")}
                   onClick={()=>visit(i)}>{label}</button>
-                {!demo&&(report.kind==="item"||report.kind==="supplier")&&r.code&&r.id!=="none"&&<button className="item-open18" title={t(report.kind==="item"?"itemOpen18":"openVendor18")} aria-label={t(report.kind==="item"?"itemOpen18":"openVendor18")+" "+r.code} disabled={busy} onClick={()=>jump({kind:report.kind==="supplier"?"supplier":"item",code:r.code},report.linked.find(l=>l.code===r.code)?.archived)}><ArrowUpRight size={16}/></button>}
+                {rowShortcut(i)}
                 <button title={t("flipShare")} onClick={()=>toggle(!percent)}>
                   {percent ? denom ? ratio(r.amount).toLocaleString(locale,{maximumFractionDigits:2})+" %" : "—" :
                     amount(r.amount,r.currency)}
@@ -331,12 +376,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       })}
 
     </>}
-    {(!selected||failed)&&controls()}
+    {focus&&(!selected||failed)&&controls()}
     {home&&!branch&&report&&!abc&&!details&&children}
-    {!failed && report && !background && <button className="primary po-launch" onClick={()=>explore({
-      basis,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,label:[branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
-      currency:basis==="native"||selected?.fallback?selected?.currency:undefined
-    })}><ClipboardList size={17}/>{t("poBook")}</button>}
     </>}
     </div>
   </section>;
