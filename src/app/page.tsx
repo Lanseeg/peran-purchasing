@@ -10,7 +10,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { i18n, languages } from "./i18n";
 import {
   Settings,
-  Power, RefreshCw, TriangleAlert, Star,
+  LoaderCircle, Power, RefreshCw, TriangleAlert, Star,
   CircleHelp,
   Sun,
   Moon,
@@ -417,6 +417,9 @@ function App() {
                       }}
                     >
                       <Icon size={20} />
+                      {workspace&&k==="spend"&&<span className="sp-progress" role="status" aria-label={t("poLoading")} title={t("poLoading")}>
+                        <LoaderCircle aria-hidden size={18}/>
+                      </span>}
                       <h2>{windowTitle(id)}</h2>
                       {workspace&&(k==="supplier"||k==="item"||k==="spend")&&<div className="supplier-actions">
                         <div className="supplier-portals" ref={setSupplierBar}/>

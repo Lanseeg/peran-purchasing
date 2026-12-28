@@ -1,3 +1,4 @@
+import {LoaderCircle} from "lucide-react";
 import {Loading} from "./Loading";
 import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
@@ -119,17 +120,20 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
   const [changed,dirty]=useState(false);
   const [saved,done]=useState(false);
   const [page,show]=useState(0);
+  const [applying,setApplying]=useState(false);
   const [ack,accept]=useState(false);
   async function send(confirm?:string){
     if(!id||!stamp||busy)return;
-    lock(true);fail("");
+    lock(true);setApplying(confirm!==undefined);fail("");
     try{
+      // Let the button paint before serializing a large workbook.
+      if(confirm!==undefined)await new Promise<void>(resolve=>setTimeout(resolve,32));
       const data=await call(a,{batch:{profile:id,bootstrap,autoClassify,stamp:new Date(stamp).toISOString(),rows:d.rows,choices,confirm}});
       if(data.applied){done(true);a.refresh();}
       else if(data.preview){set(data.preview);dirty(false);accept(false);show(0);}
       else throw Error();
     }catch(e){fail(e instanceof Error && ["stale","stamp","size","layout","payload"].includes(e.message)?e.message:"blocked");dirty(true);}
-    finally{lock(false);}
+    finally{lock(false);setApplying(false);}
   }
   const issues=result?.issues??d.issues;
   if(saved)return <p role="status">{t("batch_success")}</p>;
@@ -175,7 +179,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
       {result && result.suggestions.length>100 && <small>{t("sapChoices")}</small>}
       <button className="primary simulate" disabled={busy||!stamp} onClick={()=>send()}>{t("batch_simulate")}</button>
     </>}
-    {busy&&<Loading label={t(ack&&!changed?"spWait":"spCheck")}/>}
+    {busy&&!applying&&<Loading label={t("spCheck")}/>}
     {error&&<p role="alert">{t("batch_"+error)}</p>}
     {result&&!changed&&<>
       <Totals summary={result.summary}/>
@@ -191,8 +195,10 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
         <button disabled={!page} onClick={()=>show(page-1)}>←</button>{page+1} / {Math.ceil(result.notes.length/20)}
         <button disabled={(page+1)*20>=result.notes.length} onClick={()=>show(page+1)}>→</button>
       </div>}
-      {result.ready?<><label className="batch-confirm"><input type="checkbox" checked={ack} onChange={e=>accept(e.target.checked)}/>{t("batch_confirm")}</label>
-        <button className="primary commit-batch" disabled={!ack||busy} onClick={()=>send(result.signature)}>{t("batch_apply")}</button></>:
+      {result.ready?<><label className="batch-confirm"><input disabled={busy} type="checkbox" checked={ack} onChange={e=>accept(e.target.checked)}/>{t("batch_confirm")}</label>
+        <button className="primary commit-batch" aria-busy={applying} disabled={!ack||busy} onClick={()=>send(result.signature)}>
+          {applying&&<LoaderCircle size={18} aria-hidden/>}<span role="status">{t(applying?"spWait":"batch_apply")}</span>
+        </button></>:
         !issues.length&&<p>{t("batch_unchanged")}</p>}
     </>}
   </section>;

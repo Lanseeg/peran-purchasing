@@ -1,3 +1,4 @@
+import {LoadingShape} from "./Loading";
 import {FamilySpend} from "./FamilySpend";
 import {BlankTemplates} from "./BlankTemplates";
 import {OrderBook,type OrderContext} from "./OrderBook";
@@ -37,7 +38,7 @@ export function Workspace({ lineContext,orderContext,data, panel, open, creation
   if (panel === "technical") return <TechnicalLibrary key={data.id} writable={!!actions.edit}/>;
   if (panel === "reviews") return <ReviewBoard key={data.id} writable={!!actions.edit}/>;
   if (panel === "spend") return <section className="workspace">
-    <SpendView nodes={data.families} key={data.id+String(!data.counts.lines)}>
+    <LoadingShape.Provider value="chart"><SpendView nodes={data.families} key={data.id+String(!data.counts.lines)}>
     <h3>{t("poOwn")} · {t("catalogLabel")}</h3>
     <div className="directory-links">
       {(["supplier","item","families"] as const).map(key =>
@@ -45,7 +46,7 @@ export function Workspace({ lineContext,orderContext,data, panel, open, creation
           {t(key === "supplier" ? "activeCount" : key)}<b>{data.counts[key]}</b><ArrowUpRight size={17} />
         </button>)}
     </div>
-    </SpendView>
+    </SpendView></LoadingShape.Provider>
   </section>;
 
   return <section className="workspace">

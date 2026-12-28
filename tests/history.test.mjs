@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {readFileSync} from "node:fs";
-import {periods,rollingSpend} from "../src/app/order-history.ts";
+import {categorySeries,periods,rollingSpend} from "../src/app/order-history.ts";
 import {normalizeTerm,lexicon,systems,references} from "../src/app/erp-lexicon.ts";
 
 const sample=[
@@ -39,4 +39,16 @@ test("Trailing spend includes empty months and waits for three periods",()=>{
   assert.equal(rollingSpend(months,1),undefined);
   assert.equal(rollingSpend(months,2),30);
   assert.equal(rollingSpend(months,3),5);
+});
+
+test("Category curves align missing months and stack to the annual totals by currency",()=>{
+  const data=sample.map((row,i)=>({...row,category:i===0?"none":"E-IC"}));
+  const monthly=categorySeries(data,sample,"EUR","month");
+  assert.deepEqual(monthly.map(s=>s.values),[[40.5,20,0,0],[0,0,0,-5.5]]);
+  const annual=categorySeries(data,sample,"EUR","year");
+  assert.deepEqual(annual.map(s=>s.values),[[40.5,20],[0,-5.5]]);
+  periods(sample,"EUR","year").forEach((p,i)=>{
+    assert.equal(annual.reduce((total,row)=>total+row.values[i],0),p.amount);
+  });
+  assert.deepEqual(categorySeries(data,sample,"USD","year")[0].values,[110]);
 });

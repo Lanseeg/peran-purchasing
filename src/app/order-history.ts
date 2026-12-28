@@ -31,3 +31,23 @@ export function rollingSpend(months:ReturnType<typeof periods>,i:number) {
   if((c.year-a.year)*12+c.month-a.month!==2)return;
   return (a.amount+b.amount+c.amount)/3;
 }
+
+export type CategoryMonth=Pick<HistoryRow,"month"|"currency"|"amount">&{category:string};
+
+export function categorySeries(data:CategoryMonth[],history:HistoryRow[],currency:string,period:Period){
+  const axis=periods(history,currency,period);
+  const step={month:1,quarter:3,year:12}[period];
+  const positions=new Map(axis.map((r,i)=>[r.year*12+r.month-1,i]));
+  const series=new Map<string,number[]>();
+  for(const row of data){
+    if(row.currency!==currency)continue;
+    const [year,month]=row.month.split("-").map(Number);
+    const pos=positions.get(year*12+Math.floor((month-1)/step)*step);
+    if(pos===undefined)continue;
+    const values=series.get(row.category)??Array<number>(axis.length).fill(0);
+    values[pos]+=Number(row.amount);
+    series.set(row.category,values);
+  }
+  return Array.from(series,([id,values])=>({id,values,total:values.reduce((sum,n)=>sum+n,0)}))
+    .sort((a,b)=>b.total-a.total||a.id.localeCompare(b.id));
+}

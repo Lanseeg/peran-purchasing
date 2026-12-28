@@ -1,8 +1,8 @@
 .bar .spend-trail:empty {display:none;}
 .bar .spend-trail:not(:empty) {
-  flex:1;min-width:0;overflow-x:auto;scrollbar-width:thin;touch-action:pan-x;
+  flex:1;min-width:0;overflow:hidden;
   & + small {display:none;}
-  .trail {display:flex;align-items:center;gap:4px;width:max-content;}
+  .trail {display:flex;align-items:center;gap:4px;width:100%;}
   .trail button {
     display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none;
     padding:6px 3px;width:auto;background:transparent;color:var(--muted);font-size:13px;
@@ -14,6 +14,19 @@
 @container(max-width:510px){
   .bar:has(.spend-trail:not(:empty)){flex-wrap:wrap;}
   .bar .spend-trail:not(:empty) {order:10;flex-basis:100%;}
+}
+.window-trail {
+  position:relative;display:flex;align-items:center;min-width:0;gap:4px;overflow:hidden;
+  .trail-sizes {position:absolute;visibility:hidden;display:flex;width:max-content;white-space:nowrap;pointer-events:none;}
+  .trail-sizes > span {padding-inline:13px;font-size:13px;font-weight:650;}
+  .trail-more {position:relative;display:flex;align-items:center;justify-content:space-around;flex:0 0 42px;color:var(--orange);height:28px;}
+  .trail-more:focus-within {box-shadow:inset 0 0 0 1px var(--orange);border-radius:6px;}
+  .trail-more select {position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;}
+}
+.bar .spend-trail:not(:empty) .window-trail {
+  button.trail-link {min-width:0;flex:0 1 auto;}
+  .trail-link svg {flex:none;}
+  .trail-link span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 }
 .supplier-title18 {
   .map18 {isolation:isolate;height:204px;}

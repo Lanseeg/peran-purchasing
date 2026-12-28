@@ -5,10 +5,11 @@ export function Amount({ cents, format }: { cents: number; format: (n: number) =
   return <AnimatedNumber value={cents} format={format}/>;
 }
 
-export function AnimatedNumber({value,format}:{value:number;format:(n:number)=>string}){
+export function AnimatedNumber({value,format,position}:{value:number;format:(n:number)=>string;position?:{current:number}}){
   const { animations } = useContext(Display);
   const [shown, show] = useState(value);
-  const current = useRef(0);
+  const local = useRef(0);
+  const current=position??local;
   useLayoutEffect(() => {
     const start = current.current;
     if (start === value) {show(value);return;}
@@ -23,7 +24,7 @@ export function AnimatedNumber({value,format}:{value:number;format:(n:number)=>s
     }
     tick(then);
     return () => cancelAnimationFrame(frame);
-  }, [value, animations]);
+  }, [value, animations,current]);
   return <span className="animated-value">
     <span aria-hidden="true">{format(shown)}</span>
     <span className="exact-value">{format(value)}</span>

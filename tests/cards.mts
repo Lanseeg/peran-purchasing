@@ -101,7 +101,10 @@ export async function testCards(tx:TransactionSql,admin:string){
     assert.equal(timeline.kind,"category");
     assert.deepEqual(timeline.history.map(r=>[r.month,+r.amount]),[["2026-02",200]]);
     assert.equal(+timeline.totals[0].amount,200);
+    assert.deepEqual(timeline.categoryHistory.map(r=>[r.category,r.month,+r.amount]),[[category,"2026-02",200]]);
   }
+  const portfolio=await purchasing(tx,{organization:org},{timeline:true,rank:"supplier"},"USD");
+  assert.deepEqual(portfolio.categoryHistory.map(r=>[r.category,+r.amount]),[["none",100],[category,200]]);
   const familySpend=await purchasing(tx,{organization:org},{family,summaryOnly:true,drill},"USD");
   assert.equal(Number(familySpend.totals[0].amount),200);
   assert.equal(familySpend.rows.length,0);
