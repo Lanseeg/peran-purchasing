@@ -11,3 +11,16 @@ export function readSites():WindowSites{
 export function windowSite<T extends {id:string}>(sites:T[],choices:WindowSites,key:string){
   return sites.find(site=>site.id===choices[key]);
 }
+
+export function activeSites<T extends {archived:boolean}>(sites:T[]){
+  return sites.filter(site=>!site.archived);
+}
+
+export function pruneSites(choices:WindowSites,scope:string,sites:{id:string}[]){
+  const active=new Set(sites.map(site=>site.id));
+  const stale=Object.keys(choices).filter(key=>key.startsWith(scope)&&!active.has(choices[key]));
+  if(!stale.length)return choices;
+  const next={...choices};
+  for(const key of stale)delete next[key];
+  return next;
+}

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {siteStorage,readSites,windowSite} from "../src/app/session-site.ts";
+import {siteStorage,readSites,windowSite,activeSites,pruneSites} from "../src/app/session-site.ts";
 import {supplierMetrics,itemInfoRecords} from "../src/db/card-metrics.ts";
 import {reviewBoard} from "../src/db/supplier-review.ts";
 
@@ -37,4 +37,16 @@ test("Supplier activity, review campaigns and purchasing info records use the se
     await run(tx);
     assert.ok(queries.some(sql=>sql.includes("l.site_id::text=site")&&sql.includes("purchase_order_lines")));
   }
+});
+
+test("Archived sites disappear from selectors and only their scoped choices are cleared",()=>{
+  const sites=[{id:"A",archived:true},{id:"B",archived:false}];
+  const options=activeSites(sites);
+  assert.deepEqual(options,[sites[1]]);
+  const choices={"u:org:spend":"A","u:org:items":"B","u:other:spend":"A"};
+  assert.equal(windowSite(options,choices,"u:org:spend"),undefined);
+  const next=pruneSites(choices,"u:org:",options);
+  assert.deepEqual(next,{"u:org:items":"B","u:other:spend":"A"});
+  assert.equal(pruneSites(next,"u:org:",options),next);
+  assert.equal(windowSite(sites,next,"u:org:spend"),undefined);
 });

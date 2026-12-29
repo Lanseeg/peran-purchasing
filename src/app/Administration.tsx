@@ -44,6 +44,7 @@ export function Administration({organization,actor,busy,refresh}:Props){
         if(change.kind==="plant")pick(data.sites.find((s:Plant)=>s.code===change.plant.code.trim().toUpperCase())?.id??"");
         if(change.kind==="add")search("");
         if(change.kind==="create"||change.kind==="rename")await refresh(data.created);
+        if(change.kind==="plant"||change.kind==="plantArchive")await refresh(organization);
         done(true);
       }
     }catch{if(!c.signal.aborted)fail("orgUnavailable");}

@@ -31,7 +31,7 @@ import { DeskTools, StarButton } from "./DeskTools";
 import type { Focus } from "../db/purchasing";
 import { Workspace } from "./Workspace";
 import { AddFavorite, Display } from "./Personal";
-import {siteStorage,readSites,windowSite} from "./session-site";
+import {siteStorage,readSites,windowSite,activeSites,pruneSites} from "./session-site";
 import {periodStorage,readPeriods,windowYear} from "./session-year";
 import { AuthLoader, AuthPanel, useAccount } from "./AuthPanel";
 import { useDemoSource } from "./DemoSource";
@@ -86,11 +86,20 @@ function App() {
     const next={...windowSites};
     if(id)next[key]=id;
     else delete next[key];
+    saveSites(next);
+  }
+  function saveSites(next:typeof windowSites){
     setWindowSites(next);
     try{sessionStorage.setItem(siteStorage,JSON.stringify(next));}catch{}
   }
   const currentYear=new Date().getFullYear();
   const periodScope=identity?.id+":"+workspace?.id+":";
+  const sites=activeSites(workspace?.plants??[]);
+  useEffect(()=>{
+    if(!workspace?.plants||!identity)return;
+    const next=pruneSites(windowSites,periodScope,activeSites(workspace.plants));
+    if(next!==windowSites)saveSites(next);
+  },[workspace,identity,periodScope,windowSites]);
   function rememberYear(key:string,year?:number){
     const next={...periods,[key]:year??null};
     setPeriods(next);
@@ -426,9 +435,8 @@ function App() {
                 const target = links[id];
                 const win = desk.frame(id);
                 const periodKey=periodScope+id;
-                const sites=workspace?.plants??[];
                 const plant=windowSite(sites,windowSites,periodKey);
-                const siteName=(p:typeof sites[number])=>[p.code,p.name!==p.code?p.name:"",p.archived?t("batch_archived"):""].filter(Boolean).join(" · ");
+                const siteName=(p:typeof sites[number])=>[p.code,p.name!==p.code?p.name:""].filter(Boolean).join(" · ");
                 const calendar=["spend","families","lineAnalysis","supplier","item","orders"].includes(k);
                 const period=windowYear(periods,periodKey,currentYear);
                 const toggleLabel = t(win.maximized ? "restore" : "maximize");
