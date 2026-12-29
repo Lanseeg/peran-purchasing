@@ -1,4 +1,9 @@
 {
+  "treeFree": "Placement libre",
+  "treeFreeHint": "Faites glisser la poignée pour déplacer toute la branche. Maintenez Maj pour déplacer uniquement la carte. Les rattachements restent inchangés.",
+  "treeRealign": "Effacer les positions libres et revenir au placement automatique",
+  "foldOne": "Replier",
+  "unfoldOne": "Déployer",
   "treeGrip": "Comparer sans fusionner. Glissez cette poignée sur une autre carte ou cliquez sur deux poignées.",
   "treeColor": "Couleur de la branche dans Familles et Dépenses",
   "treeResetColor": "Rétablir la couleur héritée",
@@ -120,6 +125,8 @@
   "rootHelp": "Une nouvelle famille accueillera cette branche, avec une catégorie intermédiaire si nécessaire. Les articles et les correspondances ERP seront conservés.",
   "mergeNow": "Confirmer la fusion",
   "everyErp": "Tous les ERP",
+  "treeTheater": "Mode cinéma",
+  "treeFullscreen": "Plein écran",
   "growTree": "Agrandir l’arborescence",
   "shrinkTree": "Réduire l’arborescence",
   "overlaps": "En commun entre sites ou ERP",

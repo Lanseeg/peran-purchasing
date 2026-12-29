@@ -118,12 +118,12 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     {!draft && issue && <strong role="alert">{t(issue)}</strong>}
     {save && !archived && draft && <form onSubmit={e=>{e.preventDefault();void submit();}}>
       <strong>{t(draft==="create"?additions[depth]:"editEntry")}{draft!=="create" && " · "+draft.name}</strong>
-      {draft!=="create"&&depth>0&&<label>{t("parentBranch")}<select disabled={busy} value={target} onChange={e=>move(e.target.value)}>
+      {draft!=="create"&&depth>0&&<label>{t("parentBranch")}<select name="branch-parent" disabled={busy} value={target} onChange={e=>move(e.target.value)}>
         {nodes.filter(n=>n.level===levels[depth-1]&&!n.archived&&(!n.parent||nodes.some(f=>f.id===n.parent&&!f.archived))).map(n=>
           <option value={n.id} key={n.id}>{n.parent?nodes.find(f=>f.id===n.parent)?.name+" / ":""}{n.name}</option>)}
       </select></label>}
       <label>{t("segmentName")}
-        <input autoFocus required maxLength={200} disabled={busy} value={name}
+        <input name="segment-name" autoFocus required maxLength={200} disabled={busy} value={name}
           onChange={e=>{type(e.target.value);if(issue!=="segmentConflict") fail("");}}/>
       </label>
       {issue && <strong role="alert">{t(issue)}</strong>}
@@ -134,7 +134,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
         </button>}
       <button type="button" disabled={busy} onClick={()=>{edit(undefined);fail("");}}>{t("cancel")}</button>
     </form>}
-    {!!rows.length && <input type="search" aria-label={t("segmentSearch")} placeholder={t("segmentSearch")}
+    {!!rows.length && <input name="segment-search" type="search" aria-label={t("segmentSearch")} placeholder={t("segmentSearch")}
       disabled={!!draft} value={query} onChange={e=>filter(e.target.value)}/>}
     {!visible.length && !draft && <p>{t(rows.length?"segmentNone":"segmentEmpty")}</p>}
     {visible.map(n=>{

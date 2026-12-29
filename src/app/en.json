@@ -1,4 +1,9 @@
 {
+  "treeFree": "Free layout",
+  "treeFreeHint": "Drag the handle to move the whole branch. Hold Shift to move only this card. This does not change the hierarchy.",
+  "treeRealign": "Clear free positions and restore automatic layout",
+  "foldOne": "Collapse",
+  "unfoldOne": "Expand",
   "treeGrip": "Compare without merging. Drag this handle onto another card or select two handles.",
   "treeColor": "Branch color in Families and Spend",
   "treeResetColor": "Restore inherited color",
@@ -120,6 +125,8 @@
   "rootHelp": "This branch will move under a new family, with an intermediate category if needed. Items and ERP mappings will be preserved.",
   "mergeNow": "Confirm merge",
   "everyErp": "All ERP sources",
+  "treeTheater": "Theater mode",
+  "treeFullscreen": "Full screen",
   "growTree": "Expand tree",
   "shrinkTree": "Shrink tree",
   "overlaps": "Shared across sites or ERP sources",

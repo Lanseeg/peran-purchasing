@@ -31,7 +31,7 @@ export function WindowTrail({home,labels,visit,shortcut,disabled=false}:{
     {start>0&&<label className="trail-more" title={t("trailMore")} onPointerDown={e=>e.stopPropagation()}
       onDoubleClick={e=>e.stopPropagation()}>
       <ChevronRight size={14}/><span aria-hidden>…</span>
-      <select aria-label={t("trailMore")} disabled={disabled} value="" onChange={e=>visit(Number(e.target.value))}>
+      <select name="trail-level" aria-label={t("trailMore")} disabled={disabled} value="" onChange={e=>visit(Number(e.target.value))}>
         <option value="" disabled>{t("trailMore")}</option>
         {labels.slice(0,start).map((text,i)=><option key={i} value={i}>{text}</option>)}
       </select>

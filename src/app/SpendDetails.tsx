@@ -51,11 +51,11 @@ export function Budget(props:Access){
         edit("");notify(t("fxSaved"));props.refresh();
       }
     }}>
-      <label>{t("year")}<input type="number" min="1900" max="2200" required value={year||""} onChange={e=>{pick(+e.target.value);reset();}}/></label>
-      <label>{t("field_currency")}<select value={currency} onChange={e=>{select(e.target.value);reset();}}>
+      <label>{t("year")}<input name="rate-year" type="number" min="1900" max="2200" required value={year||""} onChange={e=>{pick(+e.target.value);reset();}}/></label>
+      <label>{t("field_currency")}<select name="rate-currency" value={currency} onChange={e=>{select(e.target.value);reset();}}>
         {[...new Set(["USD","GBP","JPY","CNY","CHF",...data.currencies])].map(c=><option key={c}>{c}</option>)}
       </select></label>
-      <label>1 EUR = … {currency}<input inputMode="decimal" required placeholder={row?.rate??"—"} value={input} onChange={e=>{edit(e.target.value);notify("");}}/></label>
+      <label>1 EUR = … {currency}<input name="rate-value" inputMode="decimal" required placeholder={row?.rate??"—"} value={input} onChange={e=>{edit(e.target.value);notify("");}}/></label>
       <button className="primary" disabled={busy||!/^\d{1,16}([.]\d{1,12})?$/.test(rate)||+rate<=0}>{t("saveEntry")}</button>
     </form>}
     {saved&&<p role="status">{saved}</p>}
@@ -146,7 +146,7 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
       <p>{t("spNone")}</p>
       {data&&(!data.writable||!group||field!=="materialGroup")&&<small>{t(data.writable?"spGuide":"spViewer")}</small>}
     </>}
-    <label>{t("spGroup")}<select value={field} onChange={e=>{set(undefined);by(e.target.value);find("");extend(40);filter();}}>
+    <label>{t("spGroup")}<select name="group-field" value={field} onChange={e=>{set(undefined);by(e.target.value);find("");extend(40);filter();}}>
       {["materialGroup","vendor","item","description","costCenter","buyerGroup","company","purchOrg","docType","account","storage"].map(k=>
         <option key={k} value={k}>{t(k==="description"?"shortText":"field_"+k)}</option>)}
     </select></label>
@@ -167,7 +167,7 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
           </button>)}</div>
       </>}
       {!selectedText&&<>
-      {all.length>10&&<input type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>{find(e.target.value);extend(40);}}/>}
+      {all.length>10&&<input name="group-search" type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>{find(e.target.value);extend(40);}}/>}
       {textMode && matches.length>0 && <SpendFlow history={[]} currency={iso} transition={commit=>commit()}
         summary={plots=>plots} distribution={{title:t("shortText"),items:true,single:false,preferred:mode,choose:chooseMode,
           format:v=>amount(String(v)),visit:i=>filter(matches[i]),
@@ -198,7 +198,7 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
           {t("spMatch")}<small>{suggested.name}</small>
         </button>}
         <label>{t("spAssign")} · {group.source} / {group.value}
-          <select value={leaf} onChange={e=>select(e.target.value)}>
+          <select name="target-subcategory" value={leaf} onChange={e=>select(e.target.value)}>
             <option value="">{t("spChoose")}</option>
             {active.map(n=><option key={n.id} value={n.id}>{n.name}</option>)}
           </select>

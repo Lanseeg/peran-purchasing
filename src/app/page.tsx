@@ -288,7 +288,7 @@ function App() {
   const languageSelect = (
     <label className="lang">
       <Languages size={18} />
-      <select
+      <select name="language"
         aria-label={t("language")}
         value={i18n.language}
         onChange={(e) => language(e.target.value)}
@@ -345,7 +345,7 @@ function App() {
         </b>
         {workspace && identity && <div className="workspace-name">
           {identity.organizations.length>1 ?
-            <select aria-label={t("organization")} value={workspace.id} disabled={authBusy}
+            <select name="organization" aria-label={t("organization")} value={workspace.id} disabled={authBusy}
               onChange={e=>void session.switchOrg(e.target.value)}>
               {identity.organizations.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}
             </select> : <strong>{selected?.name}</strong>}
@@ -361,7 +361,7 @@ function App() {
         {!workspace && active && (
           <>
             <small className="badge">{index ? t("localFile") : database ? "PostgreSQL" : t("demo")}</small>
-            <select
+            <select name="demo-source"
               className="source"
               aria-label={t("source")}
               onChange={(e) => reset(+e.target.value)}
@@ -483,7 +483,7 @@ function App() {
                         <label className="window-period window-site" title={t("plants")+" · "+(plant?siteName(plant):t("allPlants"))}
                           onPointerDown={e=>{e.stopPropagation();desk.focus(id);}} onDoubleClick={e=>e.stopPropagation()}>
                           <MapPin size={17}/>{plant&&<span>{plant.code}</span>}
-                          <select aria-label={t("plants")} value={plant?.id??""}
+                          <select name={"plant-"+id} aria-label={t("plants")} value={plant?.id??""}
                             onChange={e=>rememberSite(periodKey,e.target.value)}>
                             <option value="">{t("allPlants")}</option>
                             {sites.map(p=><option key={p.id} value={p.id}>{siteName(p)}</option>)}
@@ -494,7 +494,7 @@ function App() {
                         <label className="window-period" title={t("year")+" · "+(period??t("allPeriods"))}
                           onPointerDown={e=>{e.stopPropagation();desk.focus(id);}} onDoubleClick={e=>e.stopPropagation()}>
                           <CalendarDays size={17}/>{period}
-                          <select aria-label={t("year")} value={period??""}
+                          <select name={"year-"+id} aria-label={t("year")} value={period??""}
                             onChange={e=>{const y=Number(e.target.value)||undefined;rememberYear(periodKey,y);}}>
                             <option value="">{t("allPeriods")}</option>
                             {[...new Set([currentYear,...workspace.years,...(period?[period]:[])])].sort((a,b)=>b-a).map(y=><option key={y}>{y}</option>)}
@@ -581,7 +581,7 @@ function App() {
         <Sun />
         <Moon />
       </button>
-      <input
+      <input name="import-file"
         hidden
         ref={file}
         type="file"
