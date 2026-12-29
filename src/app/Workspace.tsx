@@ -43,7 +43,7 @@ export function Workspace({ lineContext,orderContext,data, panel, open, creation
     <div className="directory-links">
       {(["supplier","item","families"] as const).map(key =>
         <button key={key} onClick={() => open(key)}>
-          {t(key === "supplier" ? "activeCount" : key)}<b>{data.counts[key]}</b><ArrowUpRight size={17} />
+          {t(key === "supplier" ? "activeCount" : key==="families"?"categories23":key)}<b>{key==="families"?data.families.filter(n=>n.level==="category"&&!n.archived).length:data.counts[key]}</b><ArrowUpRight size={17} />
         </button>)}
     </div>
     </SpendView></LoadingShape.Provider>

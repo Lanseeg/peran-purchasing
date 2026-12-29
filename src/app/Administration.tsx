@@ -1,3 +1,5 @@
+import {Archive,ArchiveRestore,Pencil,Plus,MapPin} from "lucide-react";
+import {motion} from "framer-motion";
 import dynamic from "next/dynamic";
 const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
 import {Loading} from "./Loading";
@@ -10,6 +12,9 @@ type Props={organization:string;actor:string;busy:boolean;refresh:(id?:string)=>
 export function Administration({organization,actor,busy,refresh}:Props){
   const {t}=useTranslation();
   const [team,set]=useState<{name:string;sites:Plant[];members:Member[]}>();
+  const [archived,archive]=useState(false);
+  const [editing,edit]=useState(false);
+  const cards=team?.sites.filter(p=>!!p.archived===archived)??[];
   const [site,pick]=useState("");
   const record=team?.sites.find(s=>s.id===site);
   const [pending,wait]=useState(false);
@@ -35,6 +40,7 @@ export function Administration({organization,actor,busy,refresh}:Props){
       }
       if(data.members)set(data);
       if(change){
+        if(change.kind==="plant")edit(false);
         if(change.kind==="plant")pick(data.sites.find((s:Plant)=>s.code===change.plant.code.trim().toUpperCase())?.id??"");
         if(change.kind==="add")search("");
         if(change.kind==="create"||change.kind==="rename")await refresh(data.created);
@@ -57,26 +63,40 @@ export function Administration({organization,actor,busy,refresh}:Props){
     {saved&&<small role="status">{t("teamSaved")}</small>}
     {team&&<>
       <details><summary>{t("plants")} · {team.sites.length}</summary>
-        <select value={site} disabled={disabled} aria-label={t("plants")} onChange={e=>pick(e.target.value)}>
-          <option value="">{t("plantNew")}</option>
-          {team.sites.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
-        </select>
-        <form className="plant-editor" key={site+"-"+record?.revision} onSubmit={e=>{
+        <div className="model-actions">
+          {[false,true].map(a=><button type="button" key={String(a)} aria-pressed={a===archived} disabled={disabled}
+            onClick={()=>{archive(a);edit(false);}}>{t(a?"batch_archived":"livePlants")} · {team.sites.filter(s=>!!s.archived===a).length}</button>)}
+          {!archived&&<button type="button" disabled={disabled} title={t("plantNew")} onClick={()=>{pick("");edit(true);}}><Plus size={16}/> {t("plantNew")}</button>}
+        </div>
+        {!editing&&<div className="plant-stack">
+          {cards.map(p=><motion.article layout key={p.id} initial={{opacity:0,y:8}} animate={{opacity:1,y:0}}>
+            <div><strong><MapPin size={16}/> {p.code} · {p.name}</strong>
+              <p>{[p.details.address,p.details.postcode,p.details.city,p.details.country].filter(Boolean).join(" ")||t("plantNoAddress")}</p>
+              <small>{team.members.filter(m=>m.active&&p.details.buyers?.includes(m.id)).map(m=>m.email).join(" · ")}</small></div>
+            {!archived&&<button type="button" disabled={disabled} title={t("editEntry")} onClick={()=>{pick(p.id);edit(true);}}><Pencil size={17}/></button>}
+            <button type="button" disabled={disabled} title={t(archived?"restoreEntry":"archiveEntry")}
+              onClick={()=>confirm({kind:"plantArchive",id:p.id,archived:!archived},t(archived?"restoreEntry":"archiveEntry")+" · "+p.name)}>
+              {archived?<ArchiveRestore size={17}/>:<Archive size={17}/>}</button>
+          </motion.article>)}
+        </div>}
+        {editing&&<form className="plant-editor" key={site+"-"+record?.revision} onSubmit={e=>{
           e.preventDefault();
           const f=new FormData(e.currentTarget);
           const read=(k:string)=>String(f.get(k)??"").trim();
-          void load({kind:"plant",plant:{id:site,revision:record?.revision??0,code:read("code"),name:read("name"),
+          void load({kind:"plant",plant:{latitude:read("latitude")?Number(read("latitude")):null,longitude:read("longitude")?Number(read("longitude")):null,id:site,revision:record?.revision??0,code:read("code"),name:read("name"),
             details:{...Object.fromEntries(siteFields.map(k=>[k,read(k)])),buyers:f.getAll("buyers").map(String)}}});
         }}>
           <label>{t("erpSite")}<input name="code" required readOnly={!!record} maxLength={60} defaultValue={record?.code} placeholder="C64"/></label>
           <label>{t("plantName")}<input name="name" required maxLength={120} defaultValue={record?.name} placeholder="La Turballe"/></label>
-          <AddressLookup/><input type="hidden" name="latitude"/><input type="hidden" name="longitude"/>
-          {siteFields.map(k=><label key={k}>{t("plant_"+k)}<input name={k} maxLength={180} defaultValue={record?.details[k]}/></label>)}
+          <small>{t("noPlantPoint")}</small>
+          <AddressLookup/><input type="hidden" name="latitude" defaultValue={record?.latitude??""}/><input type="hidden" name="longitude" defaultValue={record?.longitude??""}/>
+          {siteFields.map(k=><label key={k}>{t("plant_"+k)}<input name={k} onChange={e=>{if(["city","address","postcode","country"].includes(k))for(const key of ["latitude","longitude"])(e.target.form!.elements.namedItem(key) as HTMLInputElement).value="";}} maxLength={180} defaultValue={record?.details[k]}/></label>)}
           <fieldset><legend>{t("plantBuyers")}</legend>
             {team.members.filter(m=>m.active&&m.role!=="viewer").map(m=><label key={m.id}><input type="checkbox" name="buyers" value={m.id} defaultChecked={record?.details.buyers?.includes(m.id)}/>{m.email??m.id}</label>)}
           </fieldset>
           <button className="primary" disabled={disabled}>{t("saveEntry")}</button>
-        </form>
+          <button type="button" disabled={disabled} onClick={()=>edit(false)}>{t("cancel")}</button>
+        </form>}
       </details>
       <details><summary>{team.name} · {t("teamCompanies")}</summary>
         {(["rename","create"] as const).map(kind=><form key={kind+team.name} onSubmit={e=>{

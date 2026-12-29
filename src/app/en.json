@@ -1,4 +1,12 @@
 {
+  "livePlants": "Active",
+  "categories23": "Categories",
+  "plantMap": "Spend map by site",
+  "plantNoAddress": "Address missing",
+  "batch_plantArchived": "Archived site. Restore it in Companies and access before importing.",
+  "noPlantPoint": "Sites without coordinates. Choose a suggested address in Companies and access",
+  "treeHelp": "Click to open, double-click to rename. Drop a category onto a family or a subcategory onto a category.",
+  "sourceFamilyHint": "This source (e.g. SAP:100) starts the automatic purchasing hierarchy. Reuse the same identifier for sites in the same ERP client.",
   "editBranch": "Select a card to rename or move",
   "batch_archived": "Archived",
   "deleteModels": "Delete templates",

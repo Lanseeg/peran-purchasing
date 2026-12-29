@@ -1,4 +1,12 @@
 {
+  "livePlants": "Actifs",
+  "categories23": "Catégories",
+  "plantMap": "Carte des achats par site",
+  "plantNoAddress": "Adresse à compléter",
+  "batch_plantArchived": "Site archivé. Restaurez-le dans Entreprises et accès avant l’import.",
+  "noPlantPoint": "Sites sans position sur la carte. Sélectionnez une adresse suggérée dans Entreprises et accès",
+  "treeHelp": "Cliquez pour ouvrir, double-cliquez pour renommer. Déposez une catégorie sur une famille ou une sous-catégorie sur une catégorie.",
+  "sourceFamilyHint": "Cette source (ex. SAP:100) sert de point de départ au classement automatique des familles d’achats. Réutilisez le même identifiant pour les sites du même mandant.",
   "editBranch": "Sélectionner une carte à renommer ou déplacer",
   "batch_archived": "Archivés",
   "deleteModels": "Supprimer les modèles",

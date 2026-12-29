@@ -1,4 +1,3 @@
-import {BlankTemplates} from "./BlankTemplates";
 import {Loading} from "./Loading";
 import {ImportHelp} from "./ImportHelp";
 import {BatchReview,ImportHistory,type Draft} from "./BatchReview";
@@ -59,8 +58,8 @@ export function ProfileLibrary(props:Props){
   const access={organization:props.organization,user:props.user,refresh:props.refresh};
   return <>
     <div className="import-tabs">
-      {["file","models",...(remote&&library?.writable?["archived","history"]:[])].map(k=>
-        <button key={k} aria-pressed={tab===k} disabled={busy} onClick={()=>{choose([]);go(k);}}>{t("batch_"+k)}</button>)}
+      {["file","models",...(remote&&library?.writable?["history"]:[])].map(k=>
+        <button key={k} aria-pressed={tab===k||k==="models"&&tab==="archived"} disabled={busy} onClick={()=>{choose([]);go(k);}}>{t("batch_"+k)}</button>)}
     </div>
     {tab==="file" && !draft && <ImportHelp/>}
     {tab==="history" && <ImportHistory {...access}/>}
@@ -69,11 +68,14 @@ export function ProfileLibrary(props:Props){
       {props.profiles.map(p=><p key={key(p)}>{p.site} · {p.source} · {p.variant} v{p.version}</p>)}
     </section>}
     {tab==="models" && library && !library.writable && <p>{t("libViewer")}</p>}
-    {tab==="file" && !props.file && <BlankTemplates/>}
     {tab==="file" && <button className="center-drop" onClick={props.pick}>{t(props.file?"batch_replace":"batch_pick")} · CSV / XLSX</button>}
     {error && <p role="alert">{t(error)} <button onClick={()=>request()}>{t("libReload")}</button></p>}
     {busy && <Loading compact label={t("authWait")}/>}
     {(tab==="models"||tab==="archived") && library?.writable && <section className="profile-history">
+      <div className="import-tabs">
+        {["models","archived"].map(k=><button key={k} disabled={busy} aria-pressed={tab===k} onClick={()=>{choose([]);go(k);}}>
+          {t(k==="models"?"livePlants":"batch_archived")} · {heads.filter(p=>p.archived===(k==="archived")).length}</button>)}
+      </div>
       <div className="model-actions">
         <label><input type="checkbox" checked={!!shown.length&&ids.length===shown.length} disabled={busy||!shown.length}
           onChange={e=>choose(e.target.checked?shown.map(p=>p.id):[])}/>{ids.length} / {shown.length}</label>

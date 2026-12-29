@@ -3,7 +3,7 @@ import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
-export type Slice = {year?:number;timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+export type Slice = {year?:number;timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;rank?:"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -26,11 +26,11 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const native=!quantity && slice.basis==="native";
   if(erp)target="EUR";
   const focus = checkFocus(slice.focus);
-  for (const id of [family,category,sub,slice.scopeCategory]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
+  for (const id of [family,category,sub,slice.scopeCategory,slice.plant]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
     throw Error("INVALID_ORDER");
   const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : category ? "sub" :
-    slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
-  const node = kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
+    slice.rank==="plants"||slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
+  const node = kind==="plants"?tx`p.id,p.name,p.code`:kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
     kind==="sub" ? tx`b.id,b.name,''::text as code` :
     tx`c.id,c.name,f.name as code`;
   // Just after a bulk load, row estimates can still describe an empty catalogue.
@@ -52,6 +52,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
         o.id as po,o.ordered_on,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
       from peran.purchase_orders o
       join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
+      ${kind==="plants"?tx`join peran.sites p on p.organization_id=l.organization_id and p.id=l.site_id`:tx``}
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
@@ -63,6 +64,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
         where id=${org} and name='Hermin Co. · Démo Peran')` : tx``}
       ${year ? tx`and o.ordered_on >= make_date(${year},1,1) and o.ordered_on < make_date(${year+1},1,1)` : tx``}
       ${slice.scopeCategory ? tx`and c.id::text=${slice.scopeCategory}` : tx``}
+      ${slice.plant?tx`and l.site_id::text=${slice.plant}`:tx``}
       ${family ? tx`and f.id::text=${family}` : tx``}
       ${category ? tx`and coalesce(c.id::text,'none')=${category}` : tx``}
       ${sub ? tx`and coalesce(b.id::text,'none')=${sub}` : tx``}
@@ -87,7 +89,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       ${slice.withoutItem===true?tx`where material_id is null`:tx``}
     )`;
   const rows=await tx<Row[]>`${cte}
-    select count(distinct site_id)::int sites,count(distinct vendor_id)::int vendors,count(distinct material_id)::int items,count(distinct family_id)::int families,
+    select count(distinct site_id)::int sites,count(distinct vendor_id)::int vendors,count(distinct material_id)::int items,count(distinct spend_category)::int families,
       ${slice.summaryOnly===true?tx`'total'::text as id,''::text as name,''::text as code`:tx`
       case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
       coalesce(name,'') as name,coalesce(code,'') as code`},iso as currency,
@@ -142,5 +144,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       ${drill.value===undefined?tx``:tx`and coalesce(dimension,'')=${drill.value}`}
       ${drill.source?tx`and src=${drill.source}`:tx``}
     order by order_number,line_no,line_id limit 25 offset ${drill.page*25}`:[];
-  return {history,categoryHistory,suppliers,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
+  const locations=kind==="plants"?await tx<{id:string;latitude:number;longitude:number}[]>`
+    select id,latitude,longitude from peran.sites where organization_id=${org} and latitude is not null and longitude is not null`:[];
+  return {locations,history,categoryHistory,suppliers,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
 }

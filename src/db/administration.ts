@@ -4,8 +4,9 @@ export const roles=["viewer","buyer","admin"] as const;
 type Role=typeof roles[number];
 export type Member={id:string;email:string|null;role:Role;active:boolean};
 export const siteFields=["address","postcode","city","country","siret","vat","account"] as const;
-export type Plant={id:string;code:string;name:string;revision:number;details:Partial<Record<typeof siteFields[number],string>>&{buyers?:string[]}};
+export type Plant={archived?:boolean;latitude?:number|null;longitude?:number|null;id:string;code:string;name:string;revision:number;details:Partial<Record<typeof siteFields[number],string>>&{buyers?:string[]}};
 export type AdminChange=
+  | {kind:"plantArchive";id:string;archived:boolean}
   | {kind:"plant";plant:Plant}
   | {kind:"create";name:string}
   | {kind:"rename";name:string;previous:string}
@@ -37,6 +38,11 @@ export async function administer(tx:TransactionSql,org:string,actor:string,chang
       if(change.previous!==name)throw Error("ADMIN_STALE");
       await tx`update peran.organizations set name=${next} where id=${org}`;
       name=next;
+    }else if(change.kind==="plantArchive"){
+      if(typeof change.archived!=="boolean"||!uuid.test(change.id))throw Error("ADMIN_INVALID");
+      const [changed]=await tx`update peran.sites set archived=${change.archived}
+        where organization_id=${org} and id=${change.id} and archived<>${change.archived} returning id`;
+      if(!changed)throw Error("ADMIN_STALE");
     }else if(change.kind==="plant"){
       const p=change.plant;
       const clean=(v:string,max=180)=>{
@@ -50,8 +56,10 @@ export async function administer(tx:TransactionSql,org:string,actor:string,chang
       const valid=await tx`select user_id from peran.memberships where organization_id=${org} and active and role in ('buyer','admin')`;
       if(buyers.some(id=>!valid.some(m=>m.user_id===id)))throw Error("ADMIN_INVALID");
       const details=JSON.stringify({...Object.fromEntries(siteFields.map(k=>[k,clean(p.details[k]??"")])),buyers});
-      const [row]=p.id?await tx`update peran.sites set name=${label} where organization_id=${org} and id=${p.id} and code=${code} returning id`:
-        await tx`insert into peran.sites(organization_id,code,name) values(${org},${code},${label}) on conflict do nothing returning id`;
+      const lat=p.latitude??null,lon=p.longitude??null;
+      if((lat===null)!==(lon===null)||lat!==null&&(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon!)>180))throw Error("ADMIN_INVALID");
+      const [row]=p.id?await tx`update peran.sites set name=${label},latitude=${lat},longitude=${lon} where not archived and organization_id=${org} and id=${p.id} and code=${code} returning id`:
+        await tx`insert into peran.sites(organization_id,code,name,latitude,longitude) values(${org},${code},${label},${lat},${lon}) on conflict do nothing returning id`;
       if(!row)throw Error("ADMIN_STALE");
       const [saved]=await tx`insert into peran.site_details(organization_id,site_id,details)
         values(${org},${row.id},${details}::text::jsonb) on conflict(organization_id,site_id) do update
@@ -85,7 +93,7 @@ export async function administer(tx:TransactionSql,org:string,actor:string,chang
   const members=await tx<Member[]>`select m.user_id as id,u.email,m.role,m.active
     from peran.memberships m join auth.users u on u.id=m.user_id
     where m.organization_id=${org} order by m.active desc,lower(u.email),m.user_id`;
-  const sites=await tx<Plant[]>`select s.id,s.code,s.name,coalesce(d.details,'{}'::jsonb) details,coalesce(d.revision,0) revision
+  const sites=await tx<Plant[]>`select s.id,s.code,s.name,s.archived,s.latitude,s.longitude,coalesce(d.details,'{}'::jsonb) details,coalesce(d.revision,0) revision
     from peran.sites s left join peran.site_details d on d.organization_id=s.organization_id and d.site_id=s.id
     where s.organization_id=${org} order by s.code`;
   return {name,members,sites};

@@ -1,5 +1,5 @@
-import dynamic from "next/dynamic";
-const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
+import {FamilyTree} from "./FamilyTree";
+import {Network} from "lucide-react";
 import {WindowTrail} from "./WindowTrail";
 import {FamilySpend} from "./FamilySpend";
 import {createPortal} from "react-dom";
@@ -19,7 +19,6 @@ const additions = ["newFamily","newCategory","newSub"];
 
 export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) {
   const {analyse,currency,list,trail:bar,organization,expectedUser,explore,classifyPending} = useContext(DeskTools);
-  const [editingCards,selectCards]=useState(false);
   const [tree,toggleTree]=useState(false);
   const [target,move]=useState("");
   const [rules,showRules]=useState(false);
@@ -69,10 +68,21 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     visit={i=>navigate(path.slice(0,i+1))}
     home={<button title={t("familyHome")} aria-label={t("familyHome")} disabled={busy||!!draft} aria-current={!depth?"page":undefined} onClick={()=>navigate([])}>
       <House size={16}/></button>}/>;
-  const tabs=<div className="family-tabs">
+  const tabs=<>
+    <div className="tree-tools">
+      <button title={t("familyTree")} aria-label={t("familyTree")} aria-expanded={tree} disabled={busy||!!draft} onClick={()=>toggleTree(!tree)}><Network size={19}/></button>
+      {tree&&<small>{t(save?"treeHelp":"familyTree")}</small>}
+    </div>
+    {tree&&<FamilyTree nodes={nodes} busy={busy||!!draft} active={current?.id} save={save} moved={()=>{showRules(false);navigate([]);}}
+      visit={n=>{
+        showRules(false);
+        if(n.level==="sub")return !n.items&&n.lines?analyse(n):list(n.id);
+        navigate(n.parent?[n.parent,n.id]:[n.id]);
+      }}/>}
+    <div className="family-tabs">
     <button aria-pressed={!rules} onClick={()=>showRules(false)}>{t("catalogLabel")}</button>
     <button aria-pressed={rules} disabled={busy||!!draft} onClick={()=>showRules(true)}>{t("classificationTab")} ({pending})</button>
-  </div>;
+  </div></>;
   if(rules)return <section className="segments">
     {tabs}
     <div className="pp-pending">
@@ -82,13 +92,11 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     </div>
     <ClassificationRules organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>
   </section>;
-  function branches(id:string|null):import("./DirectoryChart").Branch[]{
-    return nodes.filter(n=>!n.archived&&n.parent===id).map(n=>({id:n.id,name:n.name,children:n.level==="sub"?[]:branches(n.id)}));
-  }
   return <section className="segments">
     {bar?createPortal(crumbs,bar):crumbs}
     {tabs}
     <div className="segment-summary">
+      {!depth&&<span>{t("categories23")} <b>{nodes.filter(n=>n.level==="category"&&n.archived===archived).length}</b></span>}
       <span>{t(labels[depth])} <b>{activeRows.length}</b></span>
       <span>{t("linkedItems")} <b>{count}</b></span>
       {!depth && !archived && <span>{t("spItems")} <b>{total-rows.reduce((sum,n)=>sum+n.items,0)}</b></span>}
@@ -97,24 +105,6 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
         <ClipboardList size={16}/>
       </button>}
     </div>
-    {!archived&&<button aria-pressed={tree} onClick={()=>toggleTree(!tree)}>{t("familyTree")} {tree?"−":"+"}</button>}
-    {tree&&save&&!archived&&!draft&&<button aria-pressed={editingCards} onClick={()=>selectCards(!editingCards)}>
-      <Pencil size={14}/> {t(editingCards?"catalogLabel":"editBranch")}
-    </button>}
-    {tree&&!archived&&!draft&&<DirectoryChart root={{name:current?.name??t("families"),id:"home",children:branches(parent)}}
-      visit={id=>{
-        if(busy)return;
-        if(id==="home")return navigate(path.slice(0,-1));
-        const n=nodes.find(row=>row.id===id);
-        if(!n)return;
-        if(editingCards&&save){
-          const p=nodes.find(row=>row.id===n.parent);
-          navigate(p?[...(p.parent?[p.parent]:[]),p.id]:[]);
-          start(n);selectCards(false);return;
-        }
-        if(n.level==="sub")return !n.items&&n.lines?analyse(n):list(n.id);
-        navigate(n.parent?[n.parent,n.id]:[n.id]);
-      }}/>}
     {depth===2 && <small>{t("pathHelp")}</small>}
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
     <div className="family-actions">
@@ -145,7 +135,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
       disabled={!!draft} value={query} onChange={e=>filter(e.target.value)}/>}
     {!visible.length && !draft && <p>{t(rows.length?"segmentNone":"segmentEmpty")}</p>}
     {visible.map(n=>{
-      const content = <><strong>{n.name}</strong><small>{t("linkedItems")} · {n.items}{n.lines!==undefined&&<> · {t("orderLines")} · {n.lines}</>}</small></>;
+      const content = <><strong>{n.name}</strong>{!!n.sources?.length&&<small>{n.sources.join(" · ")}</small>}<small>{t("linkedItems")} · {n.items}{n.lines!==undefined&&<> · {t("orderLines")} · {n.lines}</>}</small></>;
       return <div key={n.id} className="segment-row">
         {archived?<span className="segment-label">{content}</span>:depth<2 ? <button className="segment-label" disabled={busy || !!draft}
           onClick={()=>navigate([...path,n.id])}>{content}<ChevronRight size={18}/></button> :

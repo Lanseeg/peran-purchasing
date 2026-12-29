@@ -83,7 +83,9 @@ async function undo(tx:Tx,org:string,user:string,id:string){
         and ${tx(table==="items"?"item_id":"supplier_id")}=any(${all.map(e=>e.id)}::uuid[]) limit 1`).length) invalid("linked");
     }
     // Compare old journal entries using the defaults introduced by 12B.
-    const extra=table==="items"?tx`'{"archived":false}'::jsonb`:
+    if(table==="sites"&&(await tx`select 1 from peran.site_details where organization_id=${org}
+      and site_id=any(${all.map(e=>e.id)}::uuid[]) limit 1`).length)invalid("linked");
+    const extra=table==="sites"?tx`'{"archived":false,"latitude":null,"longitude":null}'::jsonb`:table==="items"?tx`'{"archived":false}'::jsonb`:
       table==="supplier_erp"?tx`\'{"siren":null,"siret":null}\'::jsonb`:
       table==="purchase_order_lines"?tx`'{"erp_fields":{}}'::jsonb`:tx`'{}'::jsonb`;
     const match=tx`jsonb_to_recordset(${JSON.stringify(all)}::text::jsonb) e(id uuid,before text,after text)`;
@@ -130,7 +132,10 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const bootstrap=p.kind==="orders" && input.bootstrap===true;
   const autoClassify=input.autoClassify===true;
   if(autoClassify && (p.kind!=="orders" || !mapped(p.map,"item") || !p.map.includes("materialGroup"))) invalid("layout");
-  const sites=new Map((await tx`select id,code from peran.sites where organization_id=${org}`).map(s=>[s.code,s.id]));
+  const plants=await tx`select id,code,archived from peran.sites where organization_id=${org}`;
+  const sites=new Map(plants.map(s=>[s.code,s.id]));
+  const retired=new Set(plants.filter(s=>s.archived).map(s=>s.code));
+  for(const {n,v} of entries)if(retired.has(multi?v.site:p.site))issue(n,"plantArchived");
   function ensureSite(code:string){
     if(!sites.has(code))sites.set(code,create("sites",{code,name:code}));
     return sites.get(code)!;

@@ -158,7 +158,7 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
         {sites.map(s=><option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}
       </select><small>{t("plantHint")}</small></label>}
       <label>{t("erpSite")}<input disabled={!!current} value={site} placeholder={suggestedSite||"B2"} maxLength={60} onChange={e=>plant(e.target.value)}/></label>
-      <label>{t("erpSource")}<input disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/></label>
+      <label>{t("erpSource")}<input disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/><small>{t("sourceFamilyHint")}</small></label>
       <label>{t("erpDoc")}<select disabled={!!current} value={kind} onChange={e=>report(e.target.value as Kind)}>
         <option value="">—</option>{kinds.map(k=><option key={k} value={k}>{t(k==="suppliers"?"sapMaster":"doc_"+k)}</option>)}
       </select></label>

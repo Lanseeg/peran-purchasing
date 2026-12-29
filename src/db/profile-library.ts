@@ -94,6 +94,6 @@ export async function profileLibrary(tx:TransactionSql,org:Member,change?:Change
     return !hidden.has(key);
   }).map(r=>({...validate(r.column_map.profile),
     id:r.id,archived:r.column_map.archived===true,date:new Date(r.created_at).toISOString()}));
-  const sites=await tx`select code,name from peran.sites where organization_id=${org.id} order by code`;
+  const sites=await tx`select code,name from peran.sites where organization_id=${org.id} and not archived order by code`;
   return {history,writable,sites};
 }
