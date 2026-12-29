@@ -1,15 +1,20 @@
+import {listGroups,assignGroups,type Assignment} from "./group-destinations.ts";
 import {manualPrefix,automaticPrefix} from "./spend-rules.ts";
 import type {TransactionSql} from "postgres";
 type Org={id:string;role:string};
-type Change=
+type Change=Assignment
   | {kind:"add";source:string;group:string;leaf:string}
   | {kind:"remove";id:string}
   | {kind:"rate";currency:string;year:number;rate:string;previous:string|null};
 const demo="dd08d32b-78fb-4666-a68d-5b63a633c701";
-export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"rates",change?:Change){
+export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"rates"|"destinations",change?:Change){
   const id=org.id;
   const writable=id!==demo && ["admin","buyer"].includes(org.role);
   if(change&&!writable)throw Error("DENIED");
+  if(section==="destinations"){
+    const impact=change?.kind==="assign"?await assignGroups(tx,id,change):undefined;
+    return {writable,impact,groups:await listGroups(tx,id)};
+  }
   if(section==="rates"){
     const admin=writable && org.role==="admin";
     const delegated=writable && !!(await tx`select 1 from peran.fx_delegations where organization_id=${id} and user_id=auth.uid()`).length;
@@ -57,7 +62,9 @@ export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"r
   const rules=await tx<{id:string;source:string;group:string;leaf:string}[]>`select id,source_profile as source,
     source_label as "group",subcategory_id leaf from peran.classification_rules where organization_id=${id}
     and source_profile like 'spend:material:%' order by source_label`;
-  return {writable,rules:rules.map(r=>{
+  const bindings=await tx<{source:string;code:string;leaf:string}[]>`select source_key as source,group_code as code,subcategory_id as leaf
+    from peran.group_destinations where organization_id=${id}`;
+  return {bindings,writable,rules:rules.map(r=>{
     const automatic=r.source.startsWith(automaticPrefix);
     return {...r,automatic,source:r.source.slice((automatic?automaticPrefix:manualPrefix).length)};
   })};

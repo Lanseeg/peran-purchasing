@@ -33,7 +33,7 @@ export function Workspace({ lineContext,orderContext,data, panel, open, creation
         <FamilySpend key={lineContext.launch+tools.currency} node={node} nodes={data.families} expanded/>}
     </section>;
   }
-  if(panel==="orders")return <OrderBook key={JSON.stringify(orderContext)} context={orderContext}
+  if(panel==="orders")return <OrderBook key={JSON.stringify(orderContext)} context={{...orderContext,plant:tools.plant,year:tools.period}}
     organization={data.id} expectedUser={actions.expectedUser} warn={tools.warn} initial={false}/>;
   if (panel === "technical") return <TechnicalLibrary key={data.id} writable={!!actions.edit}/>;
   if (panel === "reviews") return <ReviewBoard key={data.id} writable={!!actions.edit}/>;

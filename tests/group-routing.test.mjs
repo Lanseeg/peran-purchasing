@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {groupRouting} from "../src/imports/group-routing.ts";
+import {spendSettings} from "../src/db/spend-settings.ts";
+
+const tree=()=>[
+  {kind:"families",id:"f",parent:null,name:"Electronics"},
+  {kind:"categories",id:"c",parent:"f",name:"ICs"},
+  {kind:"subcategories",id:"s",parent:"c",name:"Controllers"}
+];
+test("Reimports follow a moved and renamed leaf even if the group label changed",()=>{
+  const {groupFor,routes}=groupRouting("SAP:100",tree(),[{group_code:"IC",subcategory_id:"s"}],assert.fail,assert.fail);
+  assert.equal(groupFor({materialGroup:"IC",groupName:"Other label"},1),"s");
+  assert.equal(routes.get("IC"),"Electronics › ICs › Controllers");
+});
+test("Unknown groups create one stable mapping, never merge unrelated ERP codes by label",()=>{
+  const nodes=tree(),created=[];
+  const create=(table,row)=>{created.push({table,row});return String(created.length)};
+  const first=groupRouting("SAP:100",nodes,[],create,assert.fail);
+  const leaf=first.groupFor({materialGroup:"IC"},1);
+  assert.equal(first.groupFor({materialGroup:"IC"},2),leaf);
+  const second=groupRouting("SAGE:01",nodes,[],create,assert.fail);
+  assert.notEqual(second.groupFor({materialGroup:"IC"},3),leaf);
+  assert.equal(created.filter(c=>c.table==="families").length,1);
+  assert.deepEqual(created.filter(c=>c.table==="group_destinations").map(c=>c.row.source_key),["SAP:100","SAGE:01"]);
+});
+test("A retired destination blocks a silent recreation",()=>{
+  const nodes=tree();nodes[1].archived=true;
+  const errors=[];
+  const {groupFor}=groupRouting("SAP:100",nodes,[{group_code:"IC",subcategory_id:"s"}],assert.fail,(...e)=>errors.push(e));
+  assert.equal(groupFor({materialGroup:"IC"},7),null);
+  assert.deepEqual(errors,[[7,"catalog"]]);
+});
+test("Viewers cannot reassign groups",async()=>{
+  await assert.rejects(spendSettings(null,{id:"org",role:"viewer"},"destinations",{kind:"assign"}),/DENIED/);
+});

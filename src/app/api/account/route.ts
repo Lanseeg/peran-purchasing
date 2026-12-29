@@ -133,10 +133,10 @@ export async function POST(request: Request) {
               if(!org||write&&(!["admin","buyer"].includes(org.role)||org.id==="dd08d32b-78fb-4666-a68d-5b63a633c701"))
                 throw Error("DENIED");
               if(body.action==="cardMetrics"){
-                if(body.section==="infoRecords")return itemInfoRecords(tx,org.id,body.item);
+                if(body.section==="infoRecords")return itemInfoRecords(tx,org.id,body.item,body.plant);
                 if(body.section==="specs")return itemSpecs(tx,org.id,body.item,body.change);
                 if(body.section==="ppv")return priceHistory(tx,org.id,body.plant);
-                if(body.section==="metrics")return supplierMetrics(tx,org.id,body.code,body.year);
+                if(body.section==="metrics")return supplierMetrics(tx,org.id,body.code,body.year,body.plant);
                 throw Error("TECH_INVALID");
               }
               return technical(tx,org.id,body.change);
@@ -222,7 +222,7 @@ export async function POST(request: Request) {
           const result=await db.$client.begin("isolation level repeatable read read only",async tx=>{
             const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
             if(!org) throw Error("DENIED");
-            if (body.action==="reviewBoard")return reviewBoard(tx,org.id,body.year);
+            if (body.action==="reviewBoard")return reviewBoard(tx,org.id,body.year,body.plant);
             if (body.action==="supplierComparison")
               return compareSuppliers(tx,org.id,body.year,body.currency,body.erp===true,body.plant);
             return matrix(tx,org.id,body.level,body.year,body.category,body.currency,body.erp===true,body.plant);
@@ -235,7 +235,7 @@ export async function POST(request: Request) {
             const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
             if(!org || (body.change && (!["admin","buyer"].includes(org.role) ||
               org.id==="dd08d32b-78fb-4666-a68d-5b63a633c701"))) throw Error("DENIED");
-            return review(tx,org.id,body.code,body.year,body.change);
+            return review(tx,org.id,body.code,body.year,body.change,body.plant);
           }));
         }
         if (body.action==="profiles") {

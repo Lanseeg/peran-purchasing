@@ -4,10 +4,10 @@ import {useTranslation} from "react-i18next";
 import {score} from "./supplier-score";
 import type {Assessment,Insights} from "../db/supplier-review";
 
-type Props={period?:number;campaign?:number;onSaved?:()=>void;onDraft?:(dirty:boolean)=>void;organization:string;expectedUser:string;code:string;busy:boolean;writable:boolean};
-async function request({organization,expectedUser,code}:Pick<Props,"organization"|"expectedUser"|"code">,year:number,change?:Assessment,signal?:AbortSignal){
+type Props={plant?:string;period?:number;campaign?:number;onSaved?:()=>void;onDraft?:(dirty:boolean)=>void;organization:string;expectedUser:string;code:string;busy:boolean;writable:boolean};
+async function request({organization,expectedUser,code,plant}:Pick<Props,"plant"|"organization"|"expectedUser"|"code">,year:number,change?:Assessment,signal?:AbortSignal){
   const res=await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},signal,
-    body:JSON.stringify({action:"supplierReview",organization,expectedUser,code,year,change})});
+    body:JSON.stringify({action:"supplierReview",plant,organization,expectedUser,code,year,change})});
   const result=await res.json();
   if(!res.ok) throw Error(result.issue||"orgUnavailable");
   return result as Insights;
@@ -25,8 +25,8 @@ export function SupplierReview(props:Props){
   const [manual,choose]=useState(false);
   const [localYear,setYear]=useState(()=>new Date().getFullYear());
   // Freeze the window filter until the assessment is saved or cancelled.
-  const [draftScope,pin]=useState<{period?:number}>();
-  const selected=(draftScope??props).period;
+  const [draftScope,pin]=useState<{period?:number;plant?:string}>();
+  const {period:selected,plant}=draftScope??props;
   const period=selected && selected>=1900 && selected<=2200 ? selected : undefined;
   const year=props.campaign??period??localYear;
   const [data,setData]=useState<Insights>();
@@ -38,13 +38,13 @@ export function SupplierReview(props:Props){
   useEffect(()=>{
     const controller=new AbortController();
     setData(undefined);setDraft(undefined);tell("");
-    request({code,organization,expectedUser},year,undefined,controller.signal)
+    request({code,organization,expectedUser,plant},year,undefined,controller.signal)
       .then(result=>{if(controller.signal.aborted)return;
         if(!manual&&!period&&!props.campaign&&!result.stats.lines&&result.latest&&result.latest>=1900&&result.latest<=2200&&result.latest!==year)setYear(result.latest);
         else setData(result);})
       .catch(()=>{if(!controller.signal.aborted)tell("orgUnavailable");});
     return ()=>controller.abort();
-  },[year,code,organization,expectedUser,retry,manual,props.campaign,period]);
+  },[year,code,organization,expectedUser,plant,retry,manual,props.campaign,period]);
   if(!data) return message?<button onClick={()=>reload(v=>v+1)}>{t(message)} · {t("refreshData")}</button>:
     <Loading shape={props.campaign===undefined?"review":undefined}/>;
   const {assessment:a,stats:s}=data;
@@ -61,7 +61,7 @@ export function SupplierReview(props:Props){
     if(turnover!==null && (!/^\d{1,20}(\.\d{1,2})?$/.test(turnover)||+turnover<=0)){tell("badSales");return;}
     wait(true);tell("");
     try{
-      setData(await request(props,year,{...draft,turnover}));
+      setData(await request({...props,plant},year,{...draft,turnover}));
       pin(undefined);setDraft(undefined);props.onDraft?.(false);props.onSaved?.();tell("entrySaved");
       window.dispatchEvent(new Event("peran:review"));
     }catch(e){tell(e instanceof Error && e.message==="supplierConflict"?"supplierConflict":"orgUnavailable");}
@@ -85,7 +85,7 @@ export function SupplierReview(props:Props){
     {Number(s.dependency)>100 && <strong>{t("checkSales")}</strong>}
     {message && <small role="status">{t(message)}</small>}
     {props.writable&&!draft&&<button className="edit-review" disabled={disabled}
-      onClick={()=>{pin({period});setDraft(a);props.onDraft?.(true);tell("");}}>{t("assess")}</button>}
+      onClick={()=>{pin({period,plant});setDraft(a);props.onDraft?.(true);tell("");}}>{t("assess")}</button>}
     {draft && <div className="review-inputs">
       <label>{t("annualSales")}<input disabled={disabled} inputMode="decimal" placeholder="0,00" value={draft.turnover??""}
         onChange={e=>setDraft({...draft,turnover:e.target.value})}/></label>

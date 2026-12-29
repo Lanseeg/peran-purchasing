@@ -126,7 +126,9 @@ export function SpendDetails(props:Access & {slice:Slice;iso:string;currency:str
   const withoutItem=group?.withoutItem??all.reduce((sum,r)=>sum+r.withoutItem,0);
   const labels=destinations(nodes);
   const active=labels.filter(n=>n.active);
-  const suggested=group&&field==="materialGroup"?matchingDestination(active,group.source,group.value):undefined;
+  const binding=data?.bindings?.find(b=>b.source===group?.source&&b.code===group?.value);
+  const suggested=group&&field==="materialGroup"?(binding?active.find(n=>n.id===binding.leaf):
+    matchingDestination(active,group.source,group.value)):undefined;
   const target=active.find(n=>n.id===leaf);
   const amount=(text:string)=>Number(text).toLocaleString(i18n.language,{maximumFractionDigits:2})+" "+iso;
   const textMode=field==="description";

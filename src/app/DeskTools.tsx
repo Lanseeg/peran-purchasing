@@ -5,7 +5,7 @@ import {readAnalysis,rememberAnalysis} from "./spend-preference";
 import {Loading} from "./Loading";
 import {categorySlice} from "./spend-classification";
 import {SpendMenu} from "./SpendMenu";
-import {MapPin,MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
+import {MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {createPortal} from "react-dom";
 import {PriceMonitor} from "./CardMetrics";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
@@ -32,6 +32,7 @@ const SupplierComparison = dynamic(()=>import("./SupplierComparison"),{loading:C
 type Tools = {
   plants?:import("../db/workspace").Overview["plants"];
   period?:number;
+  plant?:string;
   rememberYear?:(year?:number)=>void;
   analyse:(node?:Segment)=>void;
   classifyPending:()=>void;
@@ -63,7 +64,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const {organization,expectedUser,currency,jump,explore,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const demo = false;
-  const {plants=[],period,trail,target:entry}=useContext(DeskTools);
+  const {plants=[],plant:siteFilter="",period,trail,target:entry}=useContext(DeskTools);
   const pending=!focus && entry==="none";
   const preference="peran.spend.analysis.v1."+expectedUser+"."+organization;
   const [initial]=useState(()=>focus||pending||!expectedUser?"home":readAnalysis(preference));
@@ -99,7 +100,9 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [loading,wait]=useState(true);
   const [mapView,map]=useState(false);
   const bySite=tab==="sites";
-  const [siteFilter,filterSite]=useState("");
+  useLayoutEffect(()=>{
+    if(steps[0]?.slice.plant&&steps[0].slice.plant!==siteFilter)navigateTo([]);
+  },[siteFilter]);
   const chosen=plants.find(p=>p.id===siteFilter);
   const plant=(bySite?steps[0]?.slice.plant:undefined)??chosen?.id;
   const slice:Slice={rank:bySite&&!steps.length?"plants":undefined,...steps.at(-1)?.slice,plant,year:period};
@@ -112,7 +115,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     if(focus)return;
     const scroller=root.current?.closest("article.spend > .content");
     if(scroller)scroller.scrollTop=0;
-  },[focus,steps,views,tab,abc,byQty,basis,unit,details]);
+  },[focus,steps,views,tab,abc,byQty,basis,unit,details,siteFilter]);
   // Keep the old plot visible at the end of its exit until the response is ready.
   useLayoutEffect(()=>{
     const exit=drillExit.current;
@@ -284,14 +287,6 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     </SpendMenu>:mode&&<SpendMenu icon={mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
       label={t("spChart")+" \u00b7 "+t("plot_"+mode)}>{plots}</SpendMenu>}
     {bySite&&!steps.length&&<button className="map-toggle" title={t("plantMap")} aria-label={t("plantMap")} aria-pressed={mapView} onClick={()=>map(!mapView)}><MapPinned size={18}/></button>}
-    {!focus&&!!plants.length&&<SpendMenu icon={MapPin} filtered={!!chosen}
-      label={t("plants")+" · "+(chosen?chosen.code+" · "+chosen.name:t("allPlants"))}>
-      {[undefined,...plants].map(p=><button type="button" key={p?.id??"all"} aria-pressed={p===chosen}
-        onClick={()=>{
-          if(p===chosen)return;
-          filterSite(p?.id??"");chooseUnit("");navigateTo([]);
-        }}>{p?[p.code,p.name!==p.code?p.name:"",p.archived?t("batch_archived"):""].filter(Boolean).join(" · "):t("allPlants")}</button>)}
-    </SpendMenu>}
     {!focus&&!background&&!details&&!!families.length&&<select className="sp-family" aria-label={t("familyLevel")} value={branch?.id??""}
       onChange={e=>{const id=e.target.value;chooseScope(id);navigateTo([]);chooseUnit("");}}>
       <option value="">{t("allSpendFamilies")}</option>
@@ -385,7 +380,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           <div className={focus?"pp-flow":"sp-summary"}>
           <div className="sp-order-total">
           <button disabled={loading} className="sp-orders" title={t("poBook")} aria-label={t("poBook")} onClick={()=>explore({
-                basis,plant,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,label:[chosen?.name,branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
+                basis,plant,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,label:[branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
                 currency:!qty&&(basis==="native"||selected?.fallback)?selected?.currency:undefined
           })}><ClipboardList size={17}/></button>
           <div className="pp-total">

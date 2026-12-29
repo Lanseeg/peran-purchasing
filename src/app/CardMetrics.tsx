@@ -14,13 +14,13 @@ import type {itemInfoRecords,supplierMetrics,priceHistory,itemSpecs} from "../db
 import "./cards.scss";
 
 function useCard<T>(section:string,code?:string,item?:string,plant?:string){
-  const {organization,expectedUser,update,period}=useContext(DeskTools);
+  const {organization,expectedUser,update,period,plant:windowPlant}=useContext(DeskTools);
   const {t}=useTranslation();
   const [data,set]=useState<T>();
   const [error,fail]=useState("");
   const [pending,wait]=useState(true);
   const [retry,reload]=useState(0);
-  const body=JSON.stringify({organization,expectedUser,section,code,item,plant,year:section==="metrics"?period:undefined,action:section==="technical"?"technical":"cardMetrics"});
+  const body=JSON.stringify({organization,expectedUser,section,code,item,plant:section==="metrics"||section==="infoRecords"?windowPlant:plant,year:section==="metrics"?period:undefined,action:section==="technical"?"technical":"cardMetrics"});
   async function load(signal:AbortSignal,change?:object){
     wait(true);fail("");
     try{

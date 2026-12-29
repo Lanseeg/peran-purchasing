@@ -10,7 +10,7 @@ import {SpendDetails} from "./SpendDetails";
 import {Loading} from "./Loading";
 
 export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Segment[];expanded?:boolean}){
-  const {period,organization,expectedUser,currency,update,analyse,jump,refreshWorkspace}=useContext(DeskTools);
+  const {period,plant,organization,expectedUser,currency,update,analyse,jump,refreshWorkspace}=useContext(DeskTools);
   const {animations}=useContext(Display);
   const reduced=useReducedMotion();
   const {t,i18n}=useTranslation();
@@ -18,7 +18,7 @@ export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Seg
   const [error,fail]=useState(false);
   const [retry,reload]=useState(0);
   const [unit,choose]=useState("");
-  const slice:Slice={year:period,basis:currency==="EUR"?"erp":"budget",summaryOnly:true,...(node?{[node.level]:node.id}:{})};
+  const slice:Slice={year:period,plant,basis:currency==="EUR"?"erp":"budget",summaryOnly:true,...(node?{[node.level]:node.id}:{})};
   const body=JSON.stringify({action:"purchasing",organization,expectedUser,currency,slice});
   useEffect(()=>{
     const request=new AbortController();

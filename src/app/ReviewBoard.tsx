@@ -1,3 +1,5 @@
+import {createPortal} from "react-dom";
+import {CalendarDays} from "lucide-react";
 import {Loading} from "./Loading";
 import {useContext,useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
@@ -16,9 +18,9 @@ const stage=(r:ReviewRow)=>completed(r)===0?"todo":completed(r)===12?"done":"par
 
 export function ReviewBoard({writable}:{writable:boolean}){
   const {t,i18n}=useTranslation();
-  const {organization,expectedUser,busy,update}=useContext(DeskTools);
+  const {organization,expectedUser,busy,update,plant,period,rememberYear,supplierBar}=useContext(DeskTools);
   const now=new Date().getFullYear();
-  const [year,choose]=useState(now);
+  const [year,choose]=useState(period??now);
   const [data,set]=useState<Board>();
   const [selected,open]=useState<ReviewRow>();
   const [dirty,protect]=useState(false);
@@ -34,17 +36,17 @@ export function ReviewBoard({writable}:{writable:boolean}){
   useEffect(()=>{
     if(selected)return;
     const controller=new AbortController();
-    fail(false);wait(true);
+    fail(false);wait(true);set(undefined);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
       signal:AbortSignal.any([controller.signal,AbortSignal.timeout(20000)]),
-      body:JSON.stringify({action:"reviewBoard",organization,expectedUser,year})})
+      body:JSON.stringify({action:"reviewBoard",organization,expectedUser,plant,year})})
       .then(async res=>{
         if(!res.ok)throw Error();
         const result=await res.json();
         if(!controller.signal.aborted)set(result);
       }).catch(()=>{if(!controller.signal.aborted)fail(true);}).finally(()=>{if(!controller.signal.aborted)wait(false);});
     return ()=>controller.abort();
-  },[organization,expectedUser,year,retry,selected,update]);
+  },[organization,expectedUser,plant,year,retry,selected,update]);
 
   const all=data?.rows??[];
   const counts={all:all.length,todo:0,partial:0,done:0};
@@ -58,18 +60,22 @@ export function ReviewBoard({writable}:{writable:boolean}){
     visible.sort((a,b)=>(value(a)??101)-(value(b)??101));
   }
   return <section ref={panel} className="workspace pp-board">
+    {supplierBar&&createPortal(<label className="window-period" title={t("annualYear")} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
+      <CalendarDays size={17}/>{year}
+      <select aria-label={t("annualYear")} value={year} disabled={dirty} onChange={e=>{
+        const next=+e.target.value;set(undefined);choose(next);rememberYear?.(next);more(30);
+      }}>{years.map(y=><option key={y}>{y}</option>)}</select>
+    </label>,supplierBar)}
     {selected?<div className="supplier-detail">
       <button disabled={dirty} onClick={()=>open(undefined)}><ChevronLeft size={16}/>{t("reviews")} · {year}</button>
       <h3>{selected.code} · {selected.name}</h3>
-      <SupplierReview code={selected.code} organization={organization} expectedUser={expectedUser}
+      <SupplierReview plant={plant} code={selected.code} organization={organization} expectedUser={expectedUser}
         writable={writable} busy={busy} campaign={year} onDraft={protect}
         onSaved={()=>set(undefined)}/>
     </div>:<>
       <div className="pp-head">
         <ClipboardCheck size={19}/><strong>{t("reviewTitle")}</strong>
-        <select aria-label={t("annualYear")} value={year} onChange={e=>{set(undefined);choose(+e.target.value);more(30);}}>
-          {years.map(y=><option key={y}>{y}</option>)}
-        </select>
+
       </div>
       {failed?<button role="alert" onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:
         !data?<Loading/>:<>

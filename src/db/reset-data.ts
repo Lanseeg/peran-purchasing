@@ -10,7 +10,7 @@ const catalog = [
   "supplier_reviews","supplier_contacts","supplier_locations","supplier_erp",
   "sourcing_terms","supplier_items","supplier_sites","erp_links",
   "favorite_items","favorite_suppliers","classification_rules","items","suppliers",
-  "subcategories","categories","families","import_profiles","sites"
+  "group_destinations","subcategories","categories","families","import_profiles","sites"
 ];
 
 export async function resetData(tx:TransactionSql,actor:string,org:string,name:string,scope:unknown){

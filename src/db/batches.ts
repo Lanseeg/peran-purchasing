@@ -1,5 +1,5 @@
 import {mapped} from "../imports/models.ts";
-import {repeatsCategory} from "../imports/category-path.ts";
+import {groupRouting} from "../imports/group-routing.ts";
 import {createHash,randomUUID} from "node:crypto";
 import type {TransactionSql} from "postgres";
 import {prepare,type InputRow} from "../imports/batch.ts";
@@ -7,7 +7,7 @@ import type {Profile} from "../imports/models.ts";
 import {manualPrefix,automaticPrefix} from "./spend-rules.ts";
 
 type Tx=TransactionSql;
-type Table="classification_rules"|"families"|"categories"|"subcategories"|"supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
+type Table="group_destinations"|"classification_rules"|"families"|"categories"|"subcategories"|"supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
 type Values=Record<string,string|number|boolean|null|Record<string,string>>;
 type Mutation={table:Table;id:string;before:string|null;values:Values};
 type Event={id:string;table:Table;before:string|null;after:string};
@@ -35,7 +35,7 @@ const columns:Partial<Record<Table,string[]>>={
 async function execute(tx:Tx,org:string,changes:Mutation[]){
   const events:Event[]=[];
   // Parent rows must exist before children, even when discovered later in the file.
-  const order:Table[]=["sites","families","categories","subcategories","items","suppliers","erp_links","supplier_erp","purchase_orders","purchase_order_lines","open_positions","goods_receipts","classification_rules"];
+  const order:Table[]=["sites","families","categories","subcategories","group_destinations","items","suppliers","erp_links","supplier_erp","purchase_orders","purchase_order_lines","open_positions","goods_receipts","classification_rules"];
   for(const table of order){
     const target=tx("peran."+table);
     for(const updating of [false,true]){
@@ -77,6 +77,11 @@ async function undo(tx:Tx,org:string,user:string,id:string){
   for(const table of [...new Set(events.map(e=>e.table))].reverse()){
     const target=tx("peran."+table);
     const all=events.filter(e=>e.table===table);
+    if(table==="subcategories"){
+      const ids=all.filter(e=>!e.before).map(e=>e.id);
+      if((await tx`select 1 from peran.group_destinations where organization_id=${org} and curated and subcategory_id=any(${ids}::uuid[]) limit 1`).length)invalid("linked");
+      await tx`delete from peran.group_destinations where organization_id=${org} and not curated and subcategory_id=any(${ids}::uuid[])`;
+    }
     if(table==="items"||table==="suppliers"){
       const fav=table==="items"?tx`peran.favorite_items`:tx`peran.favorite_suppliers`;
       if((await tx`select 1 from ${fav} where organization_id=${org}
@@ -105,6 +110,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     and active and role in ('admin','buyer') for share`;
   if(!member || org==="dd08d32b-78fb-4666-a68d-5b63a633c701") invalid("DENIED");
   if(request.undo || request.batch?.confirm){
+    await tx`select pg_advisory_xact_lock(hashtextextended('segments:' || ${org}::text,0))`;
     await tx`select id from peran.organizations where id=${org} for update`;
   }
   if(request.undo){
@@ -195,59 +201,14 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     if(note.kind==="same") note.kind="update";
     note.details=changed.map(field=>({field,before:prior?.[field]??null,after:v[field]??null}));
   }
-  const nodes=bootstrap || autoClassify ? await tx`
+  const nodes:{kind:string;id:string;parent:string|null;name:string;archived:boolean}[]=bootstrap || autoClassify ? await tx`
     select 'families' kind,id,null::uuid parent,name,archived from peran.families where organization_id=${org}
     union all select 'categories',id,family_id,name,archived from peran.categories where organization_id=${org}
     union all select 'subcategories',id,category_id,name,archived from peran.subcategories where organization_id=${org}` : [];
-  // Import journals retain the original identifiers even after a display name changes.
-  // Read only classification events from applied runs of this ERP in this organisation.
-  const origins=nodes.length ? await tx`
-    select e->>'id' id,(e->>'after')::jsonb->>'name' as original,
-      coalesce((e->>'after')::jsonb->>'family_id',(e->>'after')::jsonb->>'category_id') original_parent
-    from peran.import_journal j join peran.import_runs r
-      on r.organization_id=j.organization_id and r.id=j.run_id
-    cross join lateral jsonb_array_elements(j.changes) e
-    where j.organization_id=${org} and r.source_key=${source}
-      and r.status='applied' and j.reversed_at is null
-      and e->>'table' in ('families','categories','subcategories')
-      and e->>'before' is null` : [];
-  const originParent=new Map(origins.map(r=>[r.id,r.original_parent]));
-  const original=new Map(origins.map(r=>[r.id,r.original as string]));
-  const paths=new Map<string,string>();
-  const pathKey=(table:string,parent:string|null,name:string)=>
-    key(table,parent,table==="categories"?name.split(" · ")[0]:name);
-  const collisions=new Set<string>();
-  for(const node of nodes){
-    const name=original.get(node.id)??node.name;
-    const k=pathKey(node.kind,originParent.get(node.id)??node.parent,name);
-    if(paths.has(k))collisions.add(k);
-    paths.set(k,node.id);
-  }
-  const inactive=new Set(nodes.filter(r=>r.archived).map(r=>r.id));
+  const bindings=nodes.length?await tx<{group_code:string;subcategory_id:string}[]>`select group_code,subcategory_id from peran.group_destinations
+    where organization_id=${org} and source_key=${source}`:[];
   const created=new Map<string,string>();
-  const names=new Map(nodes.map(r=>[r.id,r.name as string]));
-  const repeatedGroups=new Set<string>();
-  function groupFor(v:typeof entries[number]["v"],n:number,labels?:string[]){
-    let parent:string|null=null;
-    if(v.materialGroup){
-      for(const [table,name] of [["families","ERP · "+source],["categories",v.materialGroup+ (v.groupName?" · "+v.groupName:"")],["subcategories",v.materialGroup]] as const){
-        const path=pathKey(table,parent,name);
-        if(collisions.has(path)){issue(n,"catalog");return null;}
-        if(name.length>200){issue(n,"catalog");return null;}
-        const values:Values={name};
-        if(table==="categories")values.family_id=parent;
-        if(table==="subcategories")values.category_id=parent;
-        if(!paths.has(path)) paths.set(path,create(table,values));
-        parent=paths.get(path)!;
-        if(!names.has(parent))names.set(parent,name);
-        if(table==="subcategories" && repeatsCategory(names.get(String(values.category_id))??"",names.get(parent)!))
-          repeatedGroups.add(v.materialGroup);
-        labels?.push(names.get(parent)!);
-        if(inactive.has(parent)){issue(n,"catalog");return null;}
-      }
-    }
-    return parent;
-  }
+  const {routes,repeatedGroups,groupFor}=groupRouting(source,nodes,bindings,create,issue);
   const existingRules=autoClassify ? await tx`
     select source_label from peran.classification_rules where organization_id=${org}
       and source_profile in (${manualPrefix+source},${automaticPrefix+source})` : [];
@@ -406,7 +367,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       and not (id=any(${inFile}::uuid[]))`:[];
   const classification=autoClassify?{groups,lines:groups.reduce((sum,g)=>sum+g.lines,0),
     outside:Number(outside?.lines??0),preserved,missing}:undefined;
-  const summary={repeatedGroups:[...repeatedGroups],classification,totals,newSite:site||multi?null:p.site,
+  const summary={routes:[...routes],repeatedGroups:[...repeatedGroups],classification,totals,newSite:site||multi?null:p.site,
     addedItems:made("items"),addedSuppliers:made("suppliers"),addedGroups:made("categories"),addedSites:made("sites"),
     sourceEuro:p.kind==="orders"&&entries.length&&entries.every(e=>e.v.eur!==undefined)?
       money(entries.reduce((n,e)=>n+(e.v.deleted?BigInt(0):micro(e.v.eur!)),BigInt(0))):null,
@@ -417,7 +378,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const fileHash=hash([p.site,p.kind,entries.map(e=>JSON.stringify(Object.entries(e.v).sort())).sort()]);
   // A rules-only run has its own journal entry. Never bypass file replay protection for order edits.
   const rulesOnly=groups.length>0 && changes.every(c=>
-    ["families","categories","subcategories","classification_rules"].includes(c.table));
+    ["families","categories","subcategories","group_destinations","classification_rules"].includes(c.table));
   const [parentRun]=rulesOnly?await tx`select id from peran.import_runs where organization_id=${org}
     and source_key=${source} and status='applied' order by created_at desc limit 1`:[];
   const fingerprint=rulesOnly?hash(["classification",fileHash,parentRun?.id,[...proposed.keys()].sort()]):fileHash;
@@ -431,7 +392,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const generated=new Map(changes.filter(c=>!c.before).map((c,i)=>[c.id,i]));
   const plan=changes.map(c=>[c.table,c.before,Object.entries(c.values).map(([field,x])=>
     [field,field.endsWith("_id")&&typeof x==="string"&&generated.has(x)?{created:generated.get(x)}:x])]);
-  const signature=hash([model.id,input.rows,input.choices,input.stamp,notes,totals,classification,plan]);
+  const signature=hash([model.id,input.rows,input.choices,input.stamp,notes,totals,classification,[...routes],plan]);
   const ready=!issues.length && altersData;
   if(!input.confirm) return {preview:{summary,duplicates,issues,notes:notes.slice(0,5000),truncated:notes.length>5000,suggestions,signature,ready}};
   if(!ready||signature!==input.confirm) invalid("stale");

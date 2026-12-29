@@ -49,6 +49,10 @@ function Totals({summary:s}:{summary:Simulation["summary"]}){
       <strong>{t(i?"spFlags":"spCatalog")}</strong>
       <div className="batch-totals">{group.map(k=>s[k]?<span key={k}>{t("sap_"+k)}<b>{volume(s[k])}</b></span>:null)}</div>
     </div>:null)}
+    {!!s.routes?.length&&<details className="batch-targets">
+      <summary>{t("groupLinks25")} · {volume(s.routes.length)}</summary>
+      {s.routes.map(([code,path])=><p key={code}><b>{code}</b> → {path}</p>)}
+    </details>}
     {!!s.repeatedGroups?.length && <details className="batch-targets">
       <summary>{t("repeatCode")} · {volume(s.repeatedGroups.length)}</summary>
       <p>{t("pathHelp")}</p>

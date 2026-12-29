@@ -10,7 +10,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { i18n, languages } from "./i18n";
 import {
   Settings,
-  CalendarDays, LoaderCircle, Power, RefreshCw, TriangleAlert, Star,
+  MapPin, CalendarDays, LoaderCircle, Power, RefreshCw, TriangleAlert, Star,
   CircleHelp,
   Sun,
   Moon,
@@ -31,6 +31,7 @@ import { DeskTools, StarButton } from "./DeskTools";
 import type { Focus } from "../db/purchasing";
 import { Workspace } from "./Workspace";
 import { AddFavorite, Display } from "./Personal";
+import {siteStorage,readSites,windowSite} from "./session-site";
 import {periodStorage,readPeriods,windowYear} from "./session-year";
 import { AuthLoader, AuthPanel, useAccount } from "./AuthPanel";
 import { useDemoSource } from "./DemoSource";
@@ -80,6 +81,14 @@ function App() {
   // Only an explicit desktop shortcut calls attention to a window.
   const [cue,signal] = useState<{key:WindowId;id:number}>();
   const [periods,setPeriods]=useState(readPeriods);
+  const [windowSites,setWindowSites]=useState(readSites);
+  function rememberSite(key:string,id?:string){
+    const next={...windowSites};
+    if(id)next[key]=id;
+    else delete next[key];
+    setWindowSites(next);
+    try{sessionStorage.setItem(siteStorage,JSON.stringify(next));}catch{}
+  }
   const currentYear=new Date().getFullYear();
   const periodScope=identity?.id+":"+workspace?.id+":";
   function rememberYear(key:string,year?:number){
@@ -90,7 +99,8 @@ function App() {
   const lastUser=useRef<string|undefined>(undefined);
   useEffect(()=>{
     if(lastUser.current&&!identity){
-      setPeriods({});
+      setPeriods({});setWindowSites({});
+      try{sessionStorage.removeItem(siteStorage);}catch{}
       try{sessionStorage.removeItem(periodStorage);}catch{}
     }
     lastUser.current=identity?.id;
@@ -239,6 +249,8 @@ function App() {
   }
   function duplicateDirectory(source:WindowId,kind:"item"|"supplier"|"spend"){
     const copy:WindowId=`${kind}:${++directorySequence.current[kind]}`;
+    rememberSite(periodScope+copy,windowSites[periodScope+source]);
+    rememberYear(periodScope+copy,windowYear(periods,periodScope+source,currentYear));
     desk.compare(source,copy);
     W(old=>[copy,...old]);
     if(!desk.floating)desk.main.current?.scrollTo(0,0);
@@ -414,6 +426,10 @@ function App() {
                 const target = links[id];
                 const win = desk.frame(id);
                 const periodKey=periodScope+id;
+                const sites=workspace?.plants??[];
+                const plant=windowSite(sites,windowSites,periodKey);
+                const siteName=(p:typeof sites[number])=>[p.code,p.name!==p.code?p.name:"",p.archived?t("batch_archived"):""].filter(Boolean).join(" · ");
+                const calendar=["spend","families","lineAnalysis","supplier","item","orders"].includes(k);
                 const period=windowYear(periods,periodKey,currentYear);
                 const toggleLabel = t(win.maximized ? "restore" : "maximize");
                 return (
@@ -453,7 +469,18 @@ function App() {
                       </div>}
                       {workspace&&(k==="spend"||k==="supplier"||k==="item"||k==="families")&&<div ref={bindTrail} className="spend-trail"/>}
                       {(!workspace||(k!=="spend"&&k!=="lineAnalysis"))&&<small>{workspace ? t(k==="orders"?"poBook": k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>}
-                      {workspace&&["spend","families","lineAnalysis","supplier","item"].includes(k)&&
+                      {workspace&&(calendar||k==="reviews")&&sites.length>0&&
+                        <label className="window-period window-site" title={t("plants")+" · "+(plant?siteName(plant):t("allPlants"))}
+                          onPointerDown={e=>{e.stopPropagation();desk.focus(id);}} onDoubleClick={e=>e.stopPropagation()}>
+                          <MapPin size={17}/>{plant&&<span>{plant.code}</span>}
+                          <select aria-label={t("plants")} value={plant?.id??""}
+                            onChange={e=>rememberSite(periodKey,e.target.value)}>
+                            <option value="">{t("allPlants")}</option>
+                            {sites.map(p=><option key={p.id} value={p.id}>{siteName(p)}</option>)}
+                          </select>
+                        </label>}
+                      {workspace&&k==="reviews"&&<div className="review-year-slot" ref={setSupplierBar}/>}
+                      {workspace&&calendar&&
                         <label className="window-period" title={t("year")+" · "+(period??t("allPeriods"))}
                           onPointerDown={e=>{e.stopPropagation();desk.focus(id);}} onDoubleClick={e=>e.stopPropagation()}>
                           <CalendarDays size={17}/>{period}
@@ -479,7 +506,12 @@ function App() {
                       </button>
                     </div>
                     <div className="content">
-                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,plants:workspace.plants,period,rememberYear:y=>rememberYear(periodKey,y),explore:ctx=>tools.explore({...ctx,year:period}),analyse:node=>{
+                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,plants:sites,plant:plant?.id,period,rememberYear:y=>rememberYear(periodKey,y),explore:ctx=>{
+                        rememberYear(periodScope+"orders",period);
+                        rememberSite(periodScope+"orders",ctx.plant??plant?.id);
+                        tools.explore(ctx);
+                      },analyse:node=>{
+                        rememberSite(periodScope+"lineAnalysis",plant?.id);
                         rememberYear(periodScope+"lineAnalysis",period);tools.analyse(node);
                       },supplierBar,comparison:id!==k,trail,target:target?.name,targetArchived:target?.archived}}>
                       <Workspace key={workspace.id+"-"+target?.id} lineContext={lineContext} orderContext={orderContext} data={workspace} panel={k} open={open}

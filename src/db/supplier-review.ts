@@ -4,7 +4,8 @@ export type Assessment = {turnover:string|null; currency:string; attraction:numb
 export type Insights = Awaited<ReturnType<typeof review>>;
 function invalid():never {throw Error("INVALID_SUPPLIER");}
 
-export async function review(tx:TransactionSql, org:string, code:string, year:number, change?:Assessment){
+export async function review(tx:TransactionSql, org:string, code:string, year:number, change?:Assessment,plant?:string){
+  if(plant!==undefined&&(typeof plant!=="string"||!plant||plant.length>40))invalid();
   if(typeof code!=="string" || !code || !Number.isInteger(year) || year<1900 || year>2200) invalid();
   const [s]=await tx`select id,archived from peran.suppliers where organization_id=${org} and code=${code}`;
   if(!s) throw Error("DENIED");
@@ -36,7 +37,7 @@ export async function review(tx:TransactionSql, org:string, code:string, year:nu
       select o.supplier_id=${s.id} own,o.currency,sum(l.net_amount) amount,count(*) n,
         case when count(l.erp_fields->>'eur')=count(*) then sum((l.erp_fields->>'eur')::numeric) end exported
       from peran.purchase_orders o join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
-      where o.organization_id=${org} and not l.is_deleted and o.ordered_on>=make_date(${year},1,1)
+      where o.organization_id=${org} and not l.is_deleted ${plant?tx`and l.site_id::text=${plant}`:tx``} and o.ordered_on>=make_date(${year},1,1)
         and o.ordered_on<make_date(${year+1},1,1) group by 1,2
     ), valued as (
       select own,n,case when currency=${target} then amount else
@@ -51,21 +52,22 @@ export async function review(tx:TransactionSql, org:string, code:string, year:nu
   const erp=await tx<Record<string,string|null>[]>`select e.source_key,e.external_code,s.code site,e.street,e.postcode,e.city,e.country,
     e.email,e.phone,e.vat,e.industry,e.terms,e.incoterm,e.observed_at::date::text observed
     from peran.supplier_erp e join peran.sites s on s.id=e.site_id and s.organization_id=e.organization_id
-    where e.organization_id=${org} and e.supplier_id=${s.id} order by e.source_key,s.code,e.external_code`;
+    where e.organization_id=${org} and e.supplier_id=${s.id} ${plant?tx`and e.site_id::text=${plant}`:tx``} order by e.source_key,s.code,e.external_code`;
   const years=await tx<{year:number}[]>`
     select distinct extract(year from ordered_on)::int as year from peran.purchase_orders
       where organization_id=${org} and supplier_id=${s.id}
     union select fiscal_year from peran.supplier_reviews where organization_id=${org} and supplier_id=${s.id}`;
   const [last]=await tx`select extract(year from max(o.ordered_on))::int as year from peran.purchase_orders o
     where o.organization_id=${org} and o.supplier_id=${s.id} and exists(select from peran.purchase_order_lines l
-      where l.organization_id=o.organization_id and l.order_id=o.id and not l.is_deleted)`;
+      where l.organization_id=o.organization_id and l.order_id=o.id and not l.is_deleted ${plant?tx`and l.site_id::text=${plant}`:tx``})`;
   return {assessment,stats,erp,latest:last.year as number|null,years:years.map(row=>row.year)};
 }
 
 export type ReviewRow={code:string;name:string;grades:string;previous:string|null};
 
 // No sales, contact details or inactive suppliers in the annual worklist.
-export async function reviewBoard(tx:TransactionSql,org:string,year:number){
+export async function reviewBoard(tx:TransactionSql,org:string,year:number,plant?:string){
+  if(plant!==undefined&&(typeof plant!=="string"||!plant||plant.length>40))invalid();
   if(!Number.isInteger(year)||year<1900||year>2200)invalid();
   const rows=await tx<ReviewRow[]>`
     select s.code,s.name,coalesce(r.grades,'------------') grades,p.grades previous
@@ -74,7 +76,12 @@ export async function reviewBoard(tx:TransactionSql,org:string,year:number){
       and r.supplier_id=s.id and r.fiscal_year=${year}
     left join peran.supplier_reviews p on p.organization_id=s.organization_id
       and p.supplier_id=s.id and p.fiscal_year=${year-1}
-    where s.organization_id=${org} and not s.archived order by s.name,s.code`;
+    where s.organization_id=${org} and not s.archived
+    ${plant?tx`and exists(select 1 from peran.purchase_orders o join peran.purchase_order_lines l
+      on l.organization_id=o.organization_id and l.order_id=o.id
+      where o.organization_id=s.organization_id and o.supplier_id=s.id and not l.is_deleted
+        and l.site_id::text=${plant} and o.ordered_on>=make_date(${year},1,1) and o.ordered_on<make_date(${year+1},1,1))`:tx``}
+    order by s.name,s.code`;
   const years=await tx<{year:number}[]>`
     select distinct fiscal_year as year from peran.supplier_reviews where organization_id=${org}
     union select distinct extract(year from ordered_on)::int from peran.purchase_orders where organization_id=${org}`;

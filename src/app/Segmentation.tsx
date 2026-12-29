@@ -1,3 +1,4 @@
+import {GroupDestinations} from "./GroupDestinations";
 import {FamilyTree} from "./FamilyTree";
 import {Network} from "lucide-react";
 import {WindowTrail} from "./WindowTrail";
@@ -21,7 +22,9 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
   const {analyse,currency,list,trail:bar,organization,expectedUser,explore,classifyPending} = useContext(DeskTools);
   const [tree,toggleTree]=useState(false);
   const [target,move]=useState("");
-  const [rules,showRules]=useState(false);
+  const [tab,setTab]=useState("catalog");
+  const rules=tab==="rules";
+  const showRules=(on:boolean)=>setTab(on?"rules":"catalog");
   const pending=unclassifiedLines(nodes,activeLines);
   const {t,i18n} = useTranslation();
   const [path,go] = useState<string[]>(()=>{
@@ -80,9 +83,13 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
         navigate(n.parent?[n.parent,n.id]:[n.id]);
       }}/>}
     <div className="family-tabs">
-    <button aria-pressed={!rules} onClick={()=>showRules(false)}>{t("catalogLabel")}</button>
+    <button aria-pressed={tab==="catalog"} onClick={()=>showRules(false)}>{t("catalogLabel")}</button>
+    <button aria-pressed={tab==="groups"} disabled={busy||!!draft} onClick={()=>setTab("groups")}>{t("groupLinks25")}</button>
     <button aria-pressed={rules} disabled={busy||!!draft} onClick={()=>showRules(true)}>{t("classificationTab")} ({pending})</button>
   </div></>;
+  if(tab==="groups")return <section className="segments">
+    {tabs}<GroupDestinations organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>
+  </section>;
   if(rules)return <section className="segments">
     {tabs}
     <div className="pp-pending">
@@ -95,6 +102,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
   return <section className="segments">
     {bar?createPortal(crumbs,bar):crumbs}
     {tabs}
+    <small>{t("catalogGuide25")}</small>
     <div className="segment-summary">
       {!depth&&<span>{t("categories23")} <b>{nodes.filter(n=>n.level==="category"&&n.archived===archived).length}</b></span>}
       <span>{t(labels[depth])} <b>{activeRows.length}</b></span>

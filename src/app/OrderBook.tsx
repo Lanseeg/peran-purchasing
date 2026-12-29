@@ -7,7 +7,7 @@ import { ItemMatch } from "./ItemMatch";
 import type { Focus } from "../db/purchasing";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ChevronLeft, ChevronRight, Search, CalendarDays, Coins, Tags, PackageCheck, Link2, RotateCcw } from "lucide-react";
+import { ChevronLeft, ChevronRight, Search, Coins, Tags, PackageCheck, Link2, RotateCcw } from "lucide-react";
 import type { OrderBook as Report, OrderFilter } from "../db/order-book";
 
 type Book=Omit<Report,"rows">&{rows:Report["rows"][number][]};
@@ -33,14 +33,18 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
     const digits = fraction.replace(/0+$/,"").padEnd(min,"0");
     return whole.replace(/\B(?=(\d{3})+(?!\d))/g,fr?"\u202f":",") + (digits ? (fr?",":".")+digits : "");
   }
-  async function load(filter:OrderFilter,sample=demo,append=false) {
-    if (busy) return;
+  const controller=useRef<AbortController|null>(null);
+  async function load(filter:OrderFilter,sample=demo,append=false,replace=false) {
+    if (busy&&!replace) return;
+    controller.current?.abort();
+    const request=controller.current=new AbortController();
     lock(true);fail("");
     try {
       const response = await fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
         body:JSON.stringify({action:"orders",organization,expectedUser,demo:sample,filter:{...filter,withoutItem,plant,family,category,sub,valuation:basis==="budget"?"budget":"erp"},focus}),
-        signal:AbortSignal.timeout(20000)});
+        signal:AbortSignal.any([request.signal,AbortSignal.timeout(20000)])});
       const result = await response.json();
+      if(request.signal.aborted)return;
       if (!response.ok || !result.book) throw Error();
       const next:Book=result.book;
       if(append&&book&&(next.lines!==book.lines||next.erp!==book.erp||next.base!==book.base||next.canConvert!==book.canConvert)){setBook(undefined);fail("orgUnavailable");return;}
@@ -50,15 +54,18 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
         next.rows=[...book.rows,...next.rows.filter(r=>!seen.has(r.id))];
       }else type(next.filter.query);
       setBook(next);select(sample);
-    } catch { warn(true);if(!append)setBook(undefined);fail("orgUnavailable"); }
-    finally { lock(false); }
+    } catch { if(request.signal.aborted)return;warn(true);if(!append)setBook(undefined);fail("orgUnavailable"); }
+    finally { if(!request.signal.aborted)lock(false); }
   }
-  const started = useRef(false);
   useEffect(()=>{
-    if (started.current) return;
-    started.current=true;
-    void load(start,initial);
-  },[]);
+    // Site and year belong to the window. Keep the user's other search criteria.
+    const previous=book?.filter.order?back:book?.filter;
+    const next=previous?{...previous,year:start.year,page:1,order:undefined,department:undefined}:start;
+    remember(undefined);setBook(undefined);
+    void load(next,demo,false,true);
+    return ()=>controller.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  },[plant,start.year]);
   function change(values:Partial<OrderFilter>) {
     if (book) void load({...book.filter,page:1,query,...values});
   }
@@ -86,7 +93,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
       </section>);
   }
   return <section className="workspace order-book" aria-busy={busy}>
-    {!order&&(focus||withoutItem||plant||family||category||sub||context.currency)&&<div className="order-context"><strong>{label||(focus&&t(focus.kind)+" \u00b7 "+focus.code)}</strong>
+    {!order&&(focus||withoutItem||family||category||sub||context.currency)&&<div className="order-context"><strong>{label||(focus&&t(focus.kind)+" \u00b7 "+focus.code)}</strong>
       <button disabled={busy} onClick={()=>tools.explore({})}><RotateCcw size={15}/>{t("allOrders18")}</button></div>}
     {!book && !busy && !issue && <p>{t("poPick")}</p>}
     {issue && <button disabled={busy} role="alert" onClick={()=>load(book?{...book.filter,page:1}:start)}>{t(issue)} · {t("refreshData")}</button>}
@@ -114,9 +121,6 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
           <button disabled={busy} aria-label={t("search")}><Search size={16}/></button>
         </form>
         <div className="po-tools">
-          <label><CalendarDays/><select aria-label={t("all")} disabled={busy} value={book.filter.year} onChange={e=>{tools.rememberYear?.(Number(e.target.value)||undefined);change({year:e.target.value});}}>
-            <option value="">{t("poYearsShort")}</option>{[...new Set([...book.years,...(book.filter.year?[Number(book.filter.year)]:[])])].map(y=><option key={y}>{y}</option>)}
-          </select></label>
           <label><Coins/><select aria-label={t("rateCurrency")} disabled={busy} value={book.filter.currency} onChange={e=>change({currency:e.target.value})}>
             <option value="">{t("poFxShort")}</option>{book.currencies.map(c=><option key={c}>{c}</option>)}
           </select></label>
@@ -134,7 +138,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
           onChange={e=>change({status:e.target.value as OrderFilter["status"]})}>
           {["all","missing","unlinked"].map(k=><option key={k} value={k}>{t(k==="all"?"poActiveShort":"po_"+k)}</option>)}
         </select></label>
-        <button title={t("poReset")} aria-label={t("poReset")} disabled={busy} onClick={()=>load({...empty,scenario})}><RotateCcw size={16}/></button>
+        <button title={t("poReset")} aria-label={t("poReset")} disabled={busy} onClick={()=>load({...empty,year:start.year,scenario})}><RotateCcw size={16}/></button>
         </div>
       </>}
       <div className="po-summary">
