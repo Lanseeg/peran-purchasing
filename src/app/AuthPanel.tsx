@@ -1,4 +1,6 @@
 "use client";
+import dynamic from "next/dynamic";
+const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
 import {Building2,SlidersHorizontal,Coins,ShieldCheck} from "lucide-react";
 import {ResetData} from "./ResetData";
 import {Loading} from "./Loading";
@@ -129,12 +131,13 @@ export function AuthLoader(){
   return <Loading compact label={t("authWait")}/>;
 }
 
-export function AuthPanel({session,children}:{session:ReturnType<typeof useAccount>;children?:React.ReactNode}) {
+export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;session:ReturnType<typeof useAccount>;children?:React.ReactNode}) {
   const { t } = useTranslation();
   const {account, selected, request, issue, busy} = session;
-  const [tab,selectTab]=useState("teamTitle");
+  const [tab,selectTab]=useState("personalSettings");
+  const [access,expand]=useState(false);
   const admin=selected?.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701";
-  const tabs=[["teamTitle",Building2],["personalSettings",SlidersHorizontal],["moneyTab",Coins],["dataSecurity",ShieldCheck]] as const;
+  const tabs=[["personalSettings",SlidersHorizontal],["teamTitle",Building2],["moneyTab",Coins],["dataSecurity",ShieldCheck]] as const;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -147,13 +150,14 @@ export function AuthPanel({session,children}:{session:ReturnType<typeof useAccou
     <div className="auth-panel">
       {account ? <>
         {selected ? <div className="pp-settings">
-          <div className="pp-profile">
+          <div className="pp-profile" role="button" tabIndex={0} aria-expanded={access} onClick={()=>expand(!access)} onKeyDown={e=>{if(["Enter"," "].includes(e.key)){e.preventDefault();expand(!access);}}}>
           <h3>{t("teamYou")}</h3>
           <strong role="status">{account.email}</strong>
           <small>{t("activeOrgs")} · {account.organizations.length}</small>
           <strong>{selected.name}</strong>
           <strong className="account-role">{t("role_" + selected.role)}</strong>
           </div>
+          {access&&<DirectoryChart root={{name:account.email??t("teamYou"),children:account.organizations.map(o=>({name:o.name,children:[{name:t("role_"+o.role)}]}))}}/>}
           <div className="settings-tabs">
             {tabs.map(([id,Icon])=><button type="button" key={id} aria-pressed={tab===id}
               onClick={()=>selectTab(id)}><Icon size={17}/>{t(id)}</button>)}
@@ -163,6 +167,7 @@ export function AuthPanel({session,children}:{session:ReturnType<typeof useAccou
               refresh={id=>session.switchOrg(id??selected.id)}/></div>:
             <div className="pp-preferences">{account.organizations.map(o=><strong key={o.id}>{o.name} · {t("role_"+o.role)}</strong>)}</div>)}
           <div hidden={tab!=="personalSettings"}><div className="pp-preferences">
+            {arrange}
             <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
               personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
             {session.saved && <small role="status">{t("savedPersonal")}</small>}

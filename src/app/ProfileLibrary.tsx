@@ -12,7 +12,8 @@ type Props={file?:File;pick:()=>void;refresh:()=>void;organization:string;user:s
 const key=(p:Profile)=>JSON.stringify([p.site,p.source,p.kind,p.variant.toUpperCase()]);
 export function ProfileLibrary(props:Props){
   const {t,i18n}=useTranslation();
-  const [library,set]=useState<{history:Revision[];writable:boolean}>();
+  const [library,set]=useState<{history:Revision[];sites:{code:string;name:string}[];writable:boolean}>();
+  const [ids,choose]=useState<string[]>([]);
   const [draft,stage]=useState<Draft>();
   const [tab,go]=useState("file");
   const [error,fail]=useState("");
@@ -28,7 +29,7 @@ export function ProfileLibrary(props:Props){
       const data=await r.json();
       if(signal?.aborted) return false;
 
-      set(data);return true;
+      set(data);choose([]);return true;
     } catch(e) {
       if(!signal?.aborted) fail(e instanceof Error && ["libConflict","libInvalid"].includes(e.message)?e.message:"libError");
       return false;
@@ -46,12 +47,20 @@ export function ProfileLibrary(props:Props){
     groups.get(key(p))!.push(p);
   }
   const heads=[...groups.values()].map(g=>g[0]);
+  const shown=heads.filter(p=>p.archived===(tab==="archived"));
+  function bulk(op:"archive"|"restore"|"delete"|"rename"){
+    const current=shown.find(p=>ids.includes(p.id));
+    if(!current||busy)return;
+    const name=op==="rename"?window.prompt(t("spRename"),current.variant)?.trim():undefined;
+    if(op==="rename"?!name:!window.confirm(t(op==="delete"?"deleteModels":op==="restore"?"libRestore":"libArchive")+" ("+ids.length+") ?"))return;
+    void request({action:"bulk",op,ids,name}).then(ok=>{if(ok&&draft&&heads.some(h=>ids.includes(h.id)&&key(h)===key(draft.profile)))stage(undefined);});
+  }
   const active=heads.find(p=>draft && key(p)===key(draft.profile) && !p.archived);
   const access={organization:props.organization,user:props.user,refresh:props.refresh};
   return <>
     <div className="import-tabs">
-      {["file","models",...(remote&&library?.writable?["history"]:[])].map(k=>
-        <button key={k} aria-pressed={tab===k} disabled={busy} onClick={()=>go(k)}>{t("batch_"+k)}</button>)}
+      {["file","models",...(remote&&library?.writable?["archived","history"]:[])].map(k=>
+        <button key={k} aria-pressed={tab===k} disabled={busy} onClick={()=>{choose([]);go(k);}}>{t("batch_"+k)}</button>)}
     </div>
     {tab==="file" && !draft && <ImportHelp/>}
     {tab==="history" && <ImportHistory {...access}/>}
@@ -64,27 +73,30 @@ export function ProfileLibrary(props:Props){
     {tab==="file" && <button className="center-drop" onClick={props.pick}>{t(props.file?"batch_replace":"batch_pick")} · CSV / XLSX</button>}
     {error && <p role="alert">{t(error)} <button onClick={()=>request()}>{t("libReload")}</button></p>}
     {busy && <Loading compact label={t("authWait")}/>}
-    {tab==="models" && library?.writable && <details open className="profile-history">
-      <summary>{t("libTitle")} · {heads.length}</summary>
-      {!heads.length && <p>{t("libEmpty")}</p>}
-      {heads.map(p=><details key={key(p)}>
+    {(tab==="models"||tab==="archived") && library?.writable && <section className="profile-history">
+      <div className="model-actions">
+        <label><input type="checkbox" checked={!!shown.length&&ids.length===shown.length} disabled={busy||!shown.length}
+          onChange={e=>choose(e.target.checked?shown.map(p=>p.id):[])}/>{ids.length} / {shown.length}</label>
+        <button disabled={busy||!ids.length} onClick={()=>bulk(tab==="models"?"archive":"restore")}>{t(tab==="models"?"libArchive":"libRestore")}</button>
+        {tab==="models"?<button disabled={busy||ids.length!==1} onClick={()=>bulk("rename")}>{t("spRename")}</button>:
+          <button disabled={busy||!ids.length} onClick={()=>bulk("delete")}>{t("deleteModels")}</button>}
+      </div>
+      {!shown.length && <p>{t("libEmpty")}</p>}
+      {shown.map(p=><div className="model-line" key={p.id}><input type="checkbox" disabled={busy} aria-label={p.variant+" "+p.site} checked={ids.includes(p.id)}
+        onChange={e=>choose(e.target.checked?[...ids,p.id]:ids.filter(id=>id!==p.id))}/><details>
         <summary>{p.site} · {p.source} · {p.variant} · {t("doc_"+p.kind)} · v{p.version} {p.archived&&t("libArchived")}</summary>
         {groups.get(key(p))!.map(v=><details key={v.version}>
           <summary>v{v.version} · {new Date(v.date).toLocaleString(i18n.language)} {v.archived&&t("libArchived")}</summary>
           <small>{t("erpHeader")} {v.header} · {t(v.formats.decimal?"fmt_"+v.formats.decimal:"fmtNeutral")} · {t(v.formats.calendar?"fmt_"+v.formats.calendar:"fmtNeutral")}</small>
           {v.headers.map((h,i)=><div key={i}>{h} → {t(v.map[i]==="ignore"?"erpIgnore":"field_"+v.map[i])}</div>)}
         </details>)}
-        {library.writable && <button disabled={busy} onClick={()=>{
-          if(window.confirm(t(p.archived?"libRestore":"libArchive")+" · "+p.variant+" ?"))
-            void request({action:p.archived?"restore":"archive",profile:{...p,version:p.version+1}});
-        }}>{t(p.archived?"libRestore":"libArchive")}</button>}
-      </details>)}
-    </details>}
+      </details></div>)}
+    </section>}
     <div hidden={tab!=="file"}>
       {draft?<BatchReview {...access} back={()=>stage(undefined)} draft={draft} id={active?.id}/>:
         props.file && (!remote||library) && <ImportDesk {...props} file={props.file}
         key={remote?library?.history.map(p=>p.date).join():0}
-        remote={remote} writable={library?.writable??true} busy={busy}
+        sites={library?.sites??[]} remote={remote} writable={library?.writable??true} busy={busy}
         profiles={remote?heads.filter(p=>!p.archived):props.profiles}
         archived={heads.filter(p=>p.archived)}
         save={async d=>{

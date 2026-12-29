@@ -6,7 +6,7 @@ import {suggestMapping,mapped,splitReference,fields,required,identify,reconcile,
 import {interpretation,type Scan,type Layout} from "../imports/formats";
 import type {Preview} from "../imports/reader.worker";
 
-type Props={file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(d:Draft)=>Promise<boolean>;legacy:()=>void};
+type Props={sites:{code:string;name:string}[];file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(d:Draft)=>Promise<boolean>;legacy:()=>void};
 export function ImportDesk(props:Props) {
   const {t}=useTranslation();
   const [step,go]=useState(0);
@@ -56,7 +56,7 @@ export function ImportDesk(props:Props) {
 }
 const kinds=Object.keys(required) as Kind[];
 const clean=(s:string)=>s.trim().toUpperCase();
-function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan & {examples:string[][]}}}) {
+function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan & {examples:string[][]}}}) {
   const {t,i18n}=useTranslation();
   const locale=i18n.language.startsWith("fr")?"fr-FR":"en-US";
   const day=new Intl.DateTimeFormat(locale,{dateStyle:"long",timeZone:"UTC"});
@@ -151,6 +151,12 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       {!!diff.removed.length && <p>− {diff.removed.join(", ")}</p>}
     </aside>}
     <div className="model-grid">
+      {remote&&<label>{t("plantChoice")}<select disabled={!!current} value={site==="*"||sites.some(s=>s.code===site)?site:""}
+        onChange={e=>plant(e.target.value)}>
+        <option value="">{t("plantNew")}</option>
+        {kind==="orders"&&<option value="*">{t("plantAuto")}</option>}
+        {sites.map(s=><option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}
+      </select><small>{t("plantHint")}</small></label>}
       <label>{t("erpSite")}<input disabled={!!current} value={site} placeholder={suggestedSite||"B2"} maxLength={60} onChange={e=>plant(e.target.value)}/></label>
       <label>{t("erpSource")}<input disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/></label>
       <label>{t("erpDoc")}<select disabled={!!current} value={kind} onChange={e=>report(e.target.value as Kind)}>

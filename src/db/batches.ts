@@ -197,7 +197,8 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   // Import journals retain the original identifiers even after a display name changes.
   // Read only classification events from applied runs of this ERP in this organisation.
   const origins=nodes.length ? await tx`
-    select e->>'id' id,(e->>'after')::jsonb->>'name' as original
+    select e->>'id' id,(e->>'after')::jsonb->>'name' as original,
+      coalesce((e->>'after')::jsonb->>'family_id',(e->>'after')::jsonb->>'category_id') original_parent
     from peran.import_journal j join peran.import_runs r
       on r.organization_id=j.organization_id and r.id=j.run_id
     cross join lateral jsonb_array_elements(j.changes) e
@@ -205,6 +206,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       and r.status='applied' and j.reversed_at is null
       and e->>'table' in ('families','categories','subcategories')
       and e->>'before' is null` : [];
+  const originParent=new Map(origins.map(r=>[r.id,r.original_parent]));
   const original=new Map(origins.map(r=>[r.id,r.original as string]));
   const paths=new Map<string,string>();
   const pathKey=(table:string,parent:string|null,name:string)=>
@@ -212,7 +214,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const collisions=new Set<string>();
   for(const node of nodes){
     const name=original.get(node.id)??node.name;
-    const k=pathKey(node.kind,node.parent,name);
+    const k=pathKey(node.kind,originParent.get(node.id)??node.parent,name);
     if(paths.has(k))collisions.add(k);
     paths.set(k,node.id);
   }

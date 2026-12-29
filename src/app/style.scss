@@ -1662,3 +1662,21 @@ article.families > .bar .spend-trail:not(:empty) {
   summary:hover, &[open] summary {color:var(--orange);}
   div {padding:4px 0;border-bottom:1px solid var(--border);user-select:text;}
 }
+
+.shell {
+  .pp-profile[role=button] {cursor:pointer; border:1px solid var(--border);}
+  .pp-profile[role=button]:hover {border-color:var(--orange);}
+  .pp-team .plant-editor {grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));}
+  .plant-editor :is(.wide, fieldset, button.primary) {grid-column:1/-1;min-width:0;}
+  .plant-editor fieldset label,.model-actions label {display:flex;align-items:center;gap:8px;}
+  .model-actions,.model-line {display:flex;align-items:flex-start;gap:8px;padding:8px;border-bottom:1px solid var(--border);}
+  .model-actions {flex-wrap:wrap;align-items:center;}
+  .model-line details {flex:1;min-width:0;overflow-wrap:anywhere;}
+  :is(.plant-editor,.model-actions,.model-line) input[type=checkbox] {width:18px;height:18px;flex:none;accent-color:var(--orange);}
+  .lot-success {padding:14px;border:1px solid currentColor;border-radius:10px;color:#8ae8b9;background:#123d32;font-weight:650;}
+  &.light .lot-success {color:#075539;background:#def6e9;}
+  @media (prefers-reduced-motion:no-preference) {
+    .lot-success {animation:lot-confirm .38s ease-out;}
+  }
+}
+@keyframes lot-confirm {from {opacity:0;transform:translateY(7px)}}

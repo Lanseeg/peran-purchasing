@@ -4,7 +4,7 @@ import type { TransactionSql } from "postgres";
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
 export type Slice = {year?:number;timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
-type Row = {vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
+type Row = {sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
 
@@ -45,7 +45,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     field==="description"?tx`l.description`:tx`l.erp_fields->>${field}::text`;
   const cte=tx`
     with base as (
-      select ${node},s.id vendor_id,i.id material_id,f.id family_id,c.id spend_category,
+      select ${node},l.site_id,s.id vendor_id,i.id material_id,f.id family_id,c.id spend_category,
         ${drill?tx`${dim} dimension,l.source_key src,s.code vendor_code,s.archived vendor_archived,l.id line_id,l.line_no,o.order_number,s.name vendor,
           l.description,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
         ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
@@ -87,7 +87,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       ${slice.withoutItem===true?tx`where material_id is null`:tx``}
     )`;
   const rows=await tx<Row[]>`${cte}
-    select count(distinct vendor_id)::int vendors,count(distinct material_id)::int items,count(distinct family_id)::int families,
+    select count(distinct site_id)::int sites,count(distinct vendor_id)::int vendors,count(distinct material_id)::int items,count(distinct family_id)::int families,
       ${slice.summaryOnly===true?tx`'total'::text as id,''::text as name,''::text as code`:tx`
       case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
       coalesce(name,'') as name,coalesce(code,'') as code`},iso as currency,

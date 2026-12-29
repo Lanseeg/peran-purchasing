@@ -65,7 +65,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const preference="peran.spend.analysis.v1."+expectedUser+"."+organization;
   const [initial]=useState(()=>focus||pending||!expectedUser?"home":readAnalysis(preference));
   const amountPosition=useRef(0),ordersPosition=useRef(0),linesPosition=useRef(0);
-  const vendorPosition=useRef(0),itemPosition=useRef(0),familyPosition=useRef(0);
+  const vendorPosition=useRef(0),itemPosition=useRef(0),familyPosition=useRef(0),sitePosition=useRef(0);
   const [steps,navigate] = useState<Step[]>(()=>pending?[{label:t("unclassified"),slice:{category:"none"}}]:[]);
   const [splitTime,splitCategories]=useState(false);
   const [timeChart,setTimeChart]=useState<"combined"|"bars"|"line">("combined");
@@ -87,7 +87,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [unit,chooseUnit]=useState("");
   const [byQty,setQty]=useState(false);
   const [abc,chartABC]=useState(initial==="abc");
-  const [tab,view]=useState<"home"|"erp"|"kr"|"compare"|"ppv">(initial==="monthly"||initial==="annual"||initial==="abc"?"home":initial);
+  const [tab,view]=useState<"home"|"erp"|"kr"|"compare"|"ppv"|"sites">(initial==="monthly"||initial==="annual"||initial==="abc"?"home":initial);
   const [details,inspect]=useState(pending);
   const [retry,reload] = useState(0);
   const [failed,fail] = useState(false);
@@ -233,7 +233,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           {t(period==="monthly"?"monthlySpend":"annualSpend")}
         </button>)}
       {(abc||(!focus&&home)||enough>1)&&<button className="abc-toggle" aria-pressed={abc} onClick={()=>analysis("abc")}>Pareto ABC</button>}
-      {!focus&&<><button aria-pressed={tab==="erp"} onClick={()=>analysis("erp")}>{t("erpAnalysis")}</button>
+      {!focus&&<><button aria-pressed={tab==="sites"} onClick={()=>analysis("sites")}>{t("plants")}</button>
+        <button aria-pressed={tab==="erp"} onClick={()=>analysis("erp")}>{t("erpAnalysis")}</button>
         <button aria-pressed={tab==="kr"} onClick={()=>analysis("kr")}>{t("krTitle")}</button>
         <button aria-pressed={tab==="compare"} onClick={()=>analysis("compare")}>{t("bcTitle")}</button>
         <button aria-pressed={tab==="ppv"} onClick={()=>analysis("ppv")}>PPV</button></>}
@@ -254,7 +255,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
   const families=nodes.filter(n=>n.level==="family"&&(!n.archived||n.lines));
   const rail=(plots?:React.ReactNode,mode?:PlotMode)=><div className="sp-rail">
-    <SpendMenu icon={Layers3} label={t("spAnalysis")+" \u00b7 "+(activePeriod?t(activePeriod==="annual"?"annualSpend":"monthlySpend"):abc?"Pareto ABC":tab==="ppv"?"PPV":t(({home:"spHome",kr:"krTitle",compare:"bcTitle",erp:"erpAnalysis"} as const)[tab]))}>
+    <SpendMenu icon={Layers3} label={t("spAnalysis")+" \u00b7 "+(activePeriod?t(activePeriod==="annual"?"annualSpend":"monthlySpend"):abc?"Pareto ABC":tab==="ppv"?"PPV":t(({home:"spHome",kr:"krTitle",compare:"bcTitle",erp:"erpAnalysis",sites:"plants"} as const)[tab]))}>
       {analyses}
     </SpendMenu>
     {activePeriod?<SpendMenu icon={timeStyle==="combined"?ChartNoAxesCombined:timeStyle==="line"?ChartLine:ChartColumn}
@@ -280,7 +281,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <button aria-pressed={!splitTime} onClick={()=>splitCategories(false)}>{t("timeTotal")}</button>
       <button aria-pressed={splitTime} onClick={()=>splitCategories(true)}>{t("timeByCategory")}</button>
     </div>}
-    {!qty&&tab!=="erp"&&tab!=="ppv"&&<SpendMenu icon={EllipsisVertical} label={t("spBasis")+" "+basisName}>
+    {!qty&&tab!=="erp"&&tab!=="sites"&&tab!=="ppv"&&<SpendMenu icon={EllipsisVertical} label={t("spBasis")+" "+basisName}>
       {(["erp","budget","native"] as const).map(key=><button key={key} aria-pressed={basis===key}
         onClick={()=>changeBasis(key)}>
         {key==="erp"?t("spERP"):key==="native"?t("spRaw"):currency+" \u00b7 "+t("spBudget")}
@@ -293,7 +294,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     <div className={plot?"sp-visual":"sp-inline"}>{rail(plots,mode)}{plot}</div>;
   const controls=(plots?:React.ReactNode)=>focus?<div className="pp-controls">
     {analyses}
-    {!qty&&tab!=="erp"&&tab!=="ppv"&&<div className="spend-basis">
+    {!qty&&tab!=="erp"&&tab!=="sites"&&tab!=="ppv"&&<div className="spend-basis">
       <label title={t("spBasis")}>
         <Coins size={16} aria-hidden/>
         <select aria-label={t("spBasis")} value={basis} onChange={e=>changeBasis(e.target.value as typeof basis)}>
@@ -315,7 +316,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {rail()}
     </div>}
     <div key={tab} className="pp-stage">
-    {tab==="ppv"?<PriceMonitor key={period} period={period}/>:tab==="erp"?<ErpReport period={period} inline organization={organization} expectedUser={expectedUser} update={update}/>:
+    {tab==="ppv"?<PriceMonitor key={period} period={period}/>:tab==="erp"||tab==="sites"?<ErpReport sites={tab==="sites"} period={period} inline organization={organization} expectedUser={expectedUser} update={update}/>:
      (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
      tab==="compare"?<SupplierComparison period={period} organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
        erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
@@ -368,10 +369,11 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <AnimatedNumber position={amountPosition} value={Number(total.amount)} format={v=>amount(String(v),total.currency)}/><span className="pp-unit">{percent?total.currency:"%"}</span>
           </button>
           <small><AnimatedNumber position={ordersPosition} value={total.orders} format={n=>t("historyOrders",{count:Math.round(n)})}/> · <AnimatedNumber position={linesPosition} value={total.lines} format={n=>t("historyLines",{count:Math.round(n)})}/></small>
-          {!loaded.home&&<div className="pp-counts">
+          <div className="pp-counts">
             <span>{t("supplier")} <b><AnimatedNumber position={vendorPosition} value={total.vendors} format={n=>String(Math.round(n))}/></b></span><span>{t("item")} <b><AnimatedNumber position={itemPosition} value={total.items} format={n=>String(Math.round(n))}/></b></span>
             <span>{t("families")} <b><AnimatedNumber position={familyPosition} value={total.families} format={n=>String(Math.round(n))}/></b></span>
-          </div>}
+            <span>{t("plants")} <b><AnimatedNumber position={sitePosition} value={total.sites} format={n=>String(Math.round(n))}/></b></span>
+          </div>
           </div></div>
           {focus?controls(plots):<div className="sp-axes">{axes}</div>}
           </div>

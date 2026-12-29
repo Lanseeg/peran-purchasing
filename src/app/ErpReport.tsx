@@ -6,7 +6,7 @@ import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {dimensions} from "../imports/models";
 import type {Dimension,breakdown} from "../db/erp-breakdown";
-type Props={period?:number;inline?:boolean;organization:string;expectedUser:string;update?:object};
+type Props={sites?:boolean;period?:number;inline?:boolean;organization:string;expectedUser:string;update?:object};
 
 export function ErpReport(props:Props){
   const {t}=useTranslation();
@@ -16,9 +16,9 @@ export function ErpReport(props:Props){
     <summary>{t("erpAnalysis")}</summary>{open&&<Groups {...props}/>}
   </details>;
 }
-function Groups({inline,period,organization,expectedUser,update}:Props){
+function Groups({sites,inline,period,organization,expectedUser,update}:Props){
   const {t,i18n}=useTranslation();
-  const [field,select]=useState<Dimension>("docType");
+  const [field,select]=useState<Dimension>(sites?"site":"docType");
   const [localYear,pick]=useState<number|null>(null);
   const year=inline?period??null:localYear;
   const [query,search]=useState("");
@@ -48,20 +48,20 @@ function Groups({inline,period,organization,expectedUser,update}:Props){
   const amount=(x:number)=>x.toLocaleString(i18n.language,{minimumFractionDigits:2,maximumFractionDigits:6});
   return <>
     <div className="erp-summary">
-      <select aria-label={t("erpAnalysis")} value={field} onChange={e=>{select(e.target.value as Dimension);search("");more(60);}}>
+      {sites?<strong>{t("plants")} · {period??t("allPeriods")}</strong>:<select aria-label={t("erpAnalysis")} value={field} onChange={e=>{select(e.target.value as Dimension);search("");more(60);}}>
         {dimensions.map(k=><option key={k} value={k}>{t("field_"+k)}</option>)}
-      </select>
+      </select>}
       {!inline&&<select aria-label={t("year")} value={year??""} onChange={e=>pick(e.target.value?+e.target.value:null)}>
         <option value="">{t("all")}</option>{(data?.years??(year?[year]:[])).map(y=><option key={y}>{y}</option>)}
       </select>}
       <input type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={e=>{search(e.target.value);more(60);}}/>
     </div>
-    <details className="pp-erp-guide"><summary>{t("lexTitle")}</summary><ErpGlossary/></details>
+    {!sites&&<details className="pp-erp-guide"><summary>{t("lexTitle")}</summary><ErpGlossary/></details>}
     {failed?<button onClick={()=>reload(v=>v+1)}>{t("orgUnavailable")} · {t("refreshData")}</button>:!data?<Loading/>:<>
       <small>{t("erpSourceTotals")}</small>
       <p><strong>{!rows.length?"—":rows.some(r=>r.eur===null)?t("erpPartial"):
         t("erpControl")+" · "+amount(rows.reduce((n,r)=>n+Number(r.eur),0))+" EUR"}</strong></p>
-      {distribution.length>1&&<Chart mode="bars" rows={distribution} title={t("field_"+field)+" · EUR"}
+      {distribution.length>(sites?0:1)&&<Chart mode="bars" rows={distribution} title={t("field_"+field)+" · EUR"}
         format={v=>amount(v)+" EUR"} visit={i=>{search(distribution[i].label);more(60);}}/>}
       <div className="erp-metrics">{rows.slice(0,count).map((r,i)=><div key={i}>
         <strong>{r.label||"—"}</strong><b>{amount(+r.amount)} {r.currency}</b>

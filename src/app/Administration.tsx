@@ -1,12 +1,17 @@
+import dynamic from "next/dynamic";
+const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
 import {Loading} from "./Loading";
 import {useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
-import {roles,type Member,type AdminChange} from "../db/administration";
+import {AddressLookup} from "./AddressLookup";
+import {siteFields,type Plant,roles,type Member,type AdminChange} from "../db/administration";
 
 type Props={organization:string;actor:string;busy:boolean;refresh:(id?:string)=>Promise<unknown>};
 export function Administration({organization,actor,busy,refresh}:Props){
   const {t}=useTranslation();
-  const [team,set]=useState<{name:string;members:Member[]}>();
+  const [team,set]=useState<{name:string;sites:Plant[];members:Member[]}>();
+  const [site,pick]=useState("");
+  const record=team?.sites.find(s=>s.id===site);
   const [pending,wait]=useState(false);
   const [issue,fail]=useState("");
   const [saved,done]=useState(false);
@@ -30,6 +35,7 @@ export function Administration({organization,actor,busy,refresh}:Props){
       }
       if(data.members)set(data);
       if(change){
+        if(change.kind==="plant")pick(data.sites.find((s:Plant)=>s.code===change.plant.code.trim().toUpperCase())?.id??"");
         if(change.kind==="add")search("");
         if(change.kind==="create"||change.kind==="rename")await refresh(data.created);
         done(true);
@@ -50,6 +56,28 @@ export function Administration({organization,actor,busy,refresh}:Props){
     {issue&&<button type="button" disabled={disabled} role="alert" onClick={()=>load()}>{t(issue)} · {t("refreshData")}</button>}
     {saved&&<small role="status">{t("teamSaved")}</small>}
     {team&&<>
+      <details><summary>{t("plants")} · {team.sites.length}</summary>
+        <select value={site} disabled={disabled} aria-label={t("plants")} onChange={e=>pick(e.target.value)}>
+          <option value="">{t("plantNew")}</option>
+          {team.sites.map(p=><option key={p.id} value={p.id}>{p.code} · {p.name}</option>)}
+        </select>
+        <form className="plant-editor" key={site+"-"+record?.revision} onSubmit={e=>{
+          e.preventDefault();
+          const f=new FormData(e.currentTarget);
+          const read=(k:string)=>String(f.get(k)??"").trim();
+          void load({kind:"plant",plant:{id:site,revision:record?.revision??0,code:read("code"),name:read("name"),
+            details:{...Object.fromEntries(siteFields.map(k=>[k,read(k)])),buyers:f.getAll("buyers").map(String)}}});
+        }}>
+          <label>{t("erpSite")}<input name="code" required readOnly={!!record} maxLength={60} defaultValue={record?.code} placeholder="C64"/></label>
+          <label>{t("plantName")}<input name="name" required maxLength={120} defaultValue={record?.name} placeholder="La Turballe"/></label>
+          <AddressLookup/><input type="hidden" name="latitude"/><input type="hidden" name="longitude"/>
+          {siteFields.map(k=><label key={k}>{t("plant_"+k)}<input name={k} maxLength={180} defaultValue={record?.details[k]}/></label>)}
+          <fieldset><legend>{t("plantBuyers")}</legend>
+            {team.members.filter(m=>m.active&&m.role!=="viewer").map(m=><label key={m.id}><input type="checkbox" name="buyers" value={m.id} defaultChecked={record?.details.buyers?.includes(m.id)}/>{m.email??m.id}</label>)}
+          </fieldset>
+          <button className="primary" disabled={disabled}>{t("saveEntry")}</button>
+        </form>
+      </details>
       <details><summary>{team.name} · {t("teamCompanies")}</summary>
         {(["rename","create"] as const).map(kind=><form key={kind+team.name} onSubmit={e=>{
           e.preventDefault();
@@ -76,7 +104,9 @@ export function Administration({organization,actor,busy,refresh}:Props){
         <button className="primary" disabled={disabled}>{t("teamGrant")}</button>
       </form>
       <strong>{t("teamUsers")} · {team.members.length}</strong>
-      {team.members.length>6&&<input type="search" value={query} aria-label={t("search")} placeholder={t("search")} onChange={e=>search(e.target.value)}/>}
+      <DirectoryChart pool visit={search} root={{name:team.name,children:roles.map(role=>({name:t("role_"+role),
+        children:team.members.filter(m=>m.active&&m.role===role).map(m=>({name:m.email??m.id}))})).filter(g=>g.children.length)}}/>
+      {(query||team.members.length>6)&&<input type="search" value={query} aria-label={t("search")} placeholder={t("search")} onChange={e=>search(e.target.value)}/>}
       {team.members.filter(m=>(m.email??m.id).toLowerCase().includes(query.trim().toLowerCase())).map(m=>{
         const label=m.email??m.id;
         function update(role:Member["role"],enabled:boolean){

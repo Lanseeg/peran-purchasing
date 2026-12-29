@@ -2,7 +2,7 @@ import type { TransactionSql } from "postgres";
 import {mapped,duplicates,fields,reconcile,required,type Profile} from "../imports/models.ts";
 
 export type Revision=Profile & {id:string;archived:boolean;date:string};
-export type Change={action:"save"|"archive"|"restore";profile:Profile};
+export type Change={action:"bulk";op:"archive"|"restore"|"delete"|"rename";ids:string[];name?:string}|{action:"save"|"archive"|"restore";profile:Profile};
 type Member={id:string;role:string};
 const schema="peran-profile-1";
 function invalid():never {throw Error("INVALID_ENTRY");}
@@ -31,7 +31,38 @@ function validate(p:Profile):Profile {
 
 export async function profileLibrary(tx:TransactionSql,org:Member,change?:Change){
   const writable=["admin","buyer"].includes(org.role) && org.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701";
-  if(change){
+  if(change?.action==="bulk"){
+    if(!writable)throw Error("DENIED");
+    const {ids,op}=change;
+    if(!Array.isArray(ids)||!ids.length||new Set(ids).size!==ids.length||
+      !["archive","restore","delete","rename"].includes(op)||(op==="rename"&&ids.length!==1))invalid();
+    const latest=await tx`select distinct on(source_key,report,variant) * from peran.import_profiles
+      where organization_id=${org.id} and locale='und' order by source_key,report,variant,revision desc`;
+    const selected=latest.filter(r=>ids.includes(r.id));
+    if(selected.length!==ids.length)throw Error("PROFILE_CONFLICT");
+    for(const row of selected){
+      const data=row.column_map;
+      if(data.schema!==schema||data.deleted||!!data.archived!==(op==="delete"||op==="restore"))invalid();
+      const p=validate({...data.profile,version:row.revision+1});
+      async function append(profile:Profile,archived:boolean,deleted=false){
+        const variant=JSON.stringify([profile.site,profile.variant.toUpperCase()]);
+        const result=await tx`insert into peran.import_profiles
+          (organization_id,source_key,report,variant,revision,locale,header_row,column_map,created_by)
+          values (${org.id},${profile.source},${profile.kind},${variant},${profile.version},'und',${profile.header},
+          ${JSON.stringify({schema,profile,archived,deleted})}::text::jsonb,auth.uid())
+          on conflict do nothing returning id`;
+        if(!result.length)throw Error("PROFILE_CONFLICT");
+      }
+      if(op==="rename"){
+        const name=label(change.name??"",80);
+        if(name.toUpperCase()===p.variant.toUpperCase()){await append({...p,variant:name},false);continue;}
+        const target=latest.find(r=>r.source_key===p.source&&r.report===p.kind&&r.variant===JSON.stringify([p.site,name.toUpperCase()]));
+        if(target&&!target.column_map.deleted)throw Error("PROFILE_CONFLICT");
+        await append({...p,variant:name,version:(target?.revision??0)+1},false);
+      }
+      await append(p,op!=="restore",op==="delete"||op==="rename");
+    }
+  }else if(change){
     if(!writable) throw Error("DENIED");
     if(!["save","archive","restore"].includes(change.action)) invalid();
     let p=validate(change.profile);
@@ -40,7 +71,10 @@ export async function profileLibrary(tx:TransactionSql,org:Member,change?:Change
     const [last]=await tx`select revision,column_map from peran.import_profiles
       where organization_id=${org.id} and source_key=${p.source} and report=${p.kind}
       and variant=${variant} and locale='und' order by revision desc limit 1`;
-    if(p.version!==(last?.revision??0)+1 || !!last?.column_map.archived!==(change.action==="restore") ||
+    if(last?.column_map.deleted){
+      if(change.action!=="save"||p.version!==1)throw Error("PROFILE_CONFLICT");
+      p.version=last.revision+1;
+    }else if(p.version!==(last?.revision??0)+1 || !!last?.column_map.archived!==(change.action==="restore") ||
         (change.action!=="save" && !last)) throw Error("PROFILE_CONFLICT");
     if(change.action!=="save") p=validate({...last.column_map.profile,version:p.version});
     const payload={schema,profile:p,archived:change.action==="archive"};
@@ -50,10 +84,16 @@ export async function profileLibrary(tx:TransactionSql,org:Member,change?:Change
         ${JSON.stringify(payload)}::text::jsonb,auth.uid())
       on conflict do nothing returning id`.then(rows=>{if(!rows.length) throw Error("PROFILE_CONFLICT");});
   }
-  const rows=await tx`select id,column_map,created_at from peran.import_profiles
+  const rows=await tx`select id,source_key,report,variant,column_map,created_at from peran.import_profiles
     where organization_id=${org.id} and locale='und' and column_map->>'schema'=${schema}
     order by revision desc,created_at desc`;
-  const history:Revision[]=rows.map(r=>({...validate(r.column_map.profile),
+  const hidden=new Set<string>();
+  const history:Revision[]=rows.filter(r=>{
+    const key=JSON.stringify([r.source_key,r.report,r.variant]);
+    if(r.column_map.deleted)hidden.add(key);
+    return !hidden.has(key);
+  }).map(r=>({...validate(r.column_map.profile),
     id:r.id,archived:r.column_map.archived===true,date:new Date(r.created_at).toISOString()}));
-  return {history,writable};
+  const sites=await tx`select code,name from peran.sites where organization_id=${org.id} order by code`;
+  return {history,writable,sites};
 }

@@ -1,4 +1,4 @@
-const analyses=["home","monthly","annual","abc","erp","kr","compare","ppv"] as const;
+const analyses=["home","monthly","annual","abc","erp","kr","compare","ppv","sites"] as const;
 export type SpendAnalysis=typeof analyses[number];
 
 export function readAnalysis(key:string):SpendAnalysis{

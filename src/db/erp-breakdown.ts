@@ -5,7 +5,7 @@ export async function breakdown(tx:TransactionSql,org:string,field:Dimension,yea
   if(!dimensions.includes(field) || (year!==null && (!Number.isInteger(year)||year<1||year>9999)))throw Error("INVALID_ORDER");
   const years=await tx<{year:number}[]>`select distinct extract(year from ordered_on)::int as year
     from peran.purchase_orders where organization_id=${org} order by year desc`;
-  const group=field==="currency"?tx`o.currency`:field==="site"?tx`s.code`:field==="vendor"?tx`v.code`:
+  const group=field==="currency"?tx`o.currency`:field==="site"?tx`case when s.code=s.name then s.code else s.code||' · '||s.name end`:field==="vendor"?tx`v.code`:
     field==="item"?tx`l.source_item`:field==="unit"?tx`l.order_unit`:tx`l.erp_fields->>${field}::text`;
   // Just after a bulk load, row estimates can still describe an empty catalogue.
   // Keep the planner preference local to this reporting transaction.

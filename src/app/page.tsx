@@ -264,6 +264,13 @@ function App() {
       </select>
     </label>
   );
+  const arrangeButton=<button className="primary pp-arrange" onClick={()=>{
+    resetApps();
+    desk.reset();orders({});analyse({launch:0});
+    W(["spend","supplier"]);
+    M([]);
+    cancel();
+  }}>{t("arrange")}</button>;
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
     <DeskTools.Provider value={{taskbar,layer,classifyPending:()=>{
@@ -556,25 +563,12 @@ function App() {
         </div> : popup==="busy" ? <Loading/> :
         popup === "settings" ? (
           <>
-            {identity && <AuthPanel session={session}>
+            {identity && <AuthPanel session={session} arrange={active && arrangeButton}>
               {workspace && <><small>{t("moneyHelp")}</small>
                 <Budget key={workspace.id} organization={workspace.id} expectedUser={identity.id}
                   refresh={()=>void session.request("workspace")}/></>}
             </AuthPanel>}
-            {active && (
-              <button
-                className="primary pp-arrange"
-                onClick={() => {
-                  resetApps();
-                  desk.reset();orders({});analyse({launch:0});
-                  W(["spend", "supplier"]);
-                  M([]);
-                  cancel();
-                }}
-              >
-                {t("arrange")}
-              </button>
-            )}
+            {!identity && active && arrangeButton}
             {!identity && <><p>{t("language")}</p>
             {languageSelect}
             <p>{t("theme")}</p>

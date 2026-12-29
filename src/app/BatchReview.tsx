@@ -137,7 +137,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     finally{lock(false);setApplying(false);}
   }
   const issues=result?.issues??d.issues;
-  if(saved)return <p role="status">{t("batch_success")}</p>;
+  if(saved)return <p className="lot-success" role="status">✓ {t("batch_success")}</p>;
   return <section className="batch-review">
     <strong>{d.profile.site} · {d.profile.source} · {d.profile.variant} · {d.rows.length} {t("batch_rows")}</strong>
     <button disabled={busy} onClick={back}>← {t("batch_remap")}</button>

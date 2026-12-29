@@ -1,3 +1,5 @@
+import dynamic from "next/dynamic";
+const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
 import {WindowTrail} from "./WindowTrail";
 import {FamilySpend} from "./FamilySpend";
 import {createPortal} from "react-dom";
@@ -17,6 +19,9 @@ const additions = ["newFamily","newCategory","newSub"];
 
 export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) {
   const {analyse,currency,list,trail:bar,organization,expectedUser,explore,classifyPending} = useContext(DeskTools);
+  const [editingCards,selectCards]=useState(false);
+  const [tree,toggleTree]=useState(false);
+  const [target,move]=useState("");
   const [rules,showRules]=useState(false);
   const pending=unclassifiedLines(nodes,activeLines);
   const {t,i18n} = useTranslation();
@@ -42,15 +47,17 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     archive(false);go(ids); edit(undefined); filter(""); fail(""); notify("");
   }
   function start(row?:Segment) {
+    move(row?.parent??"");
     type(row?.name ?? ""); edit(row ?? "create"); fail(""); notify("");
   }
   async function submit() {
     if (!save || !draft || busy || !name.trim()) return;
     const base = {name:name.trim(),level:levels[depth],parent};
     const error = await save(draft==="create" ? {...base,operation:"create"} :
-      {...base,operation:"rename",id:draft.id,revision:draft.revision});
+      {...base,parent:target||null,operation:target!==(parent??"")?"move":"rename",id:draft.id,revision:draft.revision});
     if (error) { fail(error); return; }
-    navigate(path);
+    const next=nodes.find(n=>n.id===target);
+    navigate(draft!=="create"&&next?[...(next.parent?[next.parent]:[]),next.id]:path);
     notify(base.name);
   }
 
@@ -75,6 +82,9 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     </div>
     <ClassificationRules organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>
   </section>;
+  function branches(id:string|null):import("./DirectoryChart").Branch[]{
+    return nodes.filter(n=>!n.archived&&n.parent===id).map(n=>({id:n.id,name:n.name,children:n.level==="sub"?[]:branches(n.id)}));
+  }
   return <section className="segments">
     {bar?createPortal(crumbs,bar):crumbs}
     {tabs}
@@ -87,6 +97,24 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
         <ClipboardList size={16}/>
       </button>}
     </div>
+    {!archived&&<button aria-pressed={tree} onClick={()=>toggleTree(!tree)}>{t("familyTree")} {tree?"−":"+"}</button>}
+    {tree&&save&&!archived&&!draft&&<button aria-pressed={editingCards} onClick={()=>selectCards(!editingCards)}>
+      <Pencil size={14}/> {t(editingCards?"catalogLabel":"editBranch")}
+    </button>}
+    {tree&&!archived&&!draft&&<DirectoryChart root={{name:current?.name??t("families"),id:"home",children:branches(parent)}}
+      visit={id=>{
+        if(busy)return;
+        if(id==="home")return navigate(path.slice(0,-1));
+        const n=nodes.find(row=>row.id===id);
+        if(!n)return;
+        if(editingCards&&save){
+          const p=nodes.find(row=>row.id===n.parent);
+          navigate(p?[...(p.parent?[p.parent]:[]),p.id]:[]);
+          start(n);selectCards(false);return;
+        }
+        if(n.level==="sub")return !n.items&&n.lines?analyse(n):list(n.id);
+        navigate(n.parent?[n.parent,n.id]:[n.id]);
+      }}/>}
     {depth===2 && <small>{t("pathHelp")}</small>}
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
     <div className="family-actions">
@@ -97,6 +125,10 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     {!draft && issue && <strong role="alert">{t(issue)}</strong>}
     {save && !archived && draft && <form onSubmit={e=>{e.preventDefault();void submit();}}>
       <strong>{t(draft==="create"?additions[depth]:"editEntry")}{draft!=="create" && " · "+draft.name}</strong>
+      {draft!=="create"&&depth>0&&<label>{t("parentBranch")}<select disabled={busy} value={target} onChange={e=>move(e.target.value)}>
+        {nodes.filter(n=>n.level===levels[depth-1]&&!n.archived&&(!n.parent||nodes.some(f=>f.id===n.parent&&!f.archived))).map(n=>
+          <option value={n.id} key={n.id}>{n.parent?nodes.find(f=>f.id===n.parent)?.name+" / ":""}{n.name}</option>)}
+      </select></label>}
       <label>{t("segmentName")}
         <input autoFocus required maxLength={200} disabled={busy} value={name}
           onChange={e=>{type(e.target.value);if(issue!=="segmentConflict") fail("");}}/>

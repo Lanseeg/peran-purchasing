@@ -4,7 +4,7 @@ import type { TransactionSql } from "postgres";
 export type Level = "family" | "category" | "sub";
 export type Segment = {archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
 export type SegmentChange = Pick<Segment,"level"|"parent"|"name"> & (
-  {operation:"create"} | {operation:"rename"|"archive"|"restore";id:string;revision:number}
+  {operation:"create"} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
 );
 
 // One row per node, even when the branch is empty. Count items once at the leaf.
@@ -46,7 +46,7 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
   if (!name || name.length>200 || /\p{Cc}/u.test(name) ||
       !["family","category","sub"].includes(level) ||
       (level==="family" ? parent!==null : !uuid(parent)) ||
-      !["create","rename","archive","restore"].includes(operation)) throw Error("INVALID_SEGMENT");
+      !["create","rename","move","archive","restore"].includes(operation)) throw Error("INVALID_SEGMENT");
   const id = operation!=="create" ? input.id : null;
   if (operation!=="create" && (!uuid(id) || !Number.isSafeInteger(input.revision)))
     throw Error("INVALID_SEGMENT");
@@ -72,7 +72,12 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
   const [duplicate] = await tx`select id from ${table} where ${scope}
     and id is distinct from ${id}::uuid and lower(regexp_replace(name,' +',' ','g'))=lower(${name}) limit 1`;
   if (duplicate) throw Error("DUPLICATE_SEGMENT");
-  if (operation==="rename") {
+  if(operation==="move"){
+    if(level==="family")throw Error("INVALID_SEGMENT");
+    const [updated]=await tx`update ${table} set name=${name},${column}=${parent}
+      where organization_id=${org} and id=${id} and not archived and revision=${input.revision} returning id`;
+    if(!updated)throw Error("STALE_SEGMENT");
+  } else if (operation==="rename") {
     const [updated] = await tx`update ${table} set name=${name} where ${scope}
       and id=${id} and revision=${input.revision} returning id`;
     if (!updated) throw Error("STALE_SEGMENT");
