@@ -98,7 +98,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [loaded,set] = useState<{book:Report;period?:number;group?:string;portfolio:boolean;target?:Focus;details:boolean;home:boolean;body:string}>();
   const report=loaded?.book;
   const [loading,wait]=useState(true);
-  const [mapView,map]=useState(false);
+  const [mapView,map]=useState(initial==="sites");
   const bySite=tab==="sites";
   useLayoutEffect(()=>{
     if(steps[0]?.slice.plant&&steps[0].slice.plant!==siteFilter)navigateTo([]);
@@ -219,7 +219,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const activePeriod=portfolio&&!background?timeline:null;
   const timeStyle=(timeline==="annual"||splitTime)&&timeChart==="combined"?"bars":timeChart;
   function analysis(next:typeof tab|"abc",period:typeof timeline=null){
-    if(next==="sites"){setTimeline(null);map(false);}
+    if(next==="sites"){setTimeline(null);map(true);}
     if(!focus&&expectedUser)rememberAnalysis(preference,next==="home"?period??"home":next);
     if(next==="home"&&!focus){
       setTimeline(period);

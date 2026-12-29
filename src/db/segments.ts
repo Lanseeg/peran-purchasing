@@ -3,8 +3,8 @@ import type { TransactionSql } from "postgres";
 
 export type Level = "family" | "category" | "sub";
 export type Segment = {sources?:string[];archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
-export type SegmentChange = Pick<Segment,"level"|"parent"|"name"> & (
-  {operation:"create"} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
+export type SegmentChange = {operation:"undo";token:string} | {operation:"renameItem";id:string;name:string;revision:number} | Pick<Segment,"level"|"parent"|"name"> & (
+  {operation:"create"} | {operation:"split";id:string;revision:number;children:string[]} | {operation:"merge";target:string;targetRevision:number;id:string;revision:number} | {operation:"promote";id:string;revision:number} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
 );
 
 // One row per node, even when the branch is empty. Count items once at the leaf.
@@ -47,13 +47,21 @@ const uuid = (id:unknown) => typeof id==="string" &&
   /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 
 export async function saveSegment(tx:TransactionSql, org:string, input:SegmentChange) {
-  if (!input || typeof input.name!=="string") throw Error("INVALID_SEGMENT");
+  if (!input || input.operation==="undo" || typeof input.name!=="string") throw Error("INVALID_SEGMENT");
+  if(input.operation==="renameItem"){
+    const label=input.name.trim();
+    if(!uuid(input.id)||!Number.isSafeInteger(input.revision)||!label||label.length>200||/\p{Cc}/u.test(label))throw Error("INVALID_ITEM");
+    const [row]=await tx`update peran.items set name=${label} where organization_id=${org} and id=${input.id}
+      and revision=${input.revision} and not archived returning id`;
+    if(!row)throw Error("STALE_ITEM");
+    return;
+  }
   const {level,parent,operation} = input;
   const name = input.name.trim().replace(/ +/g," ");
   if (!name || name.length>200 || /\p{Cc}/u.test(name) ||
       !["family","category","sub"].includes(level) ||
       (level==="family" ? parent!==null : !uuid(parent)) ||
-      !["create","rename","move","archive","restore"].includes(operation)) throw Error("INVALID_SEGMENT");
+      !["split","merge","promote","create","rename","move","archive","restore"].includes(operation)) throw Error("INVALID_SEGMENT");
   const id = operation!=="create" ? input.id : null;
   if (operation!=="create" && (!uuid(id) || !Number.isSafeInteger(input.revision)))
     throw Error("INVALID_SEGMENT");
@@ -65,6 +73,80 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
   const column = level==="category" ? tx`family_id` : tx`category_id`;
   const scope = level==="family" ? tx`organization_id=${org}` :
     tx`organization_id=${org} and ${column}=${parent}`;
+  if(operation==="split"){
+    if(level!=="family"||!Array.isArray(input.children))throw Error("INVALID_SEGMENT");
+    const [root]=await tx`select id from peran.families where organization_id=${org} and id=${id} and not archived and revision=${input.revision} for update`;
+    const children=await tx`select id,name,revision from peran.categories where organization_id=${org} and family_id=${id} and not archived order by id for update`;
+    if(!root||!children.length||children.map(c=>c.id+":"+c.revision).join()!==[...input.children].sort().join())throw Error("STALE_SEGMENT");
+    const names=await tx`select lower(name) as name from peran.families where organization_id=${org}`;
+    const used=new Set(names.map(r=>r.name));
+    for(const c of children){
+      if(used.has(c.name.toLowerCase()))throw Error("DUPLICATE_SEGMENT");
+      used.add(c.name.toLowerCase());
+      const [f]=await tx`insert into peran.families(organization_id,name) values(${org},${c.name}) returning id`;
+      await tx`update peran.categories set family_id=${f.id} where organization_id=${org} and id=${c.id}`;
+      await tx`set local role none`;
+      await tx`insert into peran.buyer_scopes(organization_id,family_id,user_id)
+        select organization_id,${f.id},user_id from peran.buyer_scopes where organization_id=${org} and family_id=${id}`;
+      await tx`set local role authenticated`;
+    }
+    await tx`update peran.families set archived=true,name=case when name='À organiser' then ${"ERP "+id} else name end where organization_id=${org} and id=${id}`;
+    return;
+  }
+  if(operation==="archive"){
+    const rows=level==="family"?await tx`select 1 from peran.categories where organization_id=${org} and family_id=${id} and not archived limit 1`
+      :level==="category"?await tx`select 1 from peran.subcategories where organization_id=${org} and category_id=${id} and not archived limit 1`
+      :await tx`select 1 from peran.items where organization_id=${org} and subcategory_id=${id}
+        union all select 1 from peran.classification_rules where organization_id=${org} and subcategory_id=${id}
+        union all select 1 from peran.group_destinations where organization_id=${org} and subcategory_id=${id} limit 1`;
+    if(rows.length)throw Error("TREE_TARGET");
+  }
+  if(operation==="merge"||operation==="promote"){
+    const [source]=await tx`select id from ${table} where ${scope} and id=${id} and not archived and revision=${input.revision} for update`;
+    if(!source)throw Error("STALE_SEGMENT");
+    if(operation==="promote"){
+      if(level==="family")throw Error("INVALID_SEGMENT");
+      if((await tx`select id from peran.families where organization_id=${org} and lower(name)=lower(${name})`).length)throw Error("DUPLICATE_SEGMENT");
+      const [family]=await tx`insert into peran.families(organization_id,name) values(${org},${name}) returning id`;
+      if(level==="category")await tx`update peran.categories set family_id=${family.id} where organization_id=${org} and id=${id}`;
+      else{
+        const [category]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${family.id},${name}) returning id`;
+        await tx`update peran.subcategories set category_id=${category.id} where organization_id=${org} and id=${id}`;
+      }
+      return;
+    }
+    const target=input.target;
+    if(!uuid(target)||target===id||!Number.isSafeInteger(input.targetRevision))throw Error("INVALID_SEGMENT");
+    const [dest]=await tx`select id from ${table} where organization_id=${org} and id=${target} and not archived and revision=${input.targetRevision} for update`;
+    if(!dest)throw Error("STALE_SEGMENT");
+    if(level==="sub"){
+      await tx`update peran.items set subcategory_id=${target} where organization_id=${org} and subcategory_id=${id}`;
+      await tx`update peran.classification_rules set subcategory_id=${target} where organization_id=${org} and subcategory_id=${id}`;
+      await tx`update peran.group_destinations set subcategory_id=${target},curated=true where organization_id=${org} and subcategory_id=${id}`;
+    }else{
+      const children=level==="family"?tx`peran.categories`:tx`peran.subcategories`;
+      const fk=level==="family"?tx`family_id`:tx`category_id`;
+      // Keep both branches when their labels coincide. Never merge leaves implicitly.
+      const rows=await tx`select id,name,${fk} as parent from ${children} where organization_id=${org} and ${fk} in (${id},${target}) order by id for update`;
+      const names=new Set(rows.filter(r=>r.parent===target).map(r=>r.name.toLowerCase()));
+      for(const row of rows.filter(r=>r.parent===id)){
+        let label=row.name;
+        for(let i=2;names.has(label.toLowerCase());i++)label=row.name.slice(0,185)+" ("+i+")";
+        names.add(label.toLowerCase());
+        await tx`update ${children} set ${fk}=${target},name=${label} where organization_id=${org} and id=${row.id}`;
+      }
+      if(level==="family"){
+        // Both rows were locked and authorized via segment RLS. Only transfer private assignments.
+        await tx`set local role none`;
+        await tx`insert into peran.buyer_scopes(organization_id,family_id,user_id)
+          select organization_id,${target},user_id from peran.buyer_scopes where organization_id=${org} and family_id=${id} on conflict do nothing`;
+        await tx`delete from peran.buyer_scopes where organization_id=${org} and family_id=${id}`;
+        await tx`set local role authenticated`;
+      }
+    }
+    await tx`update ${table} set archived=true,name=case when name='À organiser' then ${"Fusion "+id} else name end where organization_id=${org} and id=${id}`;
+    return;
+  }
   if(operation==="archive"||operation==="restore"){
     const [changed]=await tx`update ${table} set archived=${operation==="archive"}
       where ${scope} and id=${id} and archived=${operation==="restore"} and revision=${input.revision} returning id`;

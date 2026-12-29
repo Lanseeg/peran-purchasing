@@ -11,7 +11,10 @@ import {siteFields,type Plant,roles,type Member,type AdminChange} from "../db/ad
 type Props={organization:string;actor:string;busy:boolean;refresh:(id?:string)=>Promise<unknown>};
 export function Administration({organization,actor,busy,refresh}:Props){
   const {t}=useTranslation();
-  const [team,set]=useState<{name:string;sites:Plant[];members:Member[]}>();
+  const [team,set]=useState<{name:string;sites:Plant[];members:Member[];families:{id:string;name:string}[];scopes:{family_id:string|null;user_id:string}[]}>();
+  const [family,chooseFamily]=useState("");
+  const assigned=team?.scopes.filter(s=>s.family_id===(family||null)).map(s=>s.user_id)??[];
+  const previous=assigned.join();
   const [archived,archive]=useState(false);
   const [editing,edit]=useState(false);
   const cards=team?.sites.filter(p=>!!p.archived===archived)??[];
@@ -63,6 +66,19 @@ export function Administration({organization,actor,busy,refresh}:Props){
     {issue&&<button type="button" disabled={disabled} role="alert" onClick={()=>load()}>{t(issue)} · {t("refreshData")}</button>}
     {saved&&<small role="status">{t("teamSaved")}</small>}
     {team&&<>
+      <details><summary>{t("buyerScopes")}</summary>
+        <p>{t("buyerHelp")}</p>
+        <select value={family} disabled={disabled} aria-label={t("buyerScopes")} onChange={e=>chooseFamily(e.target.value)}>
+          <option value="">{team.name} · {t("wholeCompany")}</option>
+          {team.families.map(f=><option key={f.id} value={f.id}>{f.name}</option>)}
+        </select>
+        <form key={family+previous} onSubmit={e=>{e.preventDefault();void load({kind:"scope",family:family||null,previous,buyers:new FormData(e.currentTarget).getAll("buyers").map(String)});}}>
+          {team.members.filter(m=>m.active&&m.role!=="viewer").map(m=><label key={m.id}>
+            <input disabled={disabled} type="checkbox" name="buyers" value={m.id} defaultChecked={assigned.includes(m.id)}/>{m.email??m.id}
+          </label>)}
+          <button className="primary" disabled={disabled}>{t("saveEntry")}</button>
+        </form>
+      </details>
       <details><summary>{t("plants")} · {team.sites.length}</summary>
         <div className="model-actions site-actions">
           {[false,true].map(a=><button type="button" key={String(a)} aria-pressed={a===archived} disabled={disabled}

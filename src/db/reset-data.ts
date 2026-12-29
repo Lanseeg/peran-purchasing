@@ -2,7 +2,7 @@ import type {TransactionSql} from "postgres";
 
 // Fixed dependency order. Only server-owned transactions may run this operation.
 const purchases = [
-  "import_changes","import_issues","import_journal","import_runs",
+  "tree_undo","import_changes","import_issues","import_journal","import_runs",
   "item_matches","open_positions","goods_receipts","purchase_order_lines","purchase_orders"
 ];
 const catalog = [

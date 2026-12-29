@@ -6,6 +6,7 @@ export type Member={id:string;email:string|null;role:Role;active:boolean};
 export const siteFields=["address","postcode","city","country","siret","vat","account"] as const;
 export type Plant={archived?:boolean;latitude?:number|null;longitude?:number|null;id:string;code:string;name:string;revision:number;details:Partial<Record<typeof siteFields[number],string>>&{buyers?:string[]}};
 export type AdminChange=
+  | {kind:"scope";family:string|null;buyers:string[];previous:string}
   | {kind:"plantArchive";id:string;archived:boolean}
   | {kind:"plant";plant:Plant}
   | {kind:"create";name:string}
@@ -38,6 +39,16 @@ export async function administer(tx:TransactionSql,org:string,actor:string,chang
       if(change.previous!==name)throw Error("ADMIN_STALE");
       await tx`update peran.organizations set name=${next} where id=${org}`;
       name=next;
+    }else if(change.kind==="scope"){
+      const {family,buyers}=change;
+      if(family!==null&&(typeof family!=="string"||!uuid.test(family))||!Array.isArray(buyers)||buyers.some(id=>typeof id!=="string"||!uuid.test(id)))throw Error("ADMIN_INVALID");
+      if(family&&!(await tx`select id from peran.families where organization_id=${org} and id=${family} and not archived for update`).length)throw Error("ADMIN_STALE");
+      const valid=await tx`select user_id from peran.memberships where organization_id=${org} and active and role in ('buyer','admin')`;
+      if(buyers.some(id=>!valid.some(m=>m.user_id===id)))throw Error("ADMIN_INVALID");
+      const existing=await tx`select s.user_id from peran.buyer_scopes s join peran.memberships m using(organization_id,user_id) where s.organization_id=${org} and family_id is not distinct from ${family}::uuid and m.active and m.role in ('buyer','admin') order by s.user_id`;
+      if(existing.map(r=>r.user_id).join()!==change.previous)throw Error("ADMIN_STALE");
+      await tx`delete from peran.buyer_scopes where organization_id=${org} and family_id is not distinct from ${family}::uuid`;
+      if(buyers.length)await tx`insert into peran.buyer_scopes(organization_id,family_id,user_id) select ${org},${family},unnest(${[...new Set(buyers)]}::uuid[])`;
     }else if(change.kind==="plantArchive"){
       if(typeof change.archived!=="boolean"||!uuid.test(change.id))throw Error("ADMIN_INVALID");
       const [changed]=await tx`update peran.sites set archived=${change.archived}
@@ -96,5 +107,7 @@ export async function administer(tx:TransactionSql,org:string,actor:string,chang
   const sites=await tx<Plant[]>`select s.id,s.code,s.name,s.archived,s.latitude,s.longitude,coalesce(d.details,'{}'::jsonb) details,coalesce(d.revision,0) revision
     from peran.sites s left join peran.site_details d on d.organization_id=s.organization_id and d.site_id=s.id
     where s.organization_id=${org} order by s.code`;
-  return {name,members,sites};
+  const families=await tx`select id,name from peran.families where organization_id=${org} and not archived order by name`;
+  const scopes=await tx`select s.family_id,s.user_id from peran.buyer_scopes s join peran.memberships m using(organization_id,user_id) where s.organization_id=${org} and m.active and m.role in ('buyer','admin') order by s.user_id`;
+  return {name,members,sites,families,scopes};
 }

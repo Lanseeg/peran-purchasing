@@ -319,6 +319,7 @@ function App() {
     <div aria-busy={authBusy} data-motion={prefs?.animations!==false}
       className={"shell " + (light ? "light " : "") + (drag ? "drag" : "")}
       onDragOver={(e) => {
+        if(!e.dataTransfer.types.includes("Files"))return;
         e.preventDefault();
         if (active && !popup) G(true);
       }}
@@ -328,6 +329,7 @@ function App() {
       onDrop={(e) => {
         e.preventDefault();
         G(false);
+        if(!e.dataTransfer.files.length)return;
         if (active && (!popup || popup==="erpDesk")) {
           if (e.dataTransfer.files.length === 1) load(e.dataTransfer.files[0]);
           else {

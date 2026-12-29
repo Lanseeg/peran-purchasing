@@ -1,3 +1,4 @@
+import {footprint} from "../../../db/footprint";
 import {createClient} from "@supabase/supabase-js";
 import {resetData} from "../../../db/reset-data";
 import {locateSite} from "../../../db/geocode";
@@ -23,7 +24,7 @@ import { itemMatch } from "../../../db/item-match";
 import { orderBook } from "../../../db/order-book";
 import { sourcing } from "../../../db/sourcing";
 import { saveItem, itemDirectory } from "../../../db/items";
-import { saveSegment } from "../../../db/segments";
+import {editTree,treePeople} from "../../../db/tree-history";
 import { partners } from "../../../db/partners";
 import { editSupplier, directory } from "../../../db/supplier-directory";
 import { createSupplier } from "../../../db/create-supplier";
@@ -133,6 +134,7 @@ export async function POST(request: Request) {
               if(!org||write&&(!["admin","buyer"].includes(org.role)||org.id==="dd08d32b-78fb-4666-a68d-5b63a633c701"))
                 throw Error("DENIED");
               if(body.action==="cardMetrics"){
+                if(body.section==="footprint")return footprint(tx,org.id,body.year,body.plant);
                 if(body.section==="infoRecords")return itemInfoRecords(tx,org.id,body.item,body.plant);
                 if(body.section==="specs")return itemSpecs(tx,org.id,body.item,body.change);
                 if(body.section==="ppv")return priceHistory(tx,org.id,body.plant);
@@ -164,6 +166,7 @@ export async function POST(request: Request) {
             resetData(tx,user.id,body.organization,body.name,body.scope)));
         }
         if(body.action==="administration"){
+          if(body.section==="tree"&&body.expectedUser===user.id&&!body.demo)return reply(await db.$client.begin("isolation level repeatable read read only",tx=>treePeople(tx,body.organization,user.id,body.family)));
           if(body.expectedUser!==user.id||body.demo)throw Error("DENIED");
           try{
             return reply(await db.$client.begin(body.change?"isolation level serializable":"isolation level repeatable read read only",
@@ -299,7 +302,7 @@ export async function POST(request: Request) {
         const savingItem = body.action === "item";
         const write = savingItem || classifying || body.action === "personal" || creating || editing;
         let workspace: Overview | undefined;
-        const organizations = await db.$client.begin(write ? "read write" : "isolation level repeatable read read only", async tx => {
+        const organizations = await db.$client.begin(classifying?"isolation level serializable":write ? "read write" : "isolation level repeatable read read only", async tx => {
           const visible = await myOrganizations(tx, user.id);
           if (body.action === "workspace") {
             if (body.expectedUser !== user.id || !visible.some(row => row.id === body.organization))
@@ -313,7 +316,7 @@ export async function POST(request: Request) {
             if (!["admin","buyer"].includes(org.role) || org.id === "dd08d32b-78fb-4666-a68d-5b63a633c701")
               throw Error("DENIED");
             if (savingItem) await saveItem(tx,org.id,body.change);
-            else if (classifying) await saveSegment(tx,org.id,body.change);
+            else if (classifying) await editTree(tx,org.id,user.id,body.change);
             else if (editing) await editSupplier(tx, org.id, body.change);
             else await createSupplier(tx, org.id, body.change);
             workspace = await overview(tx, org.id, creating ? undefined : body.filter, body.itemFilter);
@@ -345,6 +348,8 @@ export async function POST(request: Request) {
         return reply({issue:"duplicateItem"}, 409);
       if (error instanceof Error && error.message === "STALE_ITEM")
         return reply({issue:"itemConflict"}, 409);
+      if(body.action==="segment"&&(error as {code?:string}).code==="40001")return reply({issue:"segmentConflict"},409);
+      if(error instanceof Error&&error.message==="TREE_TARGET")return reply({issue:"treeTarget"},409);
       if (error instanceof Error && error.message === "INVALID_SEGMENT")
         return reply({issue:"invalidSegment"}, 400);
       if (error instanceof Error && error.message === "DUPLICATE_SEGMENT")

@@ -1,6 +1,5 @@
 import {GroupDestinations} from "./GroupDestinations";
 import {FamilyTree} from "./FamilyTree";
-import {Network} from "lucide-react";
 import {WindowTrail} from "./WindowTrail";
 import {FamilySpend} from "./FamilySpend";
 import {createPortal} from "react-dom";
@@ -20,7 +19,7 @@ const additions = ["newFamily","newCategory","newSub"];
 
 export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) {
   const {analyse,currency,list,trail:bar,organization,expectedUser,explore,classifyPending} = useContext(DeskTools);
-  const [tree,toggleTree]=useState(false);
+  const [archiveRequest,requestArchive]=useState<Segment>();
   const [target,move]=useState("");
   const [tab,setTab]=useState("catalog");
   const rules=tab==="rules";
@@ -72,16 +71,12 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     home={<button title={t("familyHome")} aria-label={t("familyHome")} disabled={busy||!!draft} aria-current={!depth?"page":undefined} onClick={()=>navigate([])}>
       <House size={16}/></button>}/>;
   const tabs=<>
-    <div className="tree-tools">
-      <button title={t("familyTree")} aria-label={t("familyTree")} aria-expanded={tree} disabled={busy||!!draft} onClick={()=>toggleTree(!tree)}><Network size={19}/></button>
-      {tree&&<small>{t(save?"treeHelp":"familyTree")}</small>}
-    </div>
-    {tree&&<FamilyTree nodes={nodes} busy={busy||!!draft} active={current?.id} save={save} moved={()=>{showRules(false);navigate([]);}}
+    <FamilyTree archiveRequest={archiveRequest} clearRequest={()=>requestArchive(undefined)} nodes={nodes} busy={busy||!!draft} active={current?.id} save={save} moved={()=>{showRules(false);navigate([]);}}
       visit={n=>{
         showRules(false);
         if(n.level==="sub")return !n.items&&n.lines?analyse(n):list(n.id);
         navigate(n.parent?[n.parent,n.id]:[n.id]);
-      }}/>}
+      }}/>
     <div className="family-tabs">
     <button aria-pressed={tab==="catalog"} onClick={()=>showRules(false)}>{t("catalogLabel")}</button>
     <button aria-pressed={tab==="groups"} disabled={busy||!!draft} onClick={()=>setTab("groups")}>{t("groupLinks25")}</button>
@@ -154,6 +149,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
         <button className="segment-edit" disabled={busy||!!draft} title={t("poBook")}
           aria-label={t("poBook")+" "+n.name} onClick={()=>orders(n)}><ClipboardList size={16}/></button>
         {save && <button className="archive-entry" disabled={busy||!!draft} onClick={async()=>{
+          if(!n.archived){requestArchive(n);return;}
           if(!window.confirm(t(n.archived?"spRestore":"spArchive")+" · "+n.name))return;
           const error=await save({...n,operation:n.archived?"restore":"archive"});
           fail(error||"");
