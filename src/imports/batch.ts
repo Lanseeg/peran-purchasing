@@ -1,4 +1,4 @@
-import {dateText,numberText} from "./formats.ts";
+import {normalizeYear,dateText,numberText} from "./formats.ts";
 import {splitReference,reconcile,type Field,type Profile} from "./models.ts";
 
 export type InputRow={n:number;values:Partial<Record<Field,string|number>>};
@@ -14,7 +14,8 @@ export function extract(rows:unknown[][],p:Profile) {
     const values:InputRow["values"]={};
     map.forEach((field,j)=>{
       if(!field||field==="ignore") return;
-      const v=row[j];
+      const v=["date","due","acceptedOn","statisticalOn","deliveredOn"].includes(field)
+        ?normalizeYear(row[j],p.formats.yearDayFirst):row[j];
       values[field]=v instanceof Date?v.toISOString().slice(0,10):typeof v==="number"?v:String(v??"").trim();
     });
     out.push({n:i+1,values});

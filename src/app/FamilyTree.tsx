@@ -13,6 +13,8 @@ export function FamilyTree({archiveRequest,clearRequest,nodes,active,busy,save,v
   const group=useId();
   const {t}=useTranslation();
   const {organization,expectedUser,period,plant,plants,jump}=useContext(DeskTools);
+  const [layout,arrange]=useState("side");
+  const [sort,orderBy]=useState("default");
   const [big,expand]=useState(false);
   const [editing,edit]=useState<Segment>();
   const [label,type]=useState("");
@@ -179,6 +181,11 @@ export function FamilyTree({archiveRequest,clearRequest,nodes,active,busy,save,v
     const group=children.get(n.parent)??[];
     group.push(n);children.set(n.parent,group);
   }
+  if(sort!=="default"){
+    const byName=new Intl.Collator(undefined,{numeric:true,sensitivity:"base"});
+    const count=(n:Segment)=>sort==="items"?n.items:sort==="lines"?(stats.get(n.id)??0):0;
+    for(const siblings of children.values())siblings.sort((a,b)=>count(b)-count(a)||byName.compare(a.name,b.name));
+  }
   async function change(n:Segment,name:string,parent=n.parent){
     if(name.trim()===n.name&&parent===n.parent)edit(undefined);
     if(!save||busy||!name.trim()||(name.trim()===n.name&&parent===n.parent))return;
@@ -259,12 +266,19 @@ export function FamilyTree({archiveRequest,clearRequest,nodes,active,busy,save,v
     </li>;
   }
   return <MotionConfig reducedMotion="user"><LayoutGroup id={group}><div ref={board} className="branch-board">
-    <div className="branch-zoom">
+    <div className="branch-zoom" inert={!!pending?.to}>
       {save&&<button title={t("newFamily")} disabled={busy||working||!!pending||!!undoing} onClick={()=>startCreate(null)}><Plus size={16}/>{t("familyLevel")}</button>}
       {save&&people?.token&&<button title={t("undoTree")} aria-label={t("undoTree")} disabled={busy||working||!!pending||adding!==undefined} onClick={()=>undo(people.token??"")}><Undo2 size={16}/></button>}
       <button onClick={()=>magnify(-.15)} aria-label="−"><Minus size={14}/></button>
       <button onClick={()=>magnify(0)}>{Math.round(zoom*100)} %</button>
       <button onClick={()=>magnify(.15)} aria-label="+"><Plus size={14}/></button>
+      <select aria-label={t("treeLayout")} title={t("treeLayout")} value={layout} onChange={e=>{arrange(e.target.value);canvas.current?.scrollTo(0,0);}}>
+        <option value="side">{t("treeSide")}</option><option value="down">{t("treeDown")}</option><option value="list">{t("treeList")}</option>
+      </select>
+      <select aria-label={t("treeSort")} title={t("treeSort")} value={sort} onChange={e=>{orderBy(e.target.value);canvas.current?.scrollTo(0,0);}}>
+        <option value="default">{t("treeDefault")}</option><option value="name">{t("treeAZ")}</option>
+        <option value="items">{t("treeItems")}</option><option value="lines">{t("treeLines")}</option>
+      </select>
       <select aria-label="ERP" value={erp} onChange={e=>{filter(e.target.value);select("");moved();}}>
         <option value="">{t("everyErp")}</option>{sources.map(s=><option key={s}>{s}</option>)}
       </select>
@@ -287,16 +301,16 @@ export function FamilyTree({archiveRequest,clearRequest,nodes,active,busy,save,v
       <button className="primary" disabled={busy||working} onClick={()=>perform({operation:"undo",token:undoing})}>{t("undoTree")}</button>
       <button disabled={working} onClick={()=>undo("")}>{t("cancel")}</button>
     </div>}
-    {pending&&<div className="branch-confirm" role="group">
-      <strong>{pending.from.name} {pending.archive?t("archiveEntry"):pending.split?t("splitRoot"):"→ "+(pending.to?.name??pending.root)}</strong>
+    {pending&&!pending.to&&<div className="branch-confirm" role="group">
+      <strong>{pending.from.name} {pending.archive?t("archiveEntry"):pending.split?t("splitRoot"):"→ "+pending.root}</strong>
       {pending.archive&&<select value={destination} aria-label={t("treeTarget")} onChange={e=>send(e.target.value)}>
         <option value="">{t("emptyArchive")}</option>
         {targets.map(n=><option key={n.id} value={n.id}>{[index.get(index.get(n.parent??"")?.parent??"")?.name,index.get(n.parent??"")?.name,n.name].filter(Boolean).join(" › ")}</option>)}
       </select>}
       {pending.split&&<small>{splitChildren.map(n=>n.name).join(" · ")}</small>}
-      <small>{t(pending.split?"splitHelp":pending.archive&&!destination?"treeTarget":pending.to||pending.archive?pending.from.level==="sub"?"mergeSub":"mergeBranch":"rootHelp")}</small>
+      <small>{t(pending.split?"splitHelp":pending.archive&&!destination?"treeTarget":pending.archive?pending.from.level==="sub"?"mergeSub":"mergeBranch":"rootHelp")}</small>
       <button disabled={busy||working||!!(pending.archive&&!destination&&(pending.from.items||pending.from.lines||splitChildren.length))} className="primary" aria-busy={working} onClick={apply}>
-        {working&&<LoaderCircle className="tree-spinner" size={16}/>}{t(pending.archive?"archiveEntry":pending.split?"splitRoot":pending.to?"mergeNow":"makeRoot")}
+        {working&&<LoaderCircle className="tree-spinner" size={16}/>}{t(pending.archive?"archiveEntry":pending.split?"splitRoot":"makeRoot")}
       </button>
       <button disabled={busy||working} onClick={()=>{confirm(undefined);send("");fail("");}}>{t("cancel")}</button>
     </div>}
@@ -310,8 +324,8 @@ export function FamilyTree({archiveRequest,clearRequest,nodes,active,busy,save,v
         {people.people.filter(m=>!m.assigned&&!m.inherited).map(m=><option key={m.id} value={m.id}>{m.email}</option>)}
       </select></label>}
     </div>}
-    <div className="branch-stage" inert={!!pending||!!undoing||adding!==undefined} style={{position:"relative"}}>
-    <motion.div animate={{height:big?"100%":"32vh"}} initial={false} transition={{duration:.3}} className="branch-canvas" ref={canvas} title={t("treeZoom")}
+    <div className="branch-stage" style={{position:"relative"}}>
+    <motion.div animate={{height:big?"100%":"32vh"}} initial={false} transition={{duration:.3}} className="branch-canvas" data-layout={layout} inert={!!pending||!!undoing||adding!==undefined} ref={canvas} title={t("treeZoom")}
       onPointerDown={e=>{
         if(e.button!==0||(e.target as Element).closest("button,input,select")||e.ctrlKey||e.metaKey)return;
         const el=e.currentTarget;
@@ -329,9 +343,22 @@ export function FamilyTree({archiveRequest,clearRequest,nodes,active,busy,save,v
         magnify(e.shiftKey?-.2:.2,e.clientX,e.clientY);
       }}
       onDoubleClickCapture={e=>{if(e.ctrlKey||e.metaKey)e.stopPropagation();}}><ul style={{zoom}}>{children.get(null)?.map(card)}</ul></motion.div>
-      <button className="branch-expand" aria-expanded={big} title={t(big?"shrinkTree":"growTree")} onClick={()=>{if(big)void document.exitFullscreen();else void board.current?.requestFullscreen().catch(()=>fail("fullDenied"));}}>
+      <button disabled={!!pending||!!undoing||adding!==undefined} className="branch-expand" aria-expanded={big} title={t(big?"shrinkTree":"growTree")} onClick={()=>{if(big)void document.exitFullscreen();else void board.current?.requestFullscreen().catch(()=>fail("fullDenied"));}}>
         {big?<Minimize2 size={17}/>:<Maximize2 size={17}/>}
       </button>
+      {pending?.to&&<motion.div className="branch-shade" initial={{opacity:.6}} animate={{opacity:1}} transition={{duration:.16}}>
+        <motion.div role="alertdialog" aria-labelledby={group+"merge"} aria-describedby={group+"impact"} className="branch-confirm"
+          initial={{scale:.94,y:10}} animate={{scale:1,y:0}} transition={{type:"spring",stiffness:390,damping:26}}
+          onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();e.preventDefault();if(!working){confirm(undefined);fail("");}}}}>
+          <strong id={group+"merge"}>{t("mergeAsk")}</strong>
+          <small id={group+"impact"}><b>{pending.from.name} → {pending.to.name}</b><br/>{t(pending.from.level==="sub"?"mergeSub":"mergeBranch")}</small>
+          {issue&&<small role="alert">{t(issue)}</small>}
+          <button autoFocus disabled={working} onClick={()=>{confirm(undefined);fail("");}}>{t("cancel")}</button>
+          <button className="primary" disabled={busy||working} aria-busy={working} onClick={apply}>
+            {working&&<LoaderCircle className="tree-spinner" size={16}/>}{t("mergeNow")}
+          </button>
+        </motion.div>
+      </motion.div>}
     </div>
     {selected&&<div className="branch-caption">
       <strong>{selected.name}</strong>

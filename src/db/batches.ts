@@ -359,7 +359,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       }
     }
     const extras:Record<string,string>={...line?.erp_fields};
-    const stored=["receivedQty","deliveredOn","acceptedOn","statisticalOn","projectNo","unitPrice","discount","infoRecord","siren","siret","vat","street","city","country","postcode","docType","docCategory","purchOrg","buyerGroup","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
+    const stored=["receivedQty","deliveredOn","acceptedOn","statisticalOn","projectNo","unitPrice","discount","infoRecord","siren","siret","vat","street","city","country","postcode","docType","docCategory","purchOrg","buyerGroup","planner","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
     for(const k of stored)if(p.map.includes(k)){
       if(v[k])extras[k]=v[k]!;else delete extras[k];
     }

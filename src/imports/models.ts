@@ -2,7 +2,8 @@ export const fields = {
   docType:["purchasingdoctype", "bsart", "typedocumentachat", "typededocumentdachat", "typedecommande", "purchasingdocumenttype", "bestellart", "clasededocumentodecompras"],
   docCategory:["purchdoccategory", "bstyp", "categoriedudocument", "categoriedocumentachat", "purchasingdocumentcategory", "belegtyp"],
   purchOrg:["purchasingorganization", "ekorg", "organisationachats", "organisationdachats", "purchasingorganisation", "einkaufsorganisation", "organizaciondecompras"],
-  buyerGroup:["purchasinggroup", "ekgrp", "groupeacheteurs", "groupedacheteurs", "groupeacheteur", "einkaufsgruppe","einkaufergruppe", "grupodecompras"],
+  planner:["approvisionneur","codeapprovisionneur","nomapprovisionneur","appro","codeappro","supplyplanner","materialplanner","mrpcontroller","dispo","gestionnairemrp","replenishmentplanner"],
+  buyerGroup:["acheteur","codeacheteur","buyer","buyercode","purchasinggroup", "ekgrp", "groupeacheteurs", "groupedacheteurs", "groupeacheteur", "einkaufsgruppe","einkaufergruppe", "grupodecompras"],
   company:["companycode", "bukrs", "societe", "codesociete", "buchungskreis", "sociedad"],
   storage:["storagelocation", "lgort", "magasin", "lagerort", "almacen", "emplacementdestockage"],
   materialGroup:["materialgroup", "matkl", "groupedemarchandises", "groupemarchandises", "groupemarchandise", "groupearticles", "warengruppe", "grupodearticulos"],
@@ -56,7 +57,7 @@ export const fields = {
   price:["netpr","nettopreis","prixnet","netprice"],
   per:["peinh","preiseinheit","par","priceunit"],
 } as const;
-export const dimensions = ["projectNo","docType","docCategory","purchOrg","buyerGroup","company","site","storage","costCenter","materialGroup","groupName","itemCategory","account","complete","deleted","returned","agreement","incoterm","terms","creator","currency","unit","vendor","item"] as const;
+export const dimensions = ["projectNo","docType","docCategory","purchOrg","buyerGroup","planner","company","site","storage","costCenter","materialGroup","groupName","itemCategory","account","complete","deleted","returned","agreement","incoterm","terms","creator","currency","unit","vendor","item"] as const;
 export type Field = keyof typeof fields;
 export const required = {
   orders:["order","line"], book:["order","line","open"], suppliers:["vendor"],

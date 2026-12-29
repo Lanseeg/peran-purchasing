@@ -94,7 +94,7 @@ export function ProfileLibrary(props:Props){
         <summary>{p.site} · {p.source} · {p.variant} · {t("doc_"+p.kind)} · v{p.version} {p.archived&&t("libArchived")}</summary>
         {groups.get(key(p))!.map(v=><details key={v.version}>
           <summary>v{v.version} · {new Date(v.date).toLocaleString(i18n.language)} {v.archived&&t("libArchived")}</summary>
-          <small>{v.formats.currency&&v.formats.currency+" · "}{t("erpHeader")} {v.header} · {t(v.formats.decimal?"fmt_"+v.formats.decimal:"fmtNeutral")} · {t(v.formats.calendar?"fmt_"+v.formats.calendar:"fmtNeutral")}</small>
+          <small>{v.formats.currency&&v.formats.currency+" · "}{t("erpHeader")} {v.header} · {t(v.formats.decimal?"fmt_"+v.formats.decimal:"fmtNeutral")} · {v.formats.yearDayFirst&&t("yearDM")+" · "}{t(v.formats.calendar?"fmt_"+v.formats.calendar:"fmtNeutral")}</small>
           {v.headers.map((h,i)=><div key={i}>{h} → {t(v.map[i]==="ignore"?"erpIgnore":"field_"+v.map[i])}</div>)}
         </details>)}
       </details></div>)}
@@ -113,7 +113,7 @@ export function ProfileLibrary(props:Props){
           if(!remote){props.save(p);stage(d);return true;}
           const old=heads.find(h=>key(h)===key(p));
           const same=old && !old.archived && old.header===p.header && p.itemScope===old.itemScope &&
-            p.vendorScope===old.vendorScope && p.formats.calendar===old.formats.calendar &&
+            p.vendorScope===old.vendorScope && !!p.formats.yearDayFirst===!!old.formats.yearDayFirst && p.formats.calendar===old.formats.calendar &&
             JSON.stringify(p.formats.statuses?.map(r=>[r.value,r.deleted]))===JSON.stringify(old.formats.statuses?.map(r=>[r.value,r.deleted])) && p.formats.currency===old.formats.currency && p.formats.decimal===old.formats.decimal && p.headers.length===old.headers.length &&
             p.headers.every((h,i)=>h.trim()===old.headers[i] && p.map[i]===old.map[i]);
           if(!same && !await request({action:"save",profile:p}))return false;

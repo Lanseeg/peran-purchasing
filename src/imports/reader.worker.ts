@@ -8,7 +8,7 @@ import type {Mapping} from "./models.ts";
 let records:unknown[][]=[];
 let sampled=0,examples:string[][]=[];
 export type Preview = {header:number;encoding:string;sheets:string[];count:number;rows:string[][];width:number};
-self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{header:number;map:Mapping[];token:string}})=>{
+self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{header:number;map:Mapping[];token:string;swap:boolean}})=>{
   try {
     if("profile" in data){
       const rows=extract(records,data.profile);
@@ -31,7 +31,7 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
         const value=String(records[i][statusIndex]??"").trim().toUpperCase();
         if(value)statuses.add(value);
       }
-      self.postMessage({token:data.token,result:{...scan(records,data.header,data.map),examples,statuses:[...statuses],siteCounts:[...counts]}});
+      self.postMessage({token:data.token,result:{...scan(records,data.header,data.map,data.swap),examples,statuses:[...statuses],siteCounts:[...counts]}});
       return;
     }
     const {file,sheet}=data;

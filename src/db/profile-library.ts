@@ -31,7 +31,7 @@ function validate(p:Profile):Profile {
   }
   return {site:label(p.site,60).toUpperCase(),source:label(p.source,80).toUpperCase(),
     variant:label(p.variant,80),kind:p.kind,header:p.header,headers,map:p.map,
-    formats:{...(statuses?{statuses:statuses.map(({value,deleted})=>({value,deleted}))}:{}),...(currency?{currency}:{}),decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
+    formats:{...(p.formats.yearDayFirst===true?{yearDayFirst:true}:{}),...(statuses?{statuses:statuses.map(({value,deleted})=>({value,deleted}))}:{}),...(currency?{currency}:{}),decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
     itemScope:scope("item",p.itemScope),vendorScope:scope("vendor",p.vendorScope)};
 }
 

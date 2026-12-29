@@ -92,8 +92,9 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
   const [kind,report]=useState<Kind|"">(()=>identify(headers));
   const [itemScope,item]=useState(""),[vendorScope,vendor]=useState("");
   const [formats,setFormats]=useState<Layout>({decimal:"",calendar:""});
-  const token=JSON.stringify([header,map]);
-  useEffect(()=>{worker.postMessage({header,map,token});},[worker,header,map,token]);
+  const swap=!!formats.yearDayFirst;
+  const token=JSON.stringify([header,map,swap]);
+  useEffect(()=>{worker.postMessage({header,map,token,swap});},[worker,header,map,token,swap]);
   const result=analysis?.token===token?analysis.result:undefined;
   const checks=([
     ["decimal",result?.numbers,"comma","dot"],
@@ -238,12 +239,20 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     {!result && <Loading compact/>}
     {hasFormats && <section className="source-formats">
       <small>{t("readHint")}</small><details><summary>{t("formatExamples")}</summary><p>{t("formatGuide")}</p></details>
-      {checks.map(({field,g,a,b,value,bad,blocked,mode,neutral,status,label})=>{
+      {result?.dates.yearSample&&<label className="format-check">{t("yearOrder")}
+      <select value={swap?"ydm":"ymd"} onChange={e=>setFormats({...formats,yearDayFirst:e.target.value==="ydm"})}>
+        <option value="ymd">{t("yearMD")}</option><option value="ydm">{t("yearDM")}</option>
+      </select>
+      <small>{t("yearHint")}</small>
+      <strong>{result.dates.yearSample.raw} → {result.dates.yearSample.first?showReading("calendar",result.dates.yearSample.first):t("fmtInvalid")}</strong>
+    </label>}
+    {checks.map(({field,g,a,b,value,bad,blocked,mode,neutral,status,label})=>{
         if(!g?.sample)return null;
         const ex=g.sample;
         const raw=ex.raw;
         const reading=(v:string)=>showReading(field,v===b?ex.second:ex.first);
         const errors=mode==="conflict"?[g.badA,g.badB]:[bad];
+        if(field==="calendar"&&neutral&&result?.dates.yearSample)return <aside key={field} className="format-check"><b>{t("fmt_calendar")} · {g.count.toLocaleString(locale)}</b>{t(swap?"yearDM":"yearMD")}</aside>;
         return <aside key={field} className="format-check" data-blocked={blocked}>
           <b>{t("fmt_"+field)} · {g.count.toLocaleString(locale)}</b>
           <span>{status}</span>
@@ -316,7 +325,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     <p>{data.count-header} {t("erpRows")} · {map.filter(v=>v!=="ignore").length} {t("revKept")} · {map.filter(v=>v==="ignore").length} {t("revIgnored")}</p>
     {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
     {hasFormats && <strong>✓ {t("readApproved")}</strong>}
-    {checks.map(c=>c.g?.sample?<small key={c.field}>{t("fmt_"+c.field)} · {c.status} · {c.g.sample.raw} → {showReading(c.field,c.value===c.b?c.g.sample.second:c.g.sample.first)}</small>:null)}
+    {checks.map(c=>c.g?.sample?<small key={c.field}>{t("fmt_"+c.field)} · {c.field==="calendar"&&result?.dates.yearSample&&c.neutral?t(swap?"yearDM":"yearMD"):c.status} · {c.g.sample.raw} → {showReading(c.field,c.value===c.b?c.g.sample.second:c.g.sample.first)}</small>:null)}
     <div className="review-list">{headers.map((h,i)=><div key={i}>
       <span>{h}</span><b>→ {t(map[i]==="ignore"?"erpIgnore":"field_"+map[i])}
         {(["vendor","item","vendorCombined","itemCombined"].includes(map[i]))&&" · "+t(scopeLabel(map[i].startsWith("item")?itemScope:vendorScope))}</b>
@@ -327,7 +336,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     {!valid && <strong role="alert">{t("sapMissing")}</strong>}
     {writable && <button className="primary" disabled={busy||!valid} onClick={async()=>{
       if (!valid || !kind) return;
-      worker.postMessage({profile:{formats:{...(statuses.length?{statuses}:{}),...(currency?{currency}:{}),decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
+      worker.postMessage({profile:{formats:{...(swap?{yearDayFirst:true}:{}),...(statuses.length?{statuses}:{}),...(currency?{currency}:{}),decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
         itemScope,vendorScope,version:(current?.version??0)+1}});
     }}>{t(remote?"batch_prepare":"batch_local")}</button>}</div>
     </>}

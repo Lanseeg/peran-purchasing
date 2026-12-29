@@ -1,3 +1,4 @@
+import {extract} from "../src/imports/batch.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {identify,reconcile} from "../src/imports/models.ts";
@@ -49,4 +50,19 @@ test("File-wide format evidence, ambiguity and mixed formats",()=>{
   assert.deepEqual(read(["1,234","04/05/2026"]),["choose","choose"]);
   assert.deepEqual(read(["1,234","04/05/2026"],["12.35","21/05/2026"]),["second","first"]);
   assert.deepEqual(read(["12,35","05/21/2026"],["12.35","21/05/2026"]),["conflict","conflict"]);
+});
+
+test("Year-first correction agrees with extraction and leaves native dates and codes intact",()=>{
+  const headers=["DATE_CDE","DATE_LIV_REELLE","APPROVISIONNEUR","CODE_ACHETEUR"];
+  const map=["date","deliveredOn","planner","buyerGroup"];
+  const rows=[headers,["2025-01-02",new Date("2025-01-02T00:00:00Z"),"2025-01-02","A7"]];
+  assert.equal(scan(rows,1,map).dates.yearSample.first,"2025-01-02");
+  const check=scan(rows,1,map,true).dates;
+  assert.equal(check.yearSample.first,"2025-02-01");
+  assert.equal(check.native,1);
+  const p={header:1,map,headers,formats:{yearDayFirst:true}};
+  assert.deepEqual(extract(rows,p)[0].values,{date:"2025-02-01",deliveredOn:"2025-01-02",planner:"2025-01-02",buyerGroup:"A7"});
+  assert.equal(interpretation(scan([...rows,["2025-01-31"]],1,map,true).dates),"conflict");
+  assert.equal(scan([headers,["2025-31-01"]],1,map,true).dates.yearSample.first,"2025-01-31");
+  assert.deepEqual(reconcile(["CODE_ACHETEUR","APPROVISIONNEUR"]).map,["buyerGroup","planner"]);
 });
