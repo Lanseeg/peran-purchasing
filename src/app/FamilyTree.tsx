@@ -1,5 +1,5 @@
 import {motion,MotionConfig,LayoutGroup} from "framer-motion";
-import {useId,useEffect,useRef,useState} from "react";
+import {useId,useEffect,useLayoutEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {Minus,Plus} from "lucide-react";
 import type {Segment} from "../db/segments";
@@ -10,6 +10,23 @@ export function FamilyTree({nodes,active,busy,save,visit,moved}:Props){
   const group=useId();
   const {t}=useTranslation();
   const [zoom,scale]=useState(1);
+  const canvas=useRef<HTMLDivElement>(null);
+  const pivot=useRef<{x:number;y:number;previous:number}|null>(null);
+  function magnify(step:number,x?:number,y?:number){
+    const el=canvas.current;
+    if(!el)return;
+    const rect=el.getBoundingClientRect();
+    pivot.current={x:x===undefined?el.clientWidth/2:x-rect.left,y:y===undefined?el.clientHeight/2:y-rect.top,previous:zoom};
+    scale(step===0?1:Math.max(.45,Math.min(2.5,Math.round((zoom+step)*100)/100)));
+  }
+  useLayoutEffect(()=>{
+    const el=canvas.current,point=pivot.current;
+    if(!el||!point)return;
+    const factor=zoom/point.previous;
+    el.scrollLeft=(el.scrollLeft+point.x)*factor-point.x;
+    el.scrollTop=(el.scrollTop+point.y)*factor-point.y;
+    pivot.current=null;
+  },[zoom]);
   const [drag,grab]=useState<Segment>();
   const [over,highlight]=useState("");
   const [issue,fail]=useState("");
@@ -58,11 +75,18 @@ export function FamilyTree({nodes,active,busy,save,visit,moved}:Props){
   }
   return <MotionConfig reducedMotion="user"><LayoutGroup id={group}><div className="branch-board">
     <div className="branch-zoom">
-      <button onClick={()=>scale(Math.max(.45,zoom-.1))} aria-label="−"><Minus size={14}/></button>
-      <button onClick={()=>scale(1)}>{Math.round(zoom*100)} %</button>
-      <button onClick={()=>scale(Math.min(1.6,zoom+.1))} aria-label="+"><Plus size={14}/></button>
+      <button onClick={()=>magnify(-.15)} aria-label="−"><Minus size={14}/></button>
+      <button onClick={()=>magnify(0)}>{Math.round(zoom*100)} %</button>
+      <button onClick={()=>magnify(.15)} aria-label="+"><Plus size={14}/></button>
+      <small>{t("treeZoom")}</small>
       {issue&&<span role="alert">{t(issue)}</span>}
     </div>
-    <div className="branch-canvas"><ul style={{zoom}}>{children.get(null)?.map(card)}</ul></div>
+    <div className="branch-canvas" ref={canvas} title={t("treeZoom")}
+      onClickCapture={e=>{
+        if(!e.ctrlKey&&!e.metaKey)return;
+        e.preventDefault();e.stopPropagation();cancel();
+        magnify(e.shiftKey?-.2:.2,e.clientX,e.clientY);
+      }}
+      onDoubleClickCapture={e=>{if(e.ctrlKey||e.metaKey)e.stopPropagation();}}><ul style={{zoom}}>{children.get(null)?.map(card)}</ul></div>
   </div></LayoutGroup></MotionConfig>;
 }

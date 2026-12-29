@@ -5,7 +5,7 @@ import {readAnalysis,rememberAnalysis} from "./spend-preference";
 import {Loading} from "./Loading";
 import {categorySlice} from "./spend-classification";
 import {SpendMenu} from "./SpendMenu";
-import {MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
+import {MapPin,MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {createPortal} from "react-dom";
 import {PriceMonitor} from "./CardMetrics";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
@@ -30,7 +30,9 @@ import type { OrderContext } from "./OrderBook";
 const SupplierComparison = dynamic(()=>import("./SupplierComparison"),{loading:ChartLoading});
 
 type Tools = {
+  plants?:import("../db/workspace").Overview["plants"];
   period?:number;
+  rememberYear?:(year?:number)=>void;
   analyse:(node?:Segment)=>void;
   classifyPending:()=>void;
   explore:(context:OrderContext)=>void;
@@ -61,7 +63,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const {organization,expectedUser,currency,jump,explore,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const demo = false;
-  const {period,trail,target:entry}=useContext(DeskTools);
+  const {plants=[],period,trail,target:entry}=useContext(DeskTools);
   const pending=!focus && entry==="none";
   const preference="peran.spend.analysis.v1."+expectedUser+"."+organization;
   const [initial]=useState(()=>focus||pending||!expectedUser?"home":readAnalysis(preference));
@@ -97,7 +99,9 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [loading,wait]=useState(true);
   const [mapView,map]=useState(false);
   const bySite=tab==="sites";
-  const plant=bySite?steps[0]?.slice.plant:undefined;
+  const [siteFilter,filterSite]=useState("");
+  const chosen=plants.find(p=>p.id===siteFilter);
+  const plant=(bySite?steps[0]?.slice.plant:undefined)??chosen?.id;
   const slice:Slice={rank:bySite&&!steps.length?"plants":undefined,...steps.at(-1)?.slice,plant,year:period};
   const target = slice.focus ?? focus;
   const background=tab!=="home"&&!bySite;
@@ -184,7 +188,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       return {id,label,values,color:colors[i]??"hsl("+Math.round(i*137.508%360)+",62%,61%)"};
     });
   },[splitTime,timeline,loaded,selected,nodes,missing]);
-  if (!period && tab==="home" && !focus && !branch && !steps.length && !loading && !failed && report && !report.totals.length)
+  if ((!period||!plants.length) && !chosen && tab==="home" && !focus && !branch && !steps.length && !loading && !failed && report && !report.totals.length)
     return <section className="empty-spend">
       <UploadCloud size={30}/><strong role="status">{t("emptySpend")}</strong>
       <small>{t(imports?"emptyOrders":"emptyViewer")}</small>
@@ -256,8 +260,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {(["category","supplier","item"] as const).map(rank=><button key={rank}
         aria-pressed={!slice.focus && !slice.category && (slice.rank??"category")===rank}
         onClick={()=>{
-          const prefix=plant?steps.slice(0,1):[];
-          go(rank==="category"&&(!bySite||plant)?prefix:[...prefix,{label:t(rank==="category"?"categoryLevel":rank),slice:{rank}}]);
+          const prefix=bySite&&steps[0]?.slice.plant?steps.slice(0,1):[];
+          go(rank==="category"&&(!bySite||prefix.length)?prefix:[...prefix,{label:t(rank==="category"?"categoryLevel":rank),slice:{rank}}]);
         }}>
         {t(rank==="category"?"categoryLevel":rank)}</button>)}
     </div>}
@@ -280,6 +284,14 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     </SpendMenu>:mode&&<SpendMenu icon={mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
       label={t("spChart")+" \u00b7 "+t("plot_"+mode)}>{plots}</SpendMenu>}
     {bySite&&!steps.length&&<button className="map-toggle" title={t("plantMap")} aria-label={t("plantMap")} aria-pressed={mapView} onClick={()=>map(!mapView)}><MapPinned size={18}/></button>}
+    {!focus&&!!plants.length&&<SpendMenu icon={MapPin} filtered={!!chosen}
+      label={t("plants")+" · "+(chosen?chosen.code+" · "+chosen.name:t("allPlants"))}>
+      {[undefined,...plants].map(p=><button type="button" key={p?.id??"all"} aria-pressed={p===chosen}
+        onClick={()=>{
+          if(p===chosen)return;
+          filterSite(p?.id??"");chooseUnit("");navigateTo([]);
+        }}>{p?[p.code,p.name!==p.code?p.name:"",p.archived?t("batch_archived"):""].filter(Boolean).join(" · "):t("allPlants")}</button>)}
+    </SpendMenu>}
     {!focus&&!background&&!details&&!!families.length&&<select className="sp-family" aria-label={t("familyLevel")} value={branch?.id??""}
       onChange={e=>{const id=e.target.value;chooseScope(id);navigateTo([]);chooseUnit("");}}>
       <option value="">{t("allSpendFamilies")}</option>
@@ -323,21 +335,22 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   </div>:<div className="sp-inline">{rail()}{!background&&axes}</div>;
   return <section ref={root} className={"spend-view"+(!focus?" sp-main":"")} aria-busy={!background&&loading&&!failed}>
     {background&&controls()}
+    {background&&chosen&&<small>{chosen.code} · {chosen.name}</small>}
     {!background&&!focus&&(!selected||failed)&&<div className="sp-inline">
       {rail()}
     </div>}
-    <div key={tab} className="pp-stage">
-    {tab==="ppv"?<PriceMonitor key={period} period={period}/>:tab==="erp"?<ErpReport period={period} inline organization={organization} expectedUser={expectedUser} update={update}/>:
+    <div key={tab+siteFilter} className="pp-stage">
+    {tab==="ppv"?<PriceMonitor plant={plant} key={String(period)+plant} period={period}/>:tab==="erp"?<ErpReport plant={plant} period={period} inline organization={organization} expectedUser={expectedUser} update={update}/>:
      (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
-     tab==="compare"?<SupplierComparison period={period} organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
+     tab==="compare"?<SupplierComparison plant={plant} period={period} organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
        erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
-     tab==="kr"?<Kraljic period={period} inline erp={basis==="erp"} organization={organization}
+     tab==="kr"?<Kraljic plant={plant} period={period} inline erp={basis==="erp"} organization={organization}
         expectedUser={expectedUser} currency={basis==="erp"?"EUR":currency} update={update} busy={busy} jump={jump}/>:<>
     {details&&branch&&<small>{branch.name}</small>}
     {steps.length>0&&(trail?createPortal(crumbs,trail):crumbs)}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
     !report ? focus?<ChartLoading/>:<><Loading shape="chart"/><Loading shape="review"/></> : <>
-      {(period || focus || branch || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}
+      {(period || chosen || focus || branch || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}
       {report.totals.length>1 && <div className="source-tabs">
         {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>{if(selected!==r)chooseUnit(r.currency);}}>{r.currency}</button>)}
       </div>}
@@ -372,11 +385,11 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           <div className={focus?"pp-flow":"sp-summary"}>
           <div className="sp-order-total">
           <button disabled={loading} className="sp-orders" title={t("poBook")} aria-label={t("poBook")} onClick={()=>explore({
-                basis,plant,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,label:[branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
+                basis,plant,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,label:[chosen?.name,branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
                 currency:!qty&&(basis==="native"||selected?.fallback)?selected?.currency:undefined
           })}><ClipboardList size={17}/></button>
           <div className="pp-total">
-          <small>{t(abc&&byQty?"field_qty":"abcSpend")} · {loaded.period??t("allPeriods")}</small>
+          <small>{t(abc&&byQty?"field_qty":"abcSpend")} · {loaded.period??t("allPeriods")}{chosen&&" · "+chosen.name}</small>
           <button className="sum-button" title={t("flipShare")} onClick={()=>toggle(!percent)}>
             <AnimatedNumber position={amountPosition} value={Number(total.amount)} format={v=>amount(String(v),total.currency)}/><span className="pp-unit">{percent?total.currency:"%"}</span>
           </button>

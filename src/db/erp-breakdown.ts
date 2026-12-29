@@ -1,7 +1,8 @@
 import type {TransactionSql} from "postgres";
 import {dimensions} from "../imports/models.ts";
 export type Dimension=typeof dimensions[number];
-export async function breakdown(tx:TransactionSql,org:string,field:Dimension,year:number|null){
+export async function breakdown(tx:TransactionSql,org:string,field:Dimension,year:number|null,plant?:string){
+  if(plant!==undefined&&(typeof plant!=="string"||!plant||plant.length>40))throw Error("INVALID_ORDER");
   if(!dimensions.includes(field) || (year!==null && (!Number.isInteger(year)||year<1||year>9999)))throw Error("INVALID_ORDER");
   const years=await tx<{year:number}[]>`select distinct extract(year from ordered_on)::int as year
     from peran.purchase_orders where organization_id=${org} order by year desc`;
@@ -19,6 +20,7 @@ export async function breakdown(tx:TransactionSql,org:string,field:Dimension,yea
       join peran.sites s on s.id=l.site_id and s.organization_id=o.organization_id
       join peran.suppliers v on v.id=o.supplier_id and v.organization_id=o.organization_id
       where o.organization_id=${org}
+        ${plant?tx`and l.site_id::text=${plant}`:tx``}
       ${year===null?tx``:tx`and o.ordered_on>=make_date(${year},1,1) and o.ordered_on<make_date(${year+1},1,1)`}
     )
     select label,currency,count(*) filter(where not is_deleted)::int as lines,

@@ -25,13 +25,15 @@ export async function itemSpecs(tx:TransactionSql,org:string,item:unknown,change
     order by d.archived,d.issuer,d.code`;
 }
 
-export async function priceHistory(tx:TransactionSql,org:string){
+export async function priceHistory(tx:TransactionSql,org:string,plant?:string){
+  if(plant!==undefined&&(typeof plant!=="string"||!plant||plant.length>40))throw Error("INVALID_ORDER");
   return tx<{month:string;currency:string;vendor:string;archived:boolean;code:string;name:string;site:string;unit:string;qty:number;price:number;baseline:number|null;impact:number|null}[]>`
     with monthly as (
       select date_trunc('month',o.ordered_on) m,o.currency,o.supplier_id,l.item_id,l.site_id,l.order_unit,
         sum(l.quantity) qty,sum(l.net_amount)/sum(l.quantity) price
       from peran.purchase_orders o join peran.purchase_order_lines l on l.order_id=o.id and l.organization_id=o.organization_id
-      where o.organization_id=${org} and not l.is_deleted and l.item_id is not null
+      where o.organization_id=${org} and not l.is_deleted
+        ${plant?tx`and l.site_id::text=${plant}`:tx``} and l.item_id is not null
         and l.quantity>0 and l.net_amount>0 and coalesce(l.erp_fields->>'returned','')<>'X'
       group by 1,2,3,4,5,6
     ), priced as (

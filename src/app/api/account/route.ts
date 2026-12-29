@@ -135,7 +135,7 @@ export async function POST(request: Request) {
               if(body.action==="cardMetrics"){
                 if(body.section==="infoRecords")return itemInfoRecords(tx,org.id,body.item);
                 if(body.section==="specs")return itemSpecs(tx,org.id,body.item,body.change);
-                if(body.section==="ppv")return priceHistory(tx,org.id);
+                if(body.section==="ppv")return priceHistory(tx,org.id,body.plant);
                 if(body.section==="metrics")return supplierMetrics(tx,org.id,body.code,body.year);
                 throw Error("TECH_INVALID");
               }
@@ -214,7 +214,7 @@ export async function POST(request: Request) {
           return reply(await db.$client.begin("isolation level repeatable read read only",async tx=>{
             const org=(await myOrganizations(tx,user.id)).find(o=>o.id===body.organization);
             if(!org)throw Error("DENIED");
-            return breakdown(tx,org.id,body.field,body.year);
+            return breakdown(tx,org.id,body.field,body.year,body.plant);
           }));
         }
         if (body.action==="reviewBoard" || body.action==="kraljic" || body.action==="supplierComparison") {
@@ -224,8 +224,8 @@ export async function POST(request: Request) {
             if(!org) throw Error("DENIED");
             if (body.action==="reviewBoard")return reviewBoard(tx,org.id,body.year);
             if (body.action==="supplierComparison")
-              return compareSuppliers(tx,org.id,body.year,body.currency,body.erp===true);
-            return matrix(tx,org.id,body.level,body.year,body.category,body.currency,body.erp===true);
+              return compareSuppliers(tx,org.id,body.year,body.currency,body.erp===true,body.plant);
+            return matrix(tx,org.id,body.level,body.year,body.category,body.currency,body.erp===true,body.plant);
           });
           return reply(result);
         }

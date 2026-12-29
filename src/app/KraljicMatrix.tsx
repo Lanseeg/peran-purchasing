@@ -9,7 +9,7 @@ import type {Focus} from "../db/purchasing";
 import type {MatrixResult} from "../db/kraljic";
 import {aggregate,place,type Level,type Position,type Scenario,type Portfolio} from "./kraljic";
 
-type Props={period?:number;inline?:boolean;erp?:boolean;demo?:Data;currency:string;organization?:string;expectedUser?:string;update?:object;
+type Props={plant?:string;period?:number;inline?:boolean;erp?:boolean;demo?:Data;currency:string;organization?:string;expectedUser?:string;update?:object;
   busy?:boolean;jump:(entry:Focus,archived?:boolean)=>void};
 type Category={id:string;name:string};
 const positions:Position[]=["leverage","strategic","routine","bottleneck"];
@@ -35,7 +35,7 @@ function Explorer(props:Props){
   const [loading,setLoading]=useState(!demo);
   const [result,set]=useState<MatrixResult>();
   const [retry,reload]=useState(0);
-  const body=JSON.stringify({action:"kraljic",erp:props.erp,organization,expectedUser,level,year,category:category?.id??null,currency});
+  const body=JSON.stringify({action:"kraljic",plant:props.plant,erp:props.erp,organization,expectedUser,level,year,category:category?.id??null,currency});
   const local=useMemo(()=>demo && aggregate(demo.map(r=>({
     item:r.item,name:r.item,supplier:r.supplier,vendor:r.supplier,category:r.category,label:r.category,
     archived:false,amount:r.cents/100

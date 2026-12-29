@@ -1729,3 +1729,30 @@ article.families > .bar .spend-trail:not(:empty) {
     small {color:var(--muted);margin-top:5px;font-size:11px;}
   }
 }
+
+.shell .pp-team {
+  .site-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;padding:8px 0;}
+  .site-actions button {width:auto;min-width:0;justify-content:center;}
+  .site-actions button:nth-child(3){grid-column:1/-1;}
+  .plant-stack article {display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;}
+  .plant-stack article>div {display:grid;gap:5px;overflow-wrap:anywhere;}
+  .plant-stack article>button {width:36px;height:36px;min-width:0;display:grid;place-items:center;}
+  .plant-stack article p {margin:0;}
+}
+.shell .workspace .branch-card {
+  width:286px;
+  >button:first-child {display:grid;grid-template-columns:minmax(0,1fr);gap:5px;align-content:center;justify-items:start;width:auto;}
+  >button+button {width:32px;flex:none;}
+  strong,small {white-space:normal;overflow-wrap:anywhere;text-align:left;line-height:1.35;margin:0;}
+  strong {font-size:14px;}
+  small {font-size:12px;}
+}
+.shell .sp-rail {
+  .sp-picker.is-filtered > button {background:var(--orange);color:var(--bg);}
+  .sp-picker.site-picker .sp-options {max-height:230px;overflow:auto;left:-42px;width:min(245px,100cqw - 145px);}
+}
+@container (max-width:480px) {
+  .shell .sp-rail:has(.site-picker) {flex-wrap:wrap;}
+  .shell .sp-rail:has(.site-picker) .sp-family {min-width:105px;}
+  .shell .sp-rail .sp-picker.site-picker .sp-options {width:min(210px,100cqw - 150px);overflow-wrap:anywhere;}
+}

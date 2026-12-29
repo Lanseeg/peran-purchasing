@@ -5,6 +5,7 @@ import type { TransactionSql } from "postgres";
 
 export type Overview = {
   id: string;
+  plants:{id:string;code:string;name:string;archived:boolean}[];
   years: number[];
   supplier: Awaited<ReturnType<typeof directory>>; item: Awaited<ReturnType<typeof itemDirectory>>; families: Segment[];
   counts: Record<"supplier" | "item" | "families" | "orders" | "lines",number>;
@@ -38,5 +39,7 @@ export async function overview(tx: TransactionSql, id: string, filter?: Filter, 
   const item = await itemDirectory(tx,id,itemFilter);
   const families = await segments(tx,id);
   const years=[...new Set(totals.flatMap(r=>r.years))].filter(Number.isInteger).sort((a,b)=>b-a);
-  return {id,counts,years,totals:totals.map(({currency,amount})=>({currency,amount})),supplier,item,families};
+  const plants=await tx<Overview["plants"]>`select id,code,name,archived from peran.sites
+    where organization_id=${id} order by archived,code`;
+  return {id,plants,counts,years,totals:totals.map(({currency,amount})=>({currency,amount})),supplier,item,families};
 }

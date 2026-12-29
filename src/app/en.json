@@ -1,4 +1,6 @@
 {
+  "allPlants": "All sites",
+  "treeZoom": "Ctrl + click to zoom in · Ctrl + Shift + click to zoom out",
   "livePlants": "Active",
   "categories23": "Categories",
   "plantMap": "Spend map by site",

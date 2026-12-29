@@ -1,7 +1,7 @@
 import {useEffect,useId,useRef,useState,type ReactNode} from "react";
-import {EllipsisVertical,ChevronDown,type LucideIcon} from "lucide-react";
+import {MapPin,EllipsisVertical,ChevronDown,type LucideIcon} from "lucide-react";
 
-export function SpendMenu({icon:Icon,label,children}:{icon:LucideIcon;label:string;children:ReactNode}){
+export function SpendMenu({icon:Icon,label,children,filtered}:{filtered?:boolean;icon:LucideIcon;label:string;children:ReactNode}){
   const [open,show]=useState(false);
   const root=useRef<HTMLDivElement>(null);
   const trigger=useRef<HTMLButtonElement>(null);
@@ -15,7 +15,7 @@ export function SpendMenu({icon:Icon,label,children}:{icon:LucideIcon;label:stri
     return ()=>document.removeEventListener("pointerdown",outside);
   },[open]);
   function close(){show(false);trigger.current?.focus({preventScroll:true});}
-  return <div ref={root} className={Icon===EllipsisVertical?"sp-picker sp-more":"sp-picker"}
+  return <div ref={root} className={Icon===EllipsisVertical?"sp-picker sp-more":Icon===MapPin?"sp-picker site-picker"+(filtered?" is-filtered":""):"sp-picker"}
     onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))show(false);}}
     onKeyDown={e=>{if(open&&e.key==="Escape"){e.stopPropagation();close();}}}>
     <button type="button" ref={trigger} title={label} aria-label={label} aria-expanded={open}

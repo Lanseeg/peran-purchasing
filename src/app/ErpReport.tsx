@@ -6,7 +6,7 @@ import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {dimensions} from "../imports/models";
 import type {Dimension,breakdown} from "../db/erp-breakdown";
-type Props={period?:number;inline?:boolean;organization:string;expectedUser:string;update?:object};
+type Props={plant?:string;period?:number;inline?:boolean;organization:string;expectedUser:string;update?:object};
 
 export function ErpReport(props:Props){
   const {t}=useTranslation();
@@ -16,7 +16,7 @@ export function ErpReport(props:Props){
     <summary>{t("erpAnalysis")}</summary>{open&&<Groups {...props}/>}
   </details>;
 }
-function Groups({inline,period,organization,expectedUser,update}:Props){
+function Groups({plant,inline,period,organization,expectedUser,update}:Props){
   const {t,i18n}=useTranslation();
   const [field,select]=useState<Dimension>("docType");
   const [localYear,pick]=useState<number|null>(null);
@@ -31,11 +31,11 @@ function Groups({inline,period,organization,expectedUser,update}:Props){
     fail(false);set(undefined);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},
       signal:AbortSignal.any([c.signal,AbortSignal.timeout(30000)]),
-      body:JSON.stringify({action:"erpBreakdown",organization,expectedUser,field,year})})
+      body:JSON.stringify({action:"erpBreakdown",plant,organization,expectedUser,field,year})})
       .then(async r=>{if(!r.ok)throw Error();return r.json();})
       .then(d=>{if(!c.signal.aborted)set(d);}).catch(()=>{if(!c.signal.aborted)fail(true);});
     return ()=>c.abort();
-  },[organization,expectedUser,field,year,update,retry]);
+  },[organization,expectedUser,plant,field,year,update,retry]);
   const rows=data?.rows.filter(r=>(r.label||t("unclassified")).toLowerCase().includes(query.trim().toLowerCase()))??[];
   const euros=new Map<string,number>();
   if(rows.every(r=>r.eur!==null)){

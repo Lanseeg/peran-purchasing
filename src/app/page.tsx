@@ -31,6 +31,7 @@ import { DeskTools, StarButton } from "./DeskTools";
 import type { Focus } from "../db/purchasing";
 import { Workspace } from "./Workspace";
 import { AddFavorite, Display } from "./Personal";
+import {periodStorage,readPeriods,windowYear} from "./session-year";
 import { AuthLoader, AuthPanel, useAccount } from "./AuthPanel";
 import { useDemoSource } from "./DemoSource";
 import { demo, total, type Data } from "./spend";
@@ -78,7 +79,22 @@ function App() {
     [error, E] = useState("");
   // Only an explicit desktop shortcut calls attention to a window.
   const [cue,signal] = useState<{key:WindowId;id:number}>();
-  const [periods,setPeriods]=useState<Record<string,number|undefined>>({});
+  const [periods,setPeriods]=useState(readPeriods);
+  const currentYear=new Date().getFullYear();
+  const periodScope=identity?.id+":"+workspace?.id+":";
+  function rememberYear(key:string,year?:number){
+    const next={...periods,[key]:year??null};
+    setPeriods(next);
+    try{sessionStorage.setItem(periodStorage,JSON.stringify(next));}catch{}
+  }
+  const lastUser=useRef<string|undefined>(undefined);
+  useEffect(()=>{
+    if(lastUser.current&&!identity){
+      setPeriods({});
+      try{sessionStorage.removeItem(periodStorage);}catch{}
+    }
+    lastUser.current=identity?.id;
+  },[identity?.id]);
   const [lineContext,analyse]=useState<{id?:string;launch:number}>({launch:0});
   const [orderContext,orders]=useState<OrderContext>({});
   const directorySequence=useRef({supplier:1,item:1,spend:1});
@@ -397,8 +413,8 @@ function App() {
                 const { Panel, Icon } = modules[k];
                 const target = links[id];
                 const win = desk.frame(id);
-                const periodKey=workspace?.id+":"+id;
-                const period=workspace?.years?.find(y=>y===periods[periodKey]);
+                const periodKey=periodScope+id;
+                const period=windowYear(periods,periodKey,currentYear);
                 const toggleLabel = t(win.maximized ? "restore" : "maximize");
                 return (
                   <WindowSlot key={id}>{(supplierBar,setSupplierBar,trail,bindTrail)=><article
@@ -442,9 +458,9 @@ function App() {
                           onPointerDown={e=>{e.stopPropagation();desk.focus(id);}} onDoubleClick={e=>e.stopPropagation()}>
                           <CalendarDays size={17}/>{period}
                           <select aria-label={t("year")} value={period??""}
-                            onChange={e=>{const y=Number(e.target.value)||undefined;setPeriods(prev=>({...prev,[periodKey]:y}));}}>
+                            onChange={e=>{const y=Number(e.target.value)||undefined;rememberYear(periodKey,y);}}>
                             <option value="">{t("allPeriods")}</option>
-                            {workspace.years?.map(y=><option key={y}>{y}</option>)}
+                            {[...new Set([currentYear,...workspace.years,...(period?[period]:[])])].sort((a,b)=>b-a).map(y=><option key={y}>{y}</option>)}
                           </select>
                         </label>}
                       {desk.floating && (
@@ -463,8 +479,8 @@ function App() {
                       </button>
                     </div>
                     <div className="content">
-                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,period,explore:ctx=>tools.explore({...ctx,year:period}),analyse:node=>{
-                        setPeriods(prev=>({...prev,[workspace.id+":lineAnalysis"]:period}));tools.analyse(node);
+                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,plants:workspace.plants,period,rememberYear:y=>rememberYear(periodKey,y),explore:ctx=>tools.explore({...ctx,year:period}),analyse:node=>{
+                        rememberYear(periodScope+"lineAnalysis",period);tools.analyse(node);
                       },supplierBar,comparison:id!==k,trail,target:target?.name,targetArchived:target?.archived}}>
                       <Workspace key={workspace.id+"-"+target?.id} lineContext={lineContext} orderContext={orderContext} data={workspace} panel={k} open={open}
                         articles={{

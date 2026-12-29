@@ -3,7 +3,8 @@ import type {TransactionSql} from "postgres";
 import {aggregate,type Level} from "../app/kraljic.ts";
 
 export type MatrixResult=Awaited<ReturnType<typeof matrix>>;
-export async function matrix(tx:TransactionSql,org:string,level:Level,year:number|null,category:string|null,currency:string,erp=false){
+export async function matrix(tx:TransactionSql,org:string,level:Level,year:number|null,category:string|null,currency:string,erp=false,plant?:string){
+  if(plant!==undefined&&(typeof plant!=="string"||!plant||plant.length>40))throw Error("INVALID_ORDER");
   if(!["item","category"].includes(level) || !["EUR","USD","GBP","CNY","JPY","CHF"].includes(currency) ||
     (year!==null && (!Number.isInteger(year)||year<1||year>9999)) ||
     (category!==null && (level!=="item"||typeof category!=="string"||category.length>40||!category)))
@@ -29,6 +30,7 @@ export async function matrix(tx:TransactionSql,org:string,level:Level,year:numbe
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
       where o.organization_id=${org} and not l.is_deleted
+        ${plant?tx`and l.site_id::text=${plant}`:tx``}
         ${year===null?tx``:tx`and o.ordered_on>=make_date(${year},1,1) and o.ordered_on<make_date(${year+1},1,1)`}
       group by 1,2,3,4,6
     ), valued as (

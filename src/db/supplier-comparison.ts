@@ -3,7 +3,8 @@ import {score} from "../app/supplier-score.ts";
 
 export type Comparison = Awaited<ReturnType<typeof compareSuppliers>>;
 
-export async function compareSuppliers(tx:TransactionSql, org:string, year:number|null, currency:string, erp:boolean) {
+export async function compareSuppliers(tx:TransactionSql, org:string, year:number|null, currency:string, erp:boolean,plant?:string) {
+  if(plant!==undefined&&(typeof plant!=="string"||!plant||plant.length>40))throw Error("INVALID_ORDER");
   if (!["EUR","USD","GBP","CNY","JPY","CHF"].includes(currency) ||
       (year!==null && (!Number.isInteger(year) || year<1 || year>9999))) throw Error("INVALID_ORDER");
   if (erp) currency="EUR";
@@ -29,7 +30,8 @@ export async function compareSuppliers(tx:TransactionSql, org:string, year:numbe
           then sum(case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end) end exported
       from peran.purchase_orders o join peran.purchase_order_lines l
         on l.organization_id=o.organization_id and l.order_id=o.id
-      where o.organization_id=${org} and not l.is_deleted and o.ordered_on>=make_date(${selected},1,1)
+      where o.organization_id=${org} and not l.is_deleted
+        ${plant?tx`and l.site_id::text=${plant}`:tx``} and o.ordered_on>=make_date(${selected},1,1)
         and o.ordered_on<make_date(${selected+1},1,1)
       group by o.supplier_id,o.currency
     ), valued as (

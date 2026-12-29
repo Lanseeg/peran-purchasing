@@ -17,9 +17,9 @@ const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
 export function OrderBook({context,warn,initial,organization,expectedUser}:Props) {
   const {basis,focus,withoutItem,plant,family,category,sub,label}=context;
-  const start={...empty,year:context.year?.toString()??"",currency:context.currency??""};
   const {t,i18n} = useTranslation();
   const tools=useContext(DeskTools);
+  const start={...empty,year:(Object.hasOwn(context,"year")?context.year:tools.period)?.toString()??"",currency:context.currency??""};
   const fr = i18n.language==="fr";
   const [book,setBook] = useState<Book>();
   const [demo,select] = useState(initial);
@@ -114,8 +114,8 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
           <button disabled={busy} aria-label={t("search")}><Search size={16}/></button>
         </form>
         <div className="po-tools">
-          <label><CalendarDays/><select aria-label={t("all")} disabled={busy} value={book.filter.year} onChange={e=>change({year:e.target.value})}>
-            <option value="">{t("poYearsShort")}</option>{book.years.map(y=><option key={y}>{y}</option>)}
+          <label><CalendarDays/><select aria-label={t("all")} disabled={busy} value={book.filter.year} onChange={e=>{tools.rememberYear?.(Number(e.target.value)||undefined);change({year:e.target.value});}}>
+            <option value="">{t("poYearsShort")}</option>{[...new Set([...book.years,...(book.filter.year?[Number(book.filter.year)]:[])])].map(y=><option key={y}>{y}</option>)}
           </select></label>
           <label><Coins/><select aria-label={t("rateCurrency")} disabled={busy} value={book.filter.currency} onChange={e=>change({currency:e.target.value})}>
             <option value="">{t("poFxShort")}</option>{book.currencies.map(c=><option key={c}>{c}</option>)}

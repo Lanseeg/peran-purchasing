@@ -63,7 +63,7 @@ export function Administration({organization,actor,busy,refresh}:Props){
     {saved&&<small role="status">{t("teamSaved")}</small>}
     {team&&<>
       <details><summary>{t("plants")} · {team.sites.length}</summary>
-        <div className="model-actions">
+        <div className="model-actions site-actions">
           {[false,true].map(a=><button type="button" key={String(a)} aria-pressed={a===archived} disabled={disabled}
             onClick={()=>{archive(a);edit(false);}}>{t(a?"batch_archived":"livePlants")} · {team.sites.filter(s=>!!s.archived===a).length}</button>)}
           {!archived&&<button type="button" disabled={disabled} title={t("plantNew")} onClick={()=>{pick("");edit(true);}}><Plus size={16}/> {t("plantNew")}</button>}

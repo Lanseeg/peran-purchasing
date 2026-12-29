@@ -13,14 +13,14 @@ import type {Library} from "./TechnicalLibrary";
 import type {itemInfoRecords,supplierMetrics,priceHistory,itemSpecs} from "../db/card-metrics";
 import "./cards.scss";
 
-function useCard<T>(section:string,code?:string,item?:string){
+function useCard<T>(section:string,code?:string,item?:string,plant?:string){
   const {organization,expectedUser,update,period}=useContext(DeskTools);
   const {t}=useTranslation();
   const [data,set]=useState<T>();
   const [error,fail]=useState("");
   const [pending,wait]=useState(true);
   const [retry,reload]=useState(0);
-  const body=JSON.stringify({organization,expectedUser,section,code,item,year:section==="metrics"?period:undefined,action:section==="technical"?"technical":"cardMetrics"});
+  const body=JSON.stringify({organization,expectedUser,section,code,item,plant,year:section==="metrics"?period:undefined,action:section==="technical"?"technical":"cardMetrics"});
   async function load(signal:AbortSignal,change?:object){
     wait(true);fail("");
     try{
@@ -145,10 +145,10 @@ export function SupplierMetrics({code}:{code?:string}){
   </motion.section>;
 }
 
-export function PriceMonitor({period}:{period?:number}){
+export function PriceMonitor({period,plant}:{period?:number;plant?:string}){
   const {t,i18n}=useTranslation();
   const {jump}=useContext(DeskTools);
-  const {data:all,notice}=useCard<Awaited<ReturnType<typeof priceHistory>>>("ppv");
+  const {data:all,notice}=useCard<Awaited<ReturnType<typeof priceHistory>>>("ppv",undefined,undefined,plant);
   const data=period?all?.filter(r=>r.month.startsWith(period+"-")):all;
   const [iso,currency]=useState("");
   const anchor=useRef<HTMLElement>(null);

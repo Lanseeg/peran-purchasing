@@ -14,7 +14,7 @@ import {bubbles,type Mode,type Vendor} from "./bubbles";
 
 use([ScatterChart,GridComponent,TooltipComponent,DataZoomComponent,CanvasRenderer]);
 
-type Props={period?:number;
+type Props={plant?:string;period?:number;
   organization:string;expectedUser:string;currency:string;erp:boolean;update?:object;
   busy:boolean;jump:(entry:Focus,archived?:boolean)=>void;
 };
@@ -28,7 +28,7 @@ export default function SupplierComparison(props:Props){
   const [retry,reload]=useState(0);
   useReviewChanges(()=>reload(v=>v+1));
   const [loading,wait]=useState(true);
-  const body=JSON.stringify({action:"supplierComparison",organization,expectedUser,currency,erp,year});
+  const body=JSON.stringify({action:"supplierComparison",plant:props.plant,organization,expectedUser,currency,erp,year});
   useEffect(()=>{
     const controller=new AbortController();
     wait(true);
