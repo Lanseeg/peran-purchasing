@@ -2018,14 +2018,7 @@ article.families > .content:has(.branch-board) {
     }
     >button:first-child {padding-inline:9px;}
   }
-  .branch-free {
-    position:relative;isolation:isolate;
-    >svg {position:absolute;inset:0;pointer-events:none;stroke:var(--muted);stroke-opacity:.72;stroke-width:1.6;fill:none;}
-    >ul>li {position:absolute;top:0;left:0;padding:0;align-items:flex-start;}
-    >ul>li:focus-within {z-index:1;}
-    >ul>li>ul {padding-left:18px;}
-    >ul>li>ul:before {top:48px;}
-  }
+
 }
 
 main.floating article.families>.content:has(.branch-board) {container-type:size;}
@@ -2101,4 +2094,34 @@ main.floating .workspace .segments .branch-board:not(:fullscreen) .branch-stage[
     .branch-canvas {padding-top:96px;scroll-padding-top:96px;}
     .branch-progress {top:92px;}
   }
+}
+
+@keyframes branch-attention {
+  0%,100% {box-shadow:0 10px 24px #0003;}
+  35% {box-shadow:0 0 0 3px color-mix(in srgb,var(--orange) 50%,transparent),
+    0 0 28px color-mix(in srgb,var(--orange) 66%,transparent),0 12px 30px #0005;}
+}
+.shell .workspace .segments .branch-board .branch-shade {
+  grid-template: minmax(0,1fr) / minmax(0,1fr);
+  padding:14px;
+  .branch-confirm {
+    overscroll-behavior:contain;
+    &:has(.promotion-plan){width:min(100%,760px);}
+    @media(prefers-reduced-motion:no-preference){animation:branch-attention .85s ease-out .16s 1;}
+  }
+}
+
+.shell .workspace .segments .branch-board {
+  .branch-canvas[data-layout=free] {padding:0;overflow:hidden;}
+  .branch-flow {height:100%;width:100%;position:relative;}
+  .react-flow__node-branch {width:318px;cursor:default;}
+  .react-flow__node-branch>ul>li {padding:0;align-items:flex-start;}
+  .react-flow__handle {opacity:0;pointer-events:none;}
+  .react-flow__edge-path {stroke:var(--muted);stroke-width:1.6;}
+  .react-flow__attribution {bottom:55px;right:10px;}
+  .react-flow__attribution a {font-size:10px;color:#444;}
+  .branch-card[data-drop] {outline:3px solid var(--orange);outline-offset:3px;}
+  .branch-card[data-drop=move] {outline-color:#33c493;}
+  .branch-card[data-drop=invalid] {outline-color:#e26262;}
+  .branch-confirm button[hidden] {display:none;}
 }

@@ -46,6 +46,7 @@ function promotionDB({existing=false,children=[]}={}){
     const text=parts.reduce((s,p,i)=>s+(i?args[i-1]:"")+p,"").trim().replace(/\s+/g," ");
     if(text.startsWith("select id from peran.subcategories")&&text.includes("revision="))return [{id:leaf.id}];
     if(text.startsWith("select id from peran.categories")&&text.includes("revision="))return [{id:leaf.id}];
+    if(text.startsWith("with recursive branch"))return [{id:leaf.id}];
     if(text.startsWith("select c.family_id"))return [{family_id:"original",revision:2}];
     if(text.startsWith("select id from peran.categories"))return existing?[{id:org}]:[];
     if(text.startsWith("select id,revision from peran.subcategories"))return children;
@@ -66,9 +67,9 @@ test("Subcategory promotion stays in its own family, keeping the ERP leaf id",as
   for(const existing of [false,true]){
     const {sql,writes}=promotionDB({existing});
     await saveSegment(sql,org,promote);
-    assert.equal(writes.length,existing?1:2);
+    assert.equal(writes.length,existing?2:3);
     if(!existing)assert.match(writes[0],/insert into peran.categories.*original,Steel/);
-    assert.ok(writes.at(-1).includes("set category_id="+(existing?org:"created-1")+",name=General"));
+    assert.ok(writes.at(-2).includes("set category_id="+(existing?org:"created-1")));
     assert.ok(writes.at(-1).endsWith("and id="+leaf.id));
   }
 });
@@ -80,7 +81,7 @@ test("Promoting a category lifts its children without wrapping the old category"
   await saveSegment(sql,org,change);
   assert.match(writes[0],/insert into peran.families/);
   assert.equal(writes.filter(q=>q.startsWith("insert into peran.categories")).length,2);
-  assert.equal(writes.filter(q=>q.startsWith("update peran.subcategories")).length,2);
+  assert.equal(writes.filter(q=>q.startsWith("update peran.subcategories")).length,4);
   assert.ok(writes.some(q=>q.startsWith("update peran.categories set archived=true")));
   assert.ok(!writes.some(q=>q.includes("set family_id=")));
   assert.match(writes.at(-1),/insert into peran.buyer_scopes/);

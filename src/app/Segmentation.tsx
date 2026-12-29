@@ -4,7 +4,7 @@ import {WindowTrail} from "./WindowTrail";
 import {FamilySpend} from "./FamilySpend";
 import {createPortal} from "react-dom";
 import {ClassificationRules} from "./SpendDetails";
-import {unclassifiedLines} from "./spend-classification";
+import {destinations,unclassifiedLines} from "./spend-classification";
 import { DeskTools } from "./DeskTools";
 import { useContext, useState } from "react";
 import { ChartNoAxesCombined, ClipboardList, ChevronRight, House, Pencil, Plus } from "lucide-react";
@@ -41,6 +41,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
   const rows = nodes.filter(n=>n.level===levels[depth] && n.parent===parent);
   const [archived,archive]=useState(false);
   const activeRows=rows.filter(n=>n.archived===archived);
+  const paths=new Map(destinations(nodes).map(d=>[d.id,d.name]));
   const visible = activeRows.filter(n=> n.name.toLowerCase().includes(query.trim().toLowerCase()));
   const count = activeRows.reduce((sum,n)=>sum+n.items,0);
 
@@ -138,7 +139,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
       disabled={!!draft} value={query} onChange={e=>filter(e.target.value)}/>}
     {!visible.length && !draft && <p>{t(rows.length?"segmentNone":"segmentEmpty")}</p>}
     {visible.map(n=>{
-      const content = <><strong>{n.name}</strong>{!!n.sources?.length&&<small>{n.sources.join(" · ")}</small>}<small>{t("linkedItems")} · {n.items}{n.lines!==undefined&&<> · {t("orderLines")} · {n.lines}</>}</small></>;
+      const content = <><strong>{n.treeParent?paths.get(n.id):n.name}</strong>{!!n.sources?.length&&<small>{n.sources.join(" · ")}</small>}<small>{t("linkedItems")} · {n.items}{n.lines!==undefined&&<> · {t("orderLines")} · {n.lines}</>}</small></>;
       return <div key={n.id} className="segment-row">
         {archived?<span className="segment-label">{content}</span>:depth<2 ? <button className="segment-label" disabled={busy || !!draft}
           onClick={()=>navigate([...path,n.id])}>{content}<ChevronRight size={18}/></button> :

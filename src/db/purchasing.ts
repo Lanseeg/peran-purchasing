@@ -70,7 +70,10 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       ${slice.plant?tx`and l.site_id::text=${slice.plant}`:tx``}
       ${family ? tx`and f.id::text=${family}` : tx``}
       ${category ? tx`and coalesce(c.id::text,'none')=${category}` : tx``}
-      ${sub ? tx`and coalesce(b.id::text,'none')=${sub}` : tx``}
+      ${sub && sub!=="none" && slice.treeSummary?tx`and b.id in (with recursive tree as (
+        select id from peran.subcategories where organization_id=${org} and id::text=${sub}
+        union all select s.id from peran.subcategories s join tree t on s.parent_sub_id=t.id where s.organization_id=${org}
+      ) select id from tree)`:sub?tx`and coalesce(b.id::text,'none')=${sub}`:tx``}
       ${focus?.kind==="item" ? tx`and i.code=${focus.code}` : focus ? tx`and s.code=${focus.code}` : tx``}
     ), rates as (
       select distinct on (period_start,quote_currency) period_start,quote_currency,units_per_base as rate

@@ -33,11 +33,18 @@ export function groupRouting(source:string,nodes:Branch[],bindings:{group_code:s
       destinations.set(group,leaf);
       create("group_destinations",{source_key:source,group_code:group,subcategory_id:leaf});
     }
-    const sub=catalogNodes.get(leaf),category=catalogNodes.get(sub?.parent??""),family=catalogNodes.get(category?.parent??"");
-    if(!sub||!category||!family||sub.archived||category.archived||family.archived){issue(n,"catalog");return null;}
-    if(repeatsCategory(category.name,sub.name))repeatedGroups.add(group);
-    routes.set(group,[family.name,category.name,sub.name].join(" › "));
-    labels?.push(family.name,category.name,sub.name);
+    const path:Branch[]=[];
+    let cursor=catalogNodes.get(leaf);
+    while(cursor&&!cursor.archived&&path.length<=catalogNodes.size){
+      path.unshift(cursor);
+      cursor=catalogNodes.get(cursor.parent??"");
+    }
+    if(cursor||path.length<3||path[0].kind!=="families"||path[1].kind!=="categories"||
+      path.slice(2).some(n=>n.kind!=="subcategories")){issue(n,"catalog");return null;}
+    if(path.length===3&&repeatsCategory(path[1].name,path[2].name))repeatedGroups.add(group);
+    const names=path.map(n=>n.name);
+    routes.set(group,names.join(" › "));
+    labels?.push(...names);
     return leaf;
   }
   return {routes,repeatedGroups,groupFor};

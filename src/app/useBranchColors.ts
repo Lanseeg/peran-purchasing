@@ -22,11 +22,11 @@ export function useBranchColors(org:string,user:string,nodes:Segment[]){
   const raw=useSyncExternalStore(subscribe,read,()=>"{}");
   const direct=useMemo(()=>parse(raw),[raw]);
   const inherited=useMemo(()=>{
-    const parents=new Map(nodes.map(n=>[n.id,n.parent]));
+    const parents=new Map(nodes.map(n=>[n.id,n.treeParent??n.parent]));
     const out=new Map<string,string>();
     for(const node of nodes){
       let id:string|null=node.id;
-      for(let depth=0;id&&depth<3;depth++){
+      for(let depth=0;id&&depth<nodes.length;depth++){
         const color=direct.get(id);
         if(color){out.set(node.id,color);break;}
         id=parents.get(id)??null;

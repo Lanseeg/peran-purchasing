@@ -227,7 +227,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const nodes:{kind:string;id:string;parent:string|null;name:string;archived:boolean}[]=bootstrap || autoClassify ? await tx`
     select 'families' kind,id,null::uuid parent,name,archived from peran.families where organization_id=${org}
     union all select 'categories',id,family_id,name,archived from peran.categories where organization_id=${org}
-    union all select 'subcategories',id,category_id,name,archived from peran.subcategories where organization_id=${org}` : [];
+    union all select 'subcategories',id,coalesce(parent_sub_id,category_id),name,archived from peran.subcategories where organization_id=${org}` : [];
   const bindings=nodes.length?await tx<{group_code:string;subcategory_id:string}[]>`select group_code,subcategory_id from peran.group_destinations
     where organization_id=${org} and source_key=${source}`:[];
   const created=new Map<string,string>();

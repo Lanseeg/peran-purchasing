@@ -4,7 +4,7 @@ import {saveSegment,type SegmentChange} from "./segments.ts";
 
 const fields={
  families:["name","archived"],categories:["name","archived","family_id"],
- subcategories:["name","archived","category_id"],items:["name","subcategory_id"],
+ subcategories:["name","archived","category_id","parent_sub_id"],items:["name","subcategory_id"],
  group_destinations:["subcategory_id","curated"],classification_rules:["subcategory_id"]
 } as const;
 type Table=keyof typeof fields;
@@ -16,6 +16,9 @@ async function snapshot(tx:TransactionSql,org:string){
     rows[key]=await tx<Row[]>`select id,xmin::text as version,${tx([...fields[key]])}
       from peran.${tx(key)} where organization_id=${org} order by id`;
   }
+  // Keep the pre-migration snapshot hash for unchanged, flat trees. A missing
+  // parent is restored as SQL NULL by jsonb_populate_recordset.
+  for(const row of rows.subcategories)if(row.parent_sub_id===null)delete row.parent_sub_id;
   const scopes=await tx`select family_id,user_id from peran.buyer_scopes where organization_id=${org} and family_id is not null order by family_id,user_id`;
   const runs=await tx`select id,xmin::text from peran.import_runs where organization_id=${org} order by id`;
   const stamp=createHash("sha256").update(JSON.stringify([rows,scopes,runs])).digest("hex");
