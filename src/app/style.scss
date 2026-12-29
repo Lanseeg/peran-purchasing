@@ -1819,6 +1819,7 @@ article.families > .bar .spend-trail:not(:empty) {
   .branch-buyers button:disabled {opacity:1;}
   .branch-confirm select,.branch-confirm input {width:auto;max-width:100%;}
   .branch-confirm {max-height:32vh;overflow:auto;}
+  .branch-confirm:has(.promotion-plan){max-height:48vh;}
   .branch-confirm .primary {display:flex;align-items:center;gap:6px;}
   .tree-spinner {animation:tree-wait .8s linear infinite;}
 }
@@ -1924,6 +1925,14 @@ dialog .mega-nav {
 }
 dialog.erp-dialog .mega-nav {margin:12px 0;}
 dialog .mega-body {min-width:0;}
+.shell .workspace .segments .branch-board .promotion-plan {
+  display:grid;width:100%;gap:8px;
+  >div {display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:var(--bg);border-radius:8px;padding:8px;}
+  strong {flex:1 1 150px;color:var(--orange);}
+  label {display:grid;flex:1 1 165px;min-width:0;font-size:12px;gap:4px;}
+  label input {width:100%;min-width:0;}
+  [role=alert] {color:var(--orange);}
+}
 article.families > .content:has(.branch-board) {
   padding:0 0 16px;
   >.workspace {padding-top:0;}

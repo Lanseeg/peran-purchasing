@@ -3,8 +3,9 @@ import type { TransactionSql } from "postgres";
 
 export type Level = "family" | "category" | "sub";
 export type Segment = {sources?:string[];archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
+export type PromotionBranch={id:string;revision:number;category:string;leaf:string};
 export type SegmentChange = {operation:"undo";token:string} | {operation:"renameItem";id:string;name:string;revision:number} | Pick<Segment,"level"|"parent"|"name"> & (
-  {operation:"create"} | {operation:"split";id:string;revision:number;children:string[]} | {operation:"merge";target:string;targetRevision:number;id:string;revision:number} | {operation:"promote";id:string;revision:number} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
+  {operation:"create"} | {operation:"split";id:string;revision:number;children:string[]} | {operation:"merge";target:string;targetRevision:number;id:string;revision:number} | {operation:"promote";id:string;revision:number;parentRevision:number;branches:PromotionBranch[]} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
 );
 
 // One row per node, even when the branch is empty. Count items once at the leaf.
@@ -105,14 +106,55 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
     const [source]=await tx`select id from ${table} where ${scope} and id=${id} and not archived and revision=${input.revision} for update`;
     if(!source)throw Error("STALE_SEGMENT");
     if(operation==="promote"){
-      if(level==="family")throw Error("INVALID_SEGMENT");
-      if((await tx`select id from peran.families where organization_id=${org} and lower(name)=lower(${name})`).length)throw Error("DUPLICATE_SEGMENT");
-      const [family]=await tx`insert into peran.families(organization_id,name) values(${org},${name}) returning id`;
-      if(level==="category")await tx`update peran.categories set family_id=${family.id} where organization_id=${org} and id=${id}`;
-      else{
-        const [category]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${family.id},${name}) returning id`;
-        await tx`update peran.subcategories set category_id=${category.id} where organization_id=${org} and id=${id}`;
+      if(level==="family"||!Array.isArray(input.branches))throw Error("INVALID_SEGMENT");
+      // Every live leaf keeps its id. Items, rules and ERP bindings all reference this id.
+      const leaves=level==="sub"?[{id,revision:input.revision}]:
+        await tx`select id,revision from peran.subcategories where organization_id=${org} and category_id=${id}
+          and not archived order by id for update`;
+      const expected=new Map(leaves.map(l=>[l.id,l.revision]));
+      const names=new Set<string>();
+      const plan=input.branches.map(b=>{
+        if(!b||typeof b.category!=="string"||typeof b.leaf!=="string")throw Error("INVALID_SEGMENT");
+        if(!expected.has(b.id)||expected.get(b.id)!==b.revision)throw Error("STALE_SEGMENT");
+        expected.delete(b.id);
+        const category=b.category.trim().replace(/ +/g," "),leaf=b.leaf.trim().replace(/ +/g," ");
+        if([category,leaf].some(v=>!v||v.length>200||/\p{Cc}/u.test(v))||level==="sub"&&category!==name)
+          throw Error("INVALID_SEGMENT");
+        const key=category.toLowerCase();
+        if(names.has(key)||key===leaf.toLowerCase()||level==="category"&&key===name.toLowerCase())
+          throw Error("DUPLICATE_SEGMENT");
+        names.add(key);
+        return {id:b.id,category,leaf};
+      });
+      if(expected.size)throw Error("STALE_SEGMENT");
+      if(level==="sub"){
+        const [current]=await tx`select c.family_id,c.revision from peran.categories c
+          join peran.families f on f.organization_id=c.organization_id and f.id=c.family_id
+          where c.organization_id=${org} and c.id=${parent} and not c.archived and not f.archived for update of c,f`;
+        if(!current||current.revision!==input.parentRevision)throw Error("STALE_SEGMENT");
+        const [same]=await tx`select id from peran.categories where organization_id=${org} and family_id=${current.family_id}
+          and lower(regexp_replace(name,' +',' ','g'))=lower(${name})`;
+        if(same&&same.id!==parent)throw Error("DUPLICATE_SEGMENT");
+        if(same&&(await tx`select id from peran.subcategories where organization_id=${org} and category_id=${parent}
+          and id<>${id} and lower(regexp_replace(name,' +',' ','g'))=lower(${plan[0].leaf})`).length)throw Error("DUPLICATE_SEGMENT");
+        const category=same??(await tx`insert into peran.categories(organization_id,family_id,name)
+          values(${org},${current.family_id},${name}) returning id`)[0];
+        await tx`update peran.subcategories set category_id=${category.id},name=${plan[0].leaf} where organization_id=${org} and id=${id}`;
+        return;
       }
+      const [old]=await tx`select revision from peran.families where organization_id=${org} and id=${parent} and not archived for update`;
+      if(!old||old.revision!==input.parentRevision)throw Error("STALE_SEGMENT");
+      if((await tx`select id from peran.families where organization_id=${org} and lower(regexp_replace(name,' +',' ','g'))=lower(${name})`).length)throw Error("DUPLICATE_SEGMENT");
+      const [family]=await tx`insert into peran.families(organization_id,name) values(${org},${name}) returning id`;
+      for(const row of plan){
+        const [category]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${family.id},${row.category}) returning id`;
+        await tx`update peran.subcategories set category_id=${category.id},name=${row.leaf} where organization_id=${org} and id=${row.id}`;
+      }
+      await tx`update peran.categories set archived=true where organization_id=${org} and id=${id}`;
+      await tx`set local role none`;
+      await tx`insert into peran.buyer_scopes(organization_id,family_id,user_id)
+        select organization_id,${family.id},user_id from peran.buyer_scopes where organization_id=${org} and family_id=${parent}`;
+      await tx`set local role authenticated`;
       return;
     }
     const target=input.target;
