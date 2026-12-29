@@ -1,4 +1,5 @@
 "use client";
+import {MegaTabs} from "./MegaTabs";
 import dynamic from "next/dynamic";
 const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
 import {Building2,SlidersHorizontal,Coins,ShieldCheck} from "lucide-react";
@@ -137,7 +138,12 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
   const [tab,selectTab]=useState("personalSettings");
   const [access,expand]=useState(false);
   const admin=selected?.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701";
-  const tabs=[["personalSettings",SlidersHorizontal],["teamTitle",Building2],["moneyTab",Coins],["dataSecurity",ShieldCheck]] as const;
+  const tabs=[
+    ["personalSettings",SlidersHorizontal,"personalSettings","navPersonal"],
+    ["teamTitle",Building2,"teamTitle","navCompanies"],
+    ["moneyTab",Coins,"moneyTab","navMoney"],
+    ["dataSecurity",ShieldCheck,"dataSecurity","navSecurity"]
+  ] as const;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -158,10 +164,7 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
           <strong className="account-role">{t("role_" + selected.role)}</strong>
           </div>
           {access&&<DirectoryChart root={{name:account.email??t("teamYou"),children:account.organizations.map(o=>({name:o.name,children:[{name:t("role_"+o.role)}]}))}}/>}
-          <div className="settings-tabs">
-            {tabs.map(([id,Icon])=><button type="button" key={id} aria-pressed={tab===id}
-              onClick={()=>selectTab(id)}><Icon size={17}/>{t(id)}</button>)}
-          </div>
+          <MegaTabs items={tabs} active={tab} select={selectTab}>
           {tab==="teamTitle" && (admin?
             <div className="pp-admin"><Administration key={account.id+selected.id} actor={account.id} organization={selected.id} busy={busy}
               refresh={id=>session.switchOrg(id??selected.id)}/></div>:
@@ -176,6 +179,7 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
           {tab==="dataSecurity" && (admin && session.workspace?.id===selected.id?
             <ResetData key={account.id+selected.id} actor={account.id} org={selected} busy={busy}/>:
             <small>{t(admin?"openWorkspace":"resetRestricted")}</small>)}
+          </MegaTabs>
         </div> : <><strong>{account.email}</strong>{!issue && <p>{t("noOrganization")}</p>}</>}
         <button type="button" value="logout" className="primary" disabled={busy} onClick={() => request("logout")}>{t("logout")}</button>
       </> : <form method="post" onSubmit={submit}>

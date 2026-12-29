@@ -108,7 +108,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     const label=(v:string)=>t(v==="comma"?"readComma":v==="dot"?"readDot":"fmt_"+v);
     const status=neutral?t(mode==="native"?"readNative":"readSame"):
       mode==="conflict"?t("readConflict"):!value?t("readBoth"):
-      t(mode==="choose"||bad?"readManual":"readAuto")+" · "+label(value);
+      t(formats[field]?"readManual":"readAuto")+" · "+label(value);
     return {field,g,a,b,value,bad,blocked,mode,neutral,status,label};
   });
   const hasFormats=checks.some(c=>c.g?.count);
@@ -248,15 +248,18 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
           <span>{status}</span>
           {mode!=="conflict" && <small>{t("readCell",{row:ex.row,name:headers[ex.column-1]})} · <b>{raw}</b>
             {!blocked && <> → {t("readAs")} <b>{reading(value)}</b></>}</small>}
-          {(mode==="choose" || (!!bad && mode!=="conflict")) && <label>{t("readChoice")}
-            <select value={formats[field]} onChange={e=>setFormats({...formats,[field]:e.target.value})}>
+          {neutral&&<small>{t(mode==="native"?"readLocked":"readIdentical")}</small>}
+          {!neutral&&mode!=="conflict"&&<label>{t("readChoice")}
+            <small>{t("readFix")}</small>
+            <select aria-label={t("readEdit")+" · "+t("fmt_"+field)} aria-invalid={blocked} value={formats[field]} onChange={e=>setFormats({...formats,[field]:e.target.value})}>
               <option value="">{mode==="choose"?t("erpReview"):t("readReset")+" · "+label(mode==="first"?a:b)}</option>
-              {[a,b].map(v=><option key={v} value={v} disabled={!!(v===a?g.a:g.b)}>
-                {label(v)} · {(v===a?g.a:g.b)? "—":reading(v)}
+              {[a,b].map(v=><option key={v} value={v}>
+                {label(v)} · {(v===a?g.a:g.b)?t("readInvalidCount",{count:v===a?g.a:g.b}):reading(v)}
               </option>)}
             </select>
           </label>}
-          {errors.map((e,i)=>e&&(!i||e!==errors[0])?<strong key={i} role="alert">{t("fmtInvalid")} · {e.row} / {e.column} · {e.raw}</strong>:null)}
+          {errors.map((e,i)=>e&&(!i||e!==errors[0])?<strong key={i} role="alert">{t("fmtInvalid")} · {e.row} / {e.column} · {headers[e.column-1]} · {e.raw}</strong>:null)}
+          {(bad||mode==="conflict")&&<small>{t("readBroken")}</small>}
         </aside>;
       })}
     </section>}

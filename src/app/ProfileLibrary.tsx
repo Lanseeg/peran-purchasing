@@ -1,3 +1,5 @@
+import {MegaTabs} from "./MegaTabs";
+import {FileUp,Files,History,Archive,FolderOpen} from "lucide-react";
 import {ImportStep} from "./ImportStep";
 import {Loading} from "./Loading";
 import {ImportHelp} from "./ImportHelp";
@@ -58,10 +60,12 @@ export function ProfileLibrary(props:Props){
   const active=heads.find(p=>draft && key(p)===key(draft.profile) && !p.archived);
   const access={organization:props.organization,user:props.user,refresh:props.refresh};
   return <>
-    <div className="import-tabs">
-      {["file","models",...(remote&&library?.writable?["history"]:[])].map(k=>
-        <button key={k} aria-pressed={tab===k||k==="models"&&tab==="archived"} disabled={busy} onClick={()=>{choose([]);go(k);}}>{t("batch_"+k)}</button>)}
-    </div>
+    <MegaTabs active={tab==="archived"?"models":tab} busy={busy} select={k=>{choose([]);go(k);}}
+      items={[
+        ["file",FileUp,"batch_file","navImport"],
+        ["models",Files,"batch_models","navModels"],
+        ...(remote&&library?.writable?[["history",History,"batch_history","navHistory"] as const]:[])
+      ]}>
     {tab==="file" && !draft && <ImportHelp/>}
     {tab==="history" && <ImportHistory {...access}/>}
     {tab==="models" && !remote && <section>
@@ -73,10 +77,10 @@ export function ProfileLibrary(props:Props){
     {error && <p role="alert">{t(error)} <button onClick={()=>request()}>{t("libReload")}</button></p>}
     {busy && <Loading compact label={t("authWait")}/>}
     {(tab==="models"||tab==="archived") && library?.writable && <section className="profile-history">
-      <div className="import-tabs">
-        {["models","archived"].map(k=><button key={k} disabled={busy} aria-pressed={tab===k} onClick={()=>{choose([]);go(k);}}>
-          {t(k==="models"?"livePlants":"batch_archived")} · {heads.filter(p=>p.archived===(k==="archived")).length}</button>)}
-      </div>
+      <MegaTabs active={tab} busy={busy} select={k=>{choose([]);go(k);}} items={[
+        ["models",FolderOpen,"livePlants","navLive",heads.filter(p=>!p.archived).length],
+        ["archived",Archive,"batch_archived","navArchive",heads.filter(p=>p.archived).length]
+      ]}>
       <div className="model-actions">
         <label><input type="checkbox" checked={!!shown.length&&ids.length===shown.length} disabled={busy||!shown.length}
           onChange={e=>choose(e.target.checked?shown.map(p=>p.id):[])}/>{ids.length} / {shown.length}</label>
@@ -94,6 +98,7 @@ export function ProfileLibrary(props:Props){
           {v.headers.map((h,i)=><div key={i}>{h} → {t(v.map[i]==="ignore"?"erpIgnore":"field_"+v.map[i])}</div>)}
         </details>)}
       </details></div>)}
+      </MegaTabs>
     </section>}
     <div hidden={tab!=="file"}>
       <ImportStep stage={draft?"review":"mapping"}>
@@ -116,5 +121,6 @@ export function ProfileLibrary(props:Props){
         }}/>}
       </ImportStep>
     </div>
+    </MegaTabs>
   </>;
 }
