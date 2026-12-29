@@ -128,6 +128,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
   const sourceReady=kind&&clean(source)&&clean(site)&&variant.trim()&&!clash&&!retired&&!diff.ambiguous;
   const needs=map.map((v,i)=>!v || map.some((k,j)=>i!==j && duplicates([v,k])));
   const count=needs.filter(Boolean).length;
+  const scopeLabel=(scope:string)=>scope==="erp"?"erpCommon":scope==="shared"?"erpShared":"erpSpecific";
   const scopeMissing=(mapped(map,"item")&&!itemScope)||(mapped(map,"vendor")&&!vendorScope);
   const counts=result?.siteCounts??[];
   const plants=counts.map(([code])=>code);
@@ -229,7 +230,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
       </label>}
       {(["item","vendor"] as const).map(k=>mapped(map,k)&&<label key={k} title={t("sapScope")}><span>{k==="item"?<Package size={15}/>:<Users size={15}/>}{t("erpScope")} · {t("field_"+k)}<Info size={13}/></span>
         <select value={k==="item"?itemScope:vendorScope} onChange={e=>(k==="item"?item:vendor)(e.target.value)}>
-          <option value="">—</option><option value="local">{t("erpSpecific")}</option><option value="shared">{t("erpShared")}</option>
+          <option value="">—</option><option value="local">{t("erpSpecific")}</option><option value="erp">{t("erpCommon")}</option><option value="shared">{t("erpShared")}</option>
         </select>
       </label>)}
     </div>
@@ -318,7 +319,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     {checks.map(c=>c.g?.sample?<small key={c.field}>{t("fmt_"+c.field)} · {c.status} · {c.g.sample.raw} → {showReading(c.field,c.value===c.b?c.g.sample.second:c.g.sample.first)}</small>:null)}
     <div className="review-list">{headers.map((h,i)=><div key={i}>
       <span>{h}</span><b>→ {t(map[i]==="ignore"?"erpIgnore":"field_"+map[i])}
-        {(["vendor","item","vendorCombined","itemCombined"].includes(map[i]))&&" · "+t((map[i].startsWith("item")?itemScope:vendorScope)==="shared"?"erpShared":"erpSpecific")}</b>
+        {(["vendor","item","vendorCombined","itemCombined"].includes(map[i]))&&" · "+t(scopeLabel(map[i].startsWith("item")?itemScope:vendorScope))}</b>
     </div>)}</div>
     {kind==="orders" && <aside>{t("sapPolicy")}</aside>}
     <p>{t(!writable?"libViewer":remote?"libInfo":"erpLocal")}</p>

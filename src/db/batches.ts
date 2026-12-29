@@ -154,8 +154,31 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const links=await tx`select * from peran.erp_links where organization_id=${org} and source_key=${source}`;
   const catalog=new Map([...vendors.map(s=>[key("suppliers",s.code),s] as const),...items.map(i=>[key("items",i.code),i] as const)]);
   const alias=new Map(links.map(l=>[key(l.site_id,l.kind,l.external_code),l.item_id??l.supplier_id]));
-  const scoped=(kind:string)=> (kind==="items"?p.itemScope:p.vendorScope)==="local";
+  const scope=(kind:string)=>kind==="items"?p.itemScope:p.vendorScope;
+  const scoped=(kind:string)=>scope(kind)==="local"||scope(kind)==="erp";
+  // Links are already restricted to this organization and ERP instance.
+  // Never pick an arbitrary site when historical mappings disagree.
+  const bySource=new Map<string,string|null>();
+  function remember(kind:string,external:string,id:string){
+    const k=key(kind,external);
+    bySource.set(k,bySource.has(k)&&bySource.get(k)!==id?null:id);
+  }
+  for(const l of links)remember(l.kind,l.external_code,l.item_id??l.supplier_id);
+  function catalogCode(kind:string,external:string){
+    if(!scoped(kind))return external;
+    const parts=scope(kind)==="erp"?[source,external]:[source,siteCode,external];
+    return parts.map(encodeURIComponent).join(":");
+  }
+  function link(kind:string,external:string,id:string){
+    const k=key(siteId,kind,external);
+    if(!scoped(kind)||alias.has(k))return;
+    create("erp_links",{site_id:siteId,source_key:source,kind,external_code:external,
+      item_id:kind==="items"?id:null,supplier_id:kind==="suppliers"?id:null});
+    alias.set(k,id);
+    remember(kind,external,id);
+  }
   function resolve(kind:string,code:string){
+    if(scope(kind)==="erp")return bySource.get(key(kind,code));
     return scoped(kind)?alias.get(key(siteId,kind,code)):catalog.get(key(kind,code))?.id;
   }
   const numbers=entries.map(e=>e.v.order??"");
@@ -235,23 +258,21 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     if(v.item&&v.materialGroup)itemGroups.set(groupKey(multi?v.site!:p.site,v.item),v.materialGroup);
   }
   function seed(kind:"items"|"suppliers",external:string,title:string|undefined,v:typeof entries[number]["v"],n:number){
-    const code=scoped(kind)?[source,siteCode,external].map(encodeURIComponent).join(":"):external;
+    const code=catalogCode(kind,external);
     const k=key(kind,code);
     const materialGroup=kind==="items"?v.materialGroup||itemGroups.get(groupKey(siteCode,external)):undefined;
     const signature=key(title?.trim().toUpperCase(),materialGroup??null);
     if(created.has(k) && created.get(k)!==signature){issue(n,"catalog");return;}
     const known=resolve(kind,external);
+    if(known===null){issue(n,"erpConflict",external);return;}
+    if(known)link(kind,external,known);
     if(known || !bootstrap)return known;
     if(!title || code.length>80 || title.length>200 || catalog.has(k)){issue(n,"catalog");return;}
     const parent=kind==="items"?groupFor({...v,materialGroup},n):null;
     const id=create(kind,kind==="items"?{code,name:title,subcategory_id:parent}:{code,name:title});
     created.set(k,signature);
     catalog.set(k,{id,code,name:title,archived:false});
-    if(scoped(kind)){
-      create("erp_links",{site_id:siteId,source_key:source,kind,external_code:external,
-        item_id:kind==="items"?id:null,supplier_id:kind==="suppliers"?id:null});
-      alias.set(key(siteId,kind,external),id);
-    }
+    link(kind,external,id);
     return id;
   }
   const originals=new Map([...vendors,...items].map(i=>[i.id,i]));
@@ -262,21 +283,21 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       const kind=p.kind,external=(kind==="items"?v.item:v.vendor)!;
       const title=v.name||v.label;
       const existing=resolve(kind,external);
-      const code=v.target || (scoped(kind)?[source,p.site,external].map(encodeURIComponent).join(":"):external);
+      if(existing===null){issue(n,"erpConflict",external);continue;}
+      const code=v.target || catalogCode(kind,external);
       const found=catalog.get(key(kind,code));
       if(existing){
         const original=originals.get(existing);
         if(!original || original.archived || (v.target && original.code!==v.target) || (!v.target && title && original.name!==title))
           issue(n,"catalog");
-        else {notes.push({n,label,kind:"same"});enrich({n,key:ref,v},existing);}
+        else {link(kind,external,existing);notes.push({n,label,kind:"same"});enrich({n,key:ref,v},existing);}
         continue;
       }
       if(v.target && (!scoped(kind)||!found||found.archived) || !v.target && (found||!title||code.length>80||title.length>160)){
         issue(n,"catalog");continue;
       }
       const id=found?.id??create(kind,{code,name:title!});
-      if(scoped(kind)) create("erp_links",{site_id:siteId,source_key:source,kind,external_code:external,
-        item_id:kind==="items"?id:null,supplier_id:kind==="suppliers"?id:null});
+      link(kind,external,id);
       notes.push({n,label,kind:found?"link":"new",after:code});
       enrich({n,key:ref,v},id);
       continue;

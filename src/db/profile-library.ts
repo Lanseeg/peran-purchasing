@@ -27,7 +27,7 @@ function validate(p:Profile):Profile {
   if(reconcile(headers).ambiguous || duplicates(p.map) || required[p.kind].some(k=>!mapped(p.map,k))) invalid();
   function scope(k:"item"|"vendor",value:string){
     if(!mapped(p.map,k)) return "";
-    return ["local","shared"].includes(value)?value:invalid();
+    return ["local","erp","shared"].includes(value)?value:invalid();
   }
   return {site:label(p.site,60).toUpperCase(),source:label(p.source,80).toUpperCase(),
     variant:label(p.variant,80),kind:p.kind,header:p.header,headers,map:p.map,
