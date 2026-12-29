@@ -22,10 +22,10 @@ export const fields = {
   creator:["createdby", "ernam", "creepar", "erstelltvon"],
 
   target:["perancode","codeperan"],department:["department","service","serviceutilisateur"],
-  order:["docdachat", "numerodecommande","ebeln","bestellung","einkaufsbeleg","docachat","documentdachats","purchaseorder","purchasingdoc","pedido","commande","purchasingdocument","documentachat","documentdachat","ncommande","order","ponumber"],
-  line:["poste", "bestellposition","ebelp","position","purchasingdocumentitem","purchaseorderitem","postecommande","posicion","poste","ligne","lignecommande","poitem","orderline","lineno"],
-  item:["matnr","materialnummer","referencearticle","codigoarticulo","artref","refart","article","codearticle","material","materialnumber","itemcode","sku"],
-  vendor:["suppliernumber", "nfournisseur","lifnr","lieferant","proveedor","vendorcode","fournisseur","supplier","vendor","codefournisseur","suppliercode"],
+  order:["numcde","docdachat", "numerodecommande","ebeln","bestellung","einkaufsbeleg","docachat","documentdachats","purchaseorder","purchasingdoc","pedido","commande","purchasingdocument","documentachat","documentdachat","ncommande","order","ponumber"],
+  line:["lig","poste", "bestellposition","ebelp","position","purchasingdocumentitem","purchaseorderitem","postecommande","posicion","poste","ligne","lignecommande","poitem","orderline","lineno"],
+  item:["codeart","matnr","materialnummer","referencearticle","codigoarticulo","artref","refart","article","codearticle","material","materialnumber","itemcode","sku"],
+  vendor:["codefour","suppliernumber", "nfournisseur","lifnr","lieferant","proveedor","vendorcode","fournisseur","supplier","vendor","codefournisseur","suppliercode"],
   infoRecord:["infnr","fia","ficheinfoachat","ficheinfoachats","purchasinginforec","purchasinginforecord","inforecord","inforec"],
   vendorCombined:[],itemCombined:[],
   label:["designationarticle","designationdelarticle","itemdescription","materialdescription","txz01","kurztext","descripcion","designation","description","textesuccinct","shorttext","libelle"],
@@ -34,18 +34,18 @@ export const fields = {
   phone:["telf1","telephone","phone","telephone1"],email:["smtpaddr","email","courriel","emailaddress"],
   siren:["siren","nsiren"],siret:["siret","nsiret"],vat:["tva","stceg","vatnumber","vatregistrationnumber","tvaintracommunautaire"],terms:["zterm","paymentterms","conditionsdepaiement"],
   incoterm:["inco1","incoterms","incoterm"],industry:["brsch","industry","branche","secteur"],
-  name:["nameofvendor","nameofsupplier","nomfournisseur", "nomdufournisseur", "vendorname","name1","nom1","nom","name","raisonsociale","suppliername"],
+  name:["nomfour","nameofvendor","nameofsupplier","nomfournisseur", "nomdufournisseur", "vendorname","name1","nom1","nom","name","raisonsociale","suppliername"],
   site:["werks","werk","centro","division","site","plant"],
-  qty:["qtecommandee", "quantitecommande","menge","bestellmenge","cantidad","quantite","qty","quantity","quantitecommandee","orderquantity"],
+  qty:["qtecde","qtecommandee", "quantitecommande","menge","bestellmenge","cantidad","quantite","qty","quantity","quantitecommandee","orderquantity"],
   unit:["orderunit", "unitedecommande", "bestellmengeneinheit","meins","bestellmengeneinheit","unite","unit","uom","unitedecommande"],
-  amount:["netordervalue", "valeurnettecommande", "netorderamount", "nettobestellwert","netwr","nettowert","valorneto","montant","netvalue","valeurnette","montantnet","amount"],
+  amount:["montantht","netordervalue", "valeurnettecommande", "netorderamount", "nettobestellwert","netwr","nettowert","valorneto","montant","netvalue","valeurnette","montantnet","amount"],
   currency:["waers","wahrung","moneda","devise","currency"],
-  date:["datedocument","bedat","belegdatum","documentdate","datedudocument","fechadocumento","date","datecommande","orderdate","postingdate","datecomptable"],
+  date:["datecde","datedocument","bedat","belegdatum","documentdate","datedudocument","fechadocumento","date","datecommande","orderdate","postingdate","datecomptable"],
   receipt:["mblnr","materialbeleg","documentarticle","materialdocument","bonreception","receipt"],
   position:["zeile","materialbelegposition","postereception","receiptline","materialdocumentitem"],
   year:["mjahr","materialbelegjahr","exercice","materialdocumentyear","annee","year"],
   open:["stilltobedeliveredqty","stilltobedeliveredqtyunit","offenemenge","restealivrerqte","restealivrer","openquantity","openqty"],
-  due:["datedelivraison", "eindt", "lieferdatum","echeance","datedelivraison","deliverydate"],
+  due:["datelivprev","datedelivraison", "eindt", "lieferdatum","echeance","datedelivraison","deliverydate"],
   price:["netpr","nettopreis","prixnet","netprice"],
   per:["peinh","preiseinheit","par","priceunit"],
 } as const;
@@ -69,7 +69,8 @@ export function suggest(label:string):Mapping {
 }
 function contextMap(headers:string[]) {
   const basic=headers.map(suggest);
-  return basic.map((field,i)=>field || (basic.includes("order") && key(headers[i])==="item" ? "line" : ""));
+  const orders=basic.includes("order")&&basic.includes("line");
+  return basic.map((field,i)=>field || (orders&&key(headers[i])==="famille"?"materialGroup":"") || (basic.includes("order") && key(headers[i])==="item" ? "line" : ""));
 }
 export function identify(headers:string[]):Kind|"" {
   const found=contextMap(headers);
@@ -117,6 +118,10 @@ export function suggestMapping(headers:string[],sample:string[][]){
   if(i>=0 && !proposed.includes("vendor") && proposed.includes("order") && proposed.includes("docType")){
     const values=sample.map(r=>r[i]?.trim()).filter(Boolean);
     if(values.length>=2 && values.every(v=>/^\d+\s+\S/.test(v)))proposed[i]="vendorCombined";
+  }
+  if(identify(headers)==="orders"&&!proposed.includes("deleted")&&headers.some(h=>key(h)==="num_cde")){
+    const status=headers.findIndex(h=>key(h)==="statut");
+    if(status>=0)proposed[status]="deleted";
   }
   return proposed;
 }

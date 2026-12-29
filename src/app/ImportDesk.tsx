@@ -1,3 +1,5 @@
+import {ImportStep} from "./ImportStep";
+import {List} from "lucide-react";
 import {Loading} from "./Loading";
 import type {Draft} from "./BatchReview";
 import {useEffect,useState,useRef} from "react";
@@ -6,12 +8,12 @@ import {suggestMapping,mapped,splitReference,fields,required,identify,reconcile,
 import {interpretation,type Scan,type Layout} from "../imports/formats";
 import type {Preview} from "../imports/reader.worker";
 
-type Props={sites:{code:string;name:string}[];file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(d:Draft)=>Promise<boolean>;legacy:()=>void};
+type Props={knownSources?:string[];sites:{code:string;name:string}[];file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(d:Draft)=>Promise<boolean>;legacy:()=>void};
 export function ImportDesk(props:Props) {
   const {t}=useTranslation();
   const [step,go]=useState(0);
   const reader=useRef<Worker|null>(null);
-  const [analysis,show]=useState<{token:string;result:Scan & {examples:string[][]}}>();
+  const [analysis,show]=useState<{token:string;result:Scan & {examples:string[][];siteCounts:[string,number][]}}>();
   const [sheet,pick]=useState(1);
   const [header,row]=useState(1);
   const [data,set]=useState<Preview>();
@@ -36,9 +38,9 @@ export function ImportDesk(props:Props) {
     <strong>{props.file.name}</strong>
     <div className="review-steps">{["revSource","revMap","revSummary"].map((k,i)=>
       <span key={k} aria-current={step===i?"step":undefined}>{i+1} · {t(k)}</span>)}</div>
-    {step===0 && <p>{t(props.remote?"libInfo":"erpLocal")}</p>}
+
     {error ? <p role="alert">{t(error)}</p> : !data ? <Loading label={percent===undefined?t("busy"):t("sheetRead18")+" "+percent+" %"}/> : <>
-      {step===0 && <><div className="model-grid">
+      <MappingForm intro={<><p>{t(props.remote?"libInfo":"erpLocal")}</p><div className="model-grid">
         {data.sheets.length>0 && <label>{t("erpSheet")}<select value={sheet} onChange={e=>{
           show(undefined);set(undefined);row(1);pick(+e.target.value);
         }}>{data.sheets.map((s,i)=><option key={i} value={i+1}>{s}</option>)}</select></label>}
@@ -47,16 +49,15 @@ export function ImportDesk(props:Props) {
             <option key={i} value={i+1}>{i+1} · {r.slice(0,3).join(" / ").slice(0,50)}</option>)}
         </select></label>
       </div>
-      <small>{data.encoding} · {t("erpDetected")} {data.header}</small></>}
-      <MappingForm step={step} go={i=>{go(i);document.querySelector("dialog.erp-dialog")?.scrollTo(0,0);}} worker={reader.current!} analysis={analysis} {...props} key={sheet+"-"+header} data={data} header={header}/>
+      <small>{data.encoding} · {t("erpDetected")} {data.header}</small>
+</>} step={step} go={go} worker={reader.current!} analysis={analysis} {...props} key={sheet+"-"+header} data={data} header={header}/>
     </>}
-    {!props.remote && step===0 && <details><summary>{t("revOther")}</summary>
-      <button className="legacy" onClick={props.legacy}>{t("erpLegacy")}</button></details>}
+
   </section>;
 }
 const kinds=Object.keys(required) as Kind[];
 const clean=(s:string)=>s.trim().toUpperCase();
-function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan & {examples:string[][]}}}) {
+function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {intro:React.ReactNode;step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan & {examples:string[][];siteCounts:[string,number][]}}}) {
   const {t,i18n}=useTranslation();
   const locale=i18n.language.startsWith("fr")?"fr-FR":"en-US";
   const day=new Intl.DateTimeFormat(locale,{dateStyle:"long",timeZone:"UTC"});
@@ -77,7 +78,10 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
   const [map,assign]=useState<Mapping[]>(initial);
   const [model,select]=useState(-1);
   const sap=initial.includes("docType") && initial.includes("order") && initial.includes("amount");
-  const [source,erp]=useState(""),[site,plant]=useState(sap && initial.includes("site")?"*":""),[variant,name]=useState(sap?"ME80FN":"");
+  const autoSite=identify(headers)==="orders"&&initial.includes("site")?"*":"";
+  const [source,erp]=useState(""),[site,plant]=useState(autoSite),[variant,name]=useState(sap?"ME80FN":"");
+  const [creating,createSource]=useState(false);
+  const sources=[...new Set([...(knownSources??[]),...profiles.map(p=>p.source),...archived.map(p=>p.source)].map(clean).filter(Boolean))].sort();
   const [kind,report]=useState<Kind|"">(()=>identify(headers));
   const [itemScope,item]=useState(""),[vendorScope,vendor]=useState("");
   const [formats,setFormats]=useState<Layout>({decimal:"",calendar:""});
@@ -106,7 +110,9 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
   const current=profiles[model];
   const diff=reconcile(headers,current);
   const must:Mapping[]=kind==="orders"?["order","line","qty","unit","amount","date","vendor","currency",...(site.trim()==="*"?["site" as const]:[])]:kind?required[kind]:[];
-  const missing=must.filter(k=>!mapped(map,k));
+  const fixed=kind==="orders"&&!map.includes("currency");
+  const currency=fixed?formats.currency??"":"";
+  const missing=must.filter(k=>!mapped(map,k)&&!(k==="currency"&&/^[A-Z]{3}$/.test(currency)));
   const invalidFlags=kind==="orders" && initial.some((v,i)=>(v==="deleted"||v==="returned")&&map[i]!==v);
   const clash=profiles.some((p,i)=>i!==model && p.source===clean(source) && p.site===clean(site)
     && p.kind===kind && clean(p.variant)===clean(variant));
@@ -115,7 +121,8 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
   const needs=map.map((v,i)=>!v || map.some((k,j)=>i!==j && duplicates([v,k])));
   const count=needs.filter(Boolean).length;
   const scopeMissing=(mapped(map,"item")&&!itemScope)||(mapped(map,"vendor")&&!vendorScope);
-  const plants=[...new Set((result?.examples[map.indexOf("site")]??[]).map(clean))];
+  const counts=result?.siteCounts??[];
+  const plants=counts.map(([code])=>code);
   const mismatch=site.trim()==="*"?kind!=="orders":plants.some(code=>code!==clean(site));
   const suggestedSite=plants.length===1?plants[0]:kind==="orders"?"*":"";
   const valid=!mismatch && sourceReady && !invalidFlags && result && !checks.some(c=>c.blocked) && !missing.length && !duplicates(map) && !count && !scopeMissing;
@@ -123,19 +130,21 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
     const p=profiles[i];
     setFormats(p?.formats??{decimal:"",calendar:""});
     filter(false);select(i);assign(p?reconcile(headers,p).map:initial);
-    erp(p?.source??"");plant(p?.site??(sap&&initial.includes("site")?"*":""));name(p?.variant??(sap?"ME80FN":""));report(p?.kind??identify(headers));
+    createSource(false);erp(p?.source??"");plant(p?.site??autoSite);name(p?.variant??(sap?"ME80FN":""));report(p?.kind??identify(headers));
     item(p?.itemScope??"");vendor(p?.vendorScope??"");
   }
   const siteHelp=<>
-    {!!plants.length&&<small>{t("plantFound")} · {plants.join(", ")}{plants.length===20?" …":""}</small>}
+    {!!plants.length&&<small>{t("plantFound")} · {counts.slice(0,20).map(([code,n])=>code+" ("+n.toLocaleString(locale)+")").join(", ")}{plants.length>20?" …":""}</small>}
+    {kind==="orders"&&site==="*"&&<small>{t("plantHint")}</small>}
     {mismatch&&site.trim()&&<aside role="alert">
       {t(site.trim()==="*"?"starOrders":"siteDiff")} {current&&t("copyPlant")}
       {!current&&suggestedSite&&<button type="button" onClick={()=>plant(suggestedSite)}>{t("usePlant")} {suggestedSite}</button>}
     </aside>}
   </>;
   if (saved) return <p role="status">{t("erpSaved")}</p>;
-  return <>
+  return <ImportStep stage={step}>
     {step===0 && <>
+    {intro}
     <label>{t("erpModel")}<select className="choose-model" value={model} onChange={e=>choose(+e.target.value)}>
       <option value={-1}>{t("erpNew")}</option>
       {profiles.map((p,i)=><option key={i} value={i}>
@@ -143,7 +152,7 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
       </option>)}
     </select></label>
     {model===-1 && profiles.some(p=>reconcile(headers,p).exact) && <small>{t("erpFound")}</small>}
-    {current && <button className="review-alt" onClick={()=>{select(-1);plant("");name("");}}>{t("libCopy")}</button>}
+    {current && <button className="review-alt" onClick={()=>{select(-1);plant(kind==="orders"&&map.includes("site")?"*":"");name("");}}>{t("libCopy")}</button>}
     {current && <aside>
       {diff.exact?t("erpSame"):t("erpDrift")}
       {current.header!==header && <p>{t("erpHeader")} · {current.header} → {header}</p>}
@@ -151,19 +160,35 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
       {!!diff.removed.length && <p>− {diff.removed.join(", ")}</p>}
     </aside>}
     <div className="model-grid">
+      <label>{t("erpDoc")}<select disabled={!!current} value={kind} onChange={e=>{const next=e.target.value as Kind;report(next);if(next==="orders"&&!site&&map.includes("site"))plant("*");else if(next!=="orders"&&site==="*")plant("");}}>
+        <option value="">—</option>{kinds.map(k=><option key={k} value={k}>{t(k==="suppliers"?"sapMaster":"doc_"+k)}</option>)}
+      </select></label>
       {remote&&<label>{t("plantChoice")}<select disabled={!!current} value={site==="*"||sites.some(s=>s.code===site)?site:""}
         onChange={e=>plant(e.target.value)}>
         <option value="">{t("plantNew")}</option>
         {kind==="orders"&&<option value="*">{t("plantAuto")}</option>}
         {sites.map(s=><option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}
-      </select><small>{t("plantHint")}</small></label>}
-      <label>{t("erpSite")}<input disabled={!!current} value={site} placeholder={suggestedSite||"B2"} maxLength={60} onChange={e=>plant(e.target.value)}/></label>
-      <label>{t("erpSource")}<input disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/><small>{t("sourceFamilyHint")}</small></label>
-      <label>{t("erpDoc")}<select disabled={!!current} value={kind} onChange={e=>report(e.target.value as Kind)}>
-        <option value="">—</option>{kinds.map(k=><option key={k} value={k}>{t(k==="suppliers"?"sapMaster":"doc_"+k)}</option>)}
-      </select></label>
-      <label>{t("erpVariant")}<input disabled={!!current} placeholder="ME80FN" value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
+      </select>{site!=="*"&&<small>{t("plantHint")}</small>}</label>}
+      {(!remote||site!=="*")&&<label>{t("erpSite")}<input disabled={!!current} value={site} placeholder={suggestedSite||"B2"} maxLength={60} onChange={e=>plant(e.target.value)}/></label>}
     </div>
+    <div className="model-grid import-identity">
+      <label>{t("erpSource")}
+        {creating||!sources.length?<span className="erp-source-entry">
+          <input autoFocus={creating} disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/>
+          {!!sources.length&&<button type="button" title={t("chooseSource")} aria-label={t("chooseSource")}
+            onClick={()=>{createSource(false);erp("");}}><List size={17}/></button>}
+        </span>:<select disabled={!!current} value={source} onChange={e=>{
+          const fresh=e.target.value==="__new__";
+          createSource(fresh);erp(fresh?"":e.target.value);
+        }}>
+          <option value="" disabled>{t("chooseSource")}</option>
+          <option value="__new__">＋ {t("createSource")}</option>
+          {sources.map(code=><option key={code} value={code}>{code}</option>)}
+        </select>}
+      </label>
+      <label>{t("erpVariant")}<input disabled={!!current} placeholder={sap?"ME80FN":t("erpVariant")} value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
+    </div>
+    <small>{t("sourceFamilyHint")}</small>
     {siteHelp}
     {kind==="suppliers"&&<aside>{t("masterGuide")}</aside>}
     {kind==="orders" && <aside>{t("sapMulti")}</aside>}
@@ -173,6 +198,8 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
     {retired && <small role="alert">{t("libRetired")}</small>}
     {!sourceReady&&!clash&&!retired&&!diff.ambiguous && <small>{t("revFill")}</small>}
     <button className="primary rev-next" disabled={!sourceReady} onClick={()=>{filter(!!current && count>0);go(1);}}>{t("revNext")}</button>
+    {!remote && <details><summary>{t("revOther")}</summary>
+      <button className="legacy" onClick={legacy}>{t("erpLegacy")}</button></details>}
     </>}
     {step===1 && <>
     <div className="review-status"><b>{count} {t("revPending")} / {headers.length}</b>
@@ -185,6 +212,12 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
     {map.includes("") && <button className="review-alt" onClick={()=>assign(map.map(v=>v||"ignore"))}>{t("skipUnknown")}</button>}
     {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
     <div className="model-grid">
+      {fixed&&<label>{t("oneCurrency")}
+        <select value={currency} onChange={e=>setFormats({...formats,currency:e.target.value})}>
+          <option value="">—</option>
+          {Intl.supportedValuesOf("currency").map(code=><option key={code}>{code}</option>)}
+        </select><small>{t("oneCurrencyHelp")}</small>
+      </label>}
       {(["item","vendor"] as const).map(k=>mapped(map,k)&&<label key={k}>{t("erpScope")} · {t("field_"+k)}
         <select value={k==="item"?itemScope:vendorScope} onChange={e=>(k==="item"?item:vendor)(e.target.value)}>
           <option value="">—</option><option value="local">{t("erpSpecific")}</option><option value="shared">{t("erpShared")}</option>
@@ -251,7 +284,8 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
       <button className="primary rev-next" disabled={!valid} onClick={()=>go(2)}>{t(hasFormats?"readApprove":"revSummary")}</button></div>
     </>}
     {step===2 && <>
-    <strong>{site} · {source} · {variant} · {t("doc_"+kind)}</strong>
+    <strong>{site==="*"?t("plantAuto"):site} · {source} · {variant} · {t("doc_"+kind)}</strong>
+    {currency&&<strong>{t("oneCurrency")} · {currency}</strong>}
     <p>{data.count-header} {t("erpRows")} · {map.filter(v=>v!=="ignore").length} {t("revKept")} · {map.filter(v=>v==="ignore").length} {t("revIgnored")}</p>
     {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
     {hasFormats && <strong>✓ {t("readApproved")}</strong>}
@@ -266,9 +300,9 @@ function MappingForm({sites,profiles,save,header,data,worker,analysis,remote,wri
     {!valid && <strong role="alert">{t("sapMissing")}</strong>}
     {writable && <button className="primary" disabled={busy||!valid} onClick={async()=>{
       if (!valid || !kind) return;
-      worker.postMessage({profile:{formats:{decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
+      worker.postMessage({profile:{formats:{...(currency?{currency}:{}),decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
         itemScope,vendorScope,version:(current?.version??0)+1}});
     }}>{t(remote?"batch_prepare":"batch_local")}</button>}</div>
     </>}
-  </>;
+  </ImportStep>;
 }

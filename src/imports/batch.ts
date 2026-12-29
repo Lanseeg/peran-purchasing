@@ -84,9 +84,15 @@ export function prepare(input:InputRow[],p:Profile){
     }
     if(v.siret&&v.siren&&!v.siret.startsWith(v.siren))issues.push({n,reason:"invalid",field:"siren"});
     if(v.siret)v.siren=v.siret.slice(0,9);
+    if(p.kind==="orders"&&!p.map.includes("currency")&&p.formats.currency&&/^[A-Z]{3}$/.test(p.formats.currency))v.currency=p.formats.currency;
     for(const field of needed[p.kind]) if(!v[field]) issues.push({n,reason:"missing",field});
     if(p.kind==="orders"){
       if(p.site==="*" && (!v.site||v.site==="*"||v.site.length>60))issues.push({n,reason:"missing",field:"site"});
+      if(v.deleted&&p.headers?.[p.map.indexOf("deleted")]?.trim().toUpperCase()==="STATUT"){
+        const status=v.deleted.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
+        if(["SOLDEE","PARTIELLE","EN COURS"].includes(status))delete v.deleted;
+        else if(status==="ANNULEE")v.deleted="X";
+      }
       for(const field of ["deleted","returned"] as const){
         const flag=v[field]?.toUpperCase();
         if(flag && !(field==="deleted"?["L","X"]:["X"]).includes(flag))issues.push({n,reason:"invalid",field});

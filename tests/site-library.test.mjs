@@ -45,3 +45,17 @@ test("Viewer cannot archive, buyer cannot attach an unrelated user to a site",as
 test("A move fails if the destination isn't active in this organization",async()=>{
   await assert.rejects(saveSegment(async()=>[],org.id,{operation:"move",id:org.id,revision:1,level:"category",name:"ABC",parent:org.id}),/INVALID_SEGMENT/);
 });
+
+test("ERP choices combine template and order history within one organization",async()=>{
+  const tx=async(sql,...values)=>{
+    assert.equal(values[0],org.id);
+    const q=sql.join("?");
+    if(q.includes("from peran.sites"))return [];
+    if(q.includes("from peran.purchase_orders"))return [{source_key:"BRITT:01"},{source_key:"SAP:100"}];
+    if(q.includes("from peran.import_profiles"))return [profile,{...profile,source:"SAGE:01"}].map((p,i)=>({
+      source_key:p.source,report:p.kind,variant:p.variant,column_map:{profile:p,archived:i===1},created_at:new Date()
+    }));
+    assert.fail(q);
+  };
+  assert.deepEqual((await profileLibrary(tx,org)).sources,["BRITT:01","SAGE:01","SAP:100"]);
+});

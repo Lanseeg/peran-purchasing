@@ -1,3 +1,4 @@
+import {ImportStep} from "./ImportStep";
 import {Loading} from "./Loading";
 import {ImportHelp} from "./ImportHelp";
 import {BatchReview,ImportHistory,type Draft} from "./BatchReview";
@@ -11,7 +12,7 @@ type Props={file?:File;pick:()=>void;refresh:()=>void;organization:string;user:s
 const key=(p:Profile)=>JSON.stringify([p.site,p.source,p.kind,p.variant.toUpperCase()]);
 export function ProfileLibrary(props:Props){
   const {t,i18n}=useTranslation();
-  const [library,set]=useState<{history:Revision[];sites:{code:string;name:string}[];writable:boolean}>();
+  const [library,set]=useState<{history:Revision[];sources:string[];sites:{code:string;name:string}[];writable:boolean}>();
   const [ids,choose]=useState<string[]>([]);
   const [draft,stage]=useState<Draft>();
   const [tab,go]=useState("file");
@@ -89,16 +90,17 @@ export function ProfileLibrary(props:Props){
         <summary>{p.site} · {p.source} · {p.variant} · {t("doc_"+p.kind)} · v{p.version} {p.archived&&t("libArchived")}</summary>
         {groups.get(key(p))!.map(v=><details key={v.version}>
           <summary>v{v.version} · {new Date(v.date).toLocaleString(i18n.language)} {v.archived&&t("libArchived")}</summary>
-          <small>{t("erpHeader")} {v.header} · {t(v.formats.decimal?"fmt_"+v.formats.decimal:"fmtNeutral")} · {t(v.formats.calendar?"fmt_"+v.formats.calendar:"fmtNeutral")}</small>
+          <small>{v.formats.currency&&v.formats.currency+" · "}{t("erpHeader")} {v.header} · {t(v.formats.decimal?"fmt_"+v.formats.decimal:"fmtNeutral")} · {t(v.formats.calendar?"fmt_"+v.formats.calendar:"fmtNeutral")}</small>
           {v.headers.map((h,i)=><div key={i}>{h} → {t(v.map[i]==="ignore"?"erpIgnore":"field_"+v.map[i])}</div>)}
         </details>)}
       </details></div>)}
     </section>}
     <div hidden={tab!=="file"}>
+      <ImportStep stage={draft?"review":"mapping"}>
       {draft?<BatchReview {...access} back={()=>stage(undefined)} draft={draft} id={active?.id}/>:
         props.file && (!remote||library) && <ImportDesk {...props} file={props.file}
         key={remote?library?.history.map(p=>p.date).join():0}
-        sites={library?.sites??[]} remote={remote} writable={library?.writable??true} busy={busy}
+        knownSources={remote?library?.sources:undefined} sites={library?.sites??[]} remote={remote} writable={library?.writable??true} busy={busy}
         profiles={remote?heads.filter(p=>!p.archived):props.profiles}
         archived={heads.filter(p=>p.archived)}
         save={async d=>{
@@ -107,11 +109,12 @@ export function ProfileLibrary(props:Props){
           const old=heads.find(h=>key(h)===key(p));
           const same=old && !old.archived && old.header===p.header && p.itemScope===old.itemScope &&
             p.vendorScope===old.vendorScope && p.formats.calendar===old.formats.calendar &&
-            p.formats.decimal===old.formats.decimal && p.headers.length===old.headers.length &&
+            p.formats.currency===old.formats.currency && p.formats.decimal===old.formats.decimal && p.headers.length===old.headers.length &&
             p.headers.every((h,i)=>h.trim()===old.headers[i] && p.map[i]===old.map[i]);
           if(!same && !await request({action:"save",profile:p}))return false;
           stage(d);return true;
         }}/>}
+      </ImportStep>
     </div>
   </>;
 }

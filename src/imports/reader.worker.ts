@@ -21,7 +21,12 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
         examples=columnExamples(records,data.header,data.map.length);
         sampled=data.header;
       }
-      self.postMessage({token:data.token,result:{...scan(records,data.header,data.map),examples}});
+      const siteIndex=data.map.indexOf("site"),counts=new Map<string,number>();
+      if(siteIndex>=0)for(let i=data.header;i<records.length;i++){
+        const code=String(records[i][siteIndex]??"").trim().toUpperCase();
+        if(code)counts.set(code,(counts.get(code)??0)+1);
+      }
+      self.postMessage({token:data.token,result:{...scan(records,data.header,data.map),examples,siteCounts:[...counts]}});
       return;
     }
     const {file,sheet}=data;

@@ -1829,3 +1829,16 @@ article.families > .bar .spend-trail:not(:empty) {
   .tree-spinner {animation:tree-wait .8s linear infinite;}
 }
 @keyframes tree-wait {to {transform:rotate(360deg)}}
+
+dialog.erp-dialog {
+  .import-pane {display:grid;min-width:0;grid-template-columns:minmax(0,1fr);gap:13px;}
+  .model-grid {align-items:start;}
+  .import-identity {
+    grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));
+    align-items:stretch;row-gap:8px;
+    >label {grid-row:span 2;grid-template-rows:subgrid;align-items:end;}
+    input,select {height:42px;min-width:0;}
+    .erp-source-entry {display:flex;gap:6px;min-width:0;}
+    .erp-source-entry button {display:grid;place-items:center;flex:0 0 42px;border-radius:8px;background:var(--bg);color:var(--orange);}
+  }
+}

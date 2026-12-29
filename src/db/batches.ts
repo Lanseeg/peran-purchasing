@@ -228,15 +228,22 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     proposed.set(group,{group,destination:labels.join(" → "),lines:1});
     create("classification_rules",{source_profile:automaticPrefix+source,source_label:group,subcategory_id:leaf});
   }
+  // Only for new catalog records. Preserve each order line's original ERP fields.
+  const itemGroups=new Map<string,string>();
+  const groupKey=(site:string,item:string)=>key(p.itemScope==="local"?site:"",item);
+  if(bootstrap)for(const {v} of entries){
+    if(v.item&&v.materialGroup)itemGroups.set(groupKey(multi?v.site!:p.site,v.item),v.materialGroup);
+  }
   function seed(kind:"items"|"suppliers",external:string,title:string|undefined,v:typeof entries[number]["v"],n:number){
     const code=scoped(kind)?[source,siteCode,external].map(encodeURIComponent).join(":"):external;
     const k=key(kind,code);
-    const signature=key(title,kind==="items"?v.materialGroup:null);
+    const materialGroup=kind==="items"?v.materialGroup||itemGroups.get(groupKey(siteCode,external)):undefined;
+    const signature=key(title?.trim().toUpperCase(),materialGroup??null);
     if(created.has(k) && created.get(k)!==signature){issue(n,"catalog");return;}
     const known=resolve(kind,external);
     if(known || !bootstrap)return known;
     if(!title || code.length>80 || title.length>200 || catalog.has(k)){issue(n,"catalog");return;}
-    const parent=kind==="items"?groupFor(v,n):null;
+    const parent=kind==="items"?groupFor({...v,materialGroup},n):null;
     const id=create(kind,kind==="items"?{code,name:title,subcategory_id:parent}:{code,name:title});
     created.set(k,signature);
     catalog.set(k,{id,code,name:title,archived:false});

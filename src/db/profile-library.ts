@@ -17,6 +17,8 @@ function validate(p:Profile):Profile {
     !Array.isArray(p.headers) || !Array.isArray(p.map) || p.map.length!==p.headers.length ||
     p.headers.length>150 || p.map.some(k=>typeof k!=="string" || (k!=="ignore" && !Object.hasOwn(fields,k))) ||
     !p.formats || !["","comma","dot"].includes(p.formats.decimal) || !["","dmy","mdy"].includes(p.formats.calendar)) invalid();
+  const currency=p.formats.currency;
+  if(currency!==undefined&&(typeof currency!=="string"||!/^[A-Z]{3}$/.test(currency)||p.kind!=="orders"||p.map.includes("currency")))invalid();
   const headers=p.headers.map(h=>label(h,256));
   if(reconcile(headers).ambiguous || duplicates(p.map) || required[p.kind].some(k=>!mapped(p.map,k))) invalid();
   function scope(k:"item"|"vendor",value:string){
@@ -25,7 +27,7 @@ function validate(p:Profile):Profile {
   }
   return {site:label(p.site,60).toUpperCase(),source:label(p.source,80).toUpperCase(),
     variant:label(p.variant,80),kind:p.kind,header:p.header,headers,map:p.map,
-    formats:{decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
+    formats:{...(currency?{currency}:{}),decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
     itemScope:scope("item",p.itemScope),vendorScope:scope("vendor",p.vendorScope)};
 }
 
@@ -95,5 +97,7 @@ export async function profileLibrary(tx:TransactionSql,org:Member,change?:Change
   }).map(r=>({...validate(r.column_map.profile),
     id:r.id,archived:r.column_map.archived===true,date:new Date(r.created_at).toISOString()}));
   const sites=await tx`select code,name from peran.sites where organization_id=${org.id} and not archived order by code`;
-  return {history,writable,sites};
+  const used=await tx<{source_key:string}[]>`select distinct source_key from peran.purchase_orders where organization_id=${org.id}`;
+  const sources=[...new Set([...history.map(p=>p.source),...used.map(p=>p.source_key)].filter(Boolean))].sort();
+  return {history,writable,sites,sources};
 }

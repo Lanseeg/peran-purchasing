@@ -1,3 +1,4 @@
+import {ImportStep} from "./ImportStep";
 import {mapped} from "../imports/models.ts";
 import {LoaderCircle} from "lucide-react";
 import {Loading} from "./Loading";
@@ -141,8 +142,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     finally{lock(false);setApplying(false);}
   }
   const issues=result?.issues??d.issues;
-  if(saved)return <p className="lot-success" role="status">✓ {t("batch_success")}</p>;
-  return <section className="batch-review">
+  return <ImportStep stage={saved?"done":"review"}>{saved?<p className="lot-success" role="status">✓ {t("batch_success")}</p>:<section className="batch-review">
     <strong>{d.profile.site} · {d.profile.source} · {d.profile.variant} · {d.rows.length} {t("batch_rows")}</strong>
     <button disabled={busy} onClick={back}>← {t("batch_remap")}</button>
     <small>{t(id?"batch_registered":"erpLocal")}</small>
@@ -186,6 +186,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     </>}
     {busy&&!applying&&<Loading label={t("spCheck")}/>}
     {error&&<p role="alert">{t("batch_"+error)}</p>}
+    <ImportStep stage={result&&!changed?"preview":"setup"} scroll={false}>
     {result&&!changed&&<>
       <Totals summary={result.summary}/>
       {result.truncated && <small>{t("sapTruncated")}</small>}
@@ -206,5 +207,6 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
         </button></>:
         !issues.length&&<p>{t("batch_unchanged")}</p>}
     </>}
-  </section>;
+    </ImportStep>
+  </section>}</ImportStep>;
 }
