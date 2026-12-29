@@ -10,17 +10,17 @@ import {Chart} from "./Chart";
 import {More} from "./Progressive";
 import {histories,status,reference} from "./qualification-status";
 import type {Library} from "./TechnicalLibrary";
-import type {supplierMetrics,priceHistory,itemSpecs} from "../db/card-metrics";
+import type {itemInfoRecords,supplierMetrics,priceHistory,itemSpecs} from "../db/card-metrics";
 import "./cards.scss";
 
 function useCard<T>(section:string,code?:string,item?:string){
-  const {organization,expectedUser,update}=useContext(DeskTools);
+  const {organization,expectedUser,update,period}=useContext(DeskTools);
   const {t}=useTranslation();
   const [data,set]=useState<T>();
   const [error,fail]=useState("");
   const [pending,wait]=useState(true);
   const [retry,reload]=useState(0);
-  const body=JSON.stringify({organization,expectedUser,section,code,item,action:section==="technical"?"technical":"cardMetrics"});
+  const body=JSON.stringify({organization,expectedUser,section,code,item,year:section==="metrics"?period:undefined,action:section==="technical"?"technical":"cardMetrics"});
   async function load(signal:AbortSignal,change?:object){
     wait(true);fail("");
     try{
@@ -43,6 +43,18 @@ function useCard<T>(section:string,code?:string,item?:string){
   const refresh=<button type="button" disabled={pending} title={t("refreshData")} aria-label={t("refreshData")} onClick={()=>reload(v=>v+1)}><RefreshCw size={15}/></button>;
   const notice=error?<div role="alert">{t(error)} {refresh}</div>:pending?<div className="short-wave"><Loading compact={data!==undefined} shape={section==="technical"||section==="specs"?"rows":undefined}/></div>:null;
   return {data,notice,refresh,pending,save:(change:object)=>load(new AbortController().signal,change)};
+}
+
+export function ItemInfoRecords({item}:{item:string}){
+  const {t}=useTranslation();
+  const {data,notice,pending}=useCard<Awaited<ReturnType<typeof itemInfoRecords>>>("infoRecords",undefined,item);
+  if(pending)return null;
+  if(!data?.length)return notice;
+  return <details className="card18">
+    <summary>{t("field_infoRecord")} · {data.length}</summary>
+    {data.map((r,i)=><div key={i}><strong>{r.reference}</strong> · {r.vendor} · {r.name}
+      <small> · {r.source} / {r.site}</small></div>)}
+  </details>;
 }
 
 export function ItemSpecs({item,writable}:{item:string;writable:boolean}){
@@ -95,25 +107,27 @@ export function SupplierMetrics({code}:{code?:string}){
   const {jump}=useContext(DeskTools);
   const {data,notice}=useCard<Awaited<ReturnType<typeof supplierMetrics>>>("metrics",code);
   const [mode,view]=useState(code?"orders18":"rank18");
-  const [selected,choose]=useState<number>();
+  const [selected,choose]=useState<string>();
   const reduce=useReducedMotion();
   const animate=useContext(Display).animations&&!reduce;
-  if(!data)return notice;
+  if(!data||notice)return notice;
   const {ranking,months,delivery:d,master,erp}=data;
   const ranked=mode==="rank18";
   const count=mode==="orders18";
   const rows=ranked?ranking.map((r,index)=>({index,label:r.name,value:r.value??0})):
     months.map((r,index)=>({index,label:r.month,value:count?r.orders:r.value??0}));
+  const point=rows.find(r=>r.label===selected);
   const missing=!count&&(ranked?ranking:months).some(r=>r.value===null);
   const fmt=(n:number)=>n.toLocaleString(i18n.language,{maximumFractionDigits:2})+(count?"":" €");
   const late=d.open?Math.round(d.late*100/d.open):null;
   return <motion.section className="card18" initial={animate?{opacity:0,y:12}:false} animate={{opacity:1,y:0}} transition={{duration:.32,ease:"easeOut"}}>{notice}
+    {!months.length&&<small>{t("noLinkedOrders")}</small>}
     {!!months.length&&<div className="modes18">{(code?["orders18","amount18","legal18"]:["rank18","orders18","amount18"]).map(k=>
         <button key={k} aria-pressed={mode===k} onClick={()=>{view(k);choose(undefined);}}>{t(k)}</button>)}</div>}
     {!!months.length&&mode!=="legal18"&&<>
       {missing?<small>{t("gap18")}</small>:<><Chart mode={ranked?"bars":"trend"} rows={rows} title={t(mode)}
-        format={fmt} integer={count} visit={i=>ranked?jump({kind:"supplier",code:ranking[i].code},ranking[i].archived):choose(i)}/>
-        {selected!==undefined&&rows[selected]&&<strong>{rows[selected].label} · {fmt(rows[selected].value)}</strong>}</>}
+        format={fmt} integer={count} visit={i=>ranked?jump({kind:"supplier",code:ranking[i].code},ranking[i].archived):choose(rows[i]?.label)}/>
+        {point&&<strong>{point.label} · {fmt(point.value)}</strong>}</>}
       <div className="delivery18"><div><b>OTD · {d.complete?Math.round(100*d.ontime/d.complete)+" %":"—"}</b> {d.ontime} / {d.complete}</div>
         <div><b>{t("late18")} · {late===null?"—":late+" %"}</b> {d.late} / {d.open}
         {late!==null&&<meter min={0} max={100} value={late} optimum={0} low={5} high={15}/>}</div>
@@ -131,10 +145,11 @@ export function SupplierMetrics({code}:{code?:string}){
   </motion.section>;
 }
 
-export function PriceMonitor(){
+export function PriceMonitor({period}:{period?:number}){
   const {t,i18n}=useTranslation();
   const {jump}=useContext(DeskTools);
-  const {data,notice}=useCard<Awaited<ReturnType<typeof priceHistory>>>("ppv");
+  const {data:all,notice}=useCard<Awaited<ReturnType<typeof priceHistory>>>("ppv");
+  const data=period?all?.filter(r=>r.month.startsWith(period+"-")):all;
   const [iso,currency]=useState("");
   const anchor=useRef<HTMLElement>(null);
   const [query,search]=useState("");

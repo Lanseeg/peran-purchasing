@@ -1,19 +1,10 @@
 import {Loading} from "./Loading";
 import {useEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
-import {UsersRound} from "lucide-react";
 import {roles,type Member,type AdminChange} from "../db/administration";
 
 type Props={organization:string;actor:string;busy:boolean;refresh:(id?:string)=>Promise<unknown>};
-export function Administration(props:Props){
-  const [open,toggle]=useState(false);
-  const {t}=useTranslation();
-  return <details className="pp-admin" onToggle={e=>toggle(e.currentTarget.open)}>
-    <summary><UsersRound size={18}/>{t("teamTitle")}</summary>
-    {open&&<Team {...props}/>}
-  </details>;
-}
-function Team({organization,actor,busy,refresh}:Props){
+export function Administration({organization,actor,busy,refresh}:Props){
   const {t}=useTranslation();
   const [team,set]=useState<{name:string;members:Member[]}>();
   const [pending,wait]=useState(false);

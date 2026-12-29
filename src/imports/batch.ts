@@ -1,5 +1,5 @@
 import {dateText,numberText} from "./formats.ts";
-import {reconcile,type Field,type Profile} from "./models.ts";
+import {splitReference,reconcile,type Field,type Profile} from "./models.ts";
 
 export type InputRow={n:number;values:Partial<Record<Field,string|number>>};
 export function extract(rows:unknown[][],p:Profile) {
@@ -62,6 +62,18 @@ export function prepare(input:InputRow[],p:Profile){
       if(field==="currency" && !/^[A-Z]{3}$/.test(text)) text="";
       if(!text) issues.push({n,reason:"invalid",field});
       else v[field]=text;
+    }
+    for(const [combined,code,title] of [["vendorCombined","vendor","name"],["itemCombined","item","label"]] as const){
+      const raw=v[combined];
+      if(!raw)continue;
+      const pair=splitReference(raw);
+      if(!pair || (v[code] && v[code]!==pair.code) || v[title]){
+        issues.push({n,reason:"invalid",field:combined});
+        continue;
+      }
+      v[code]=pair.code;
+      v[title]=pair.name;
+      delete v[combined];
     }
     for(const field of ["siren","siret"] as const){
       const id=v[field]?.replace(/\s/g,"");

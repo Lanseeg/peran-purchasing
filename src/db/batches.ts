@@ -1,3 +1,4 @@
+import {mapped} from "../imports/models.ts";
 import {repeatsCategory} from "../imports/category-path.ts";
 import {createHash,randomUUID} from "node:crypto";
 import type {TransactionSql} from "postgres";
@@ -128,7 +129,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const multi=p.kind==="orders" && p.site==="*";
   const bootstrap=p.kind==="orders" && input.bootstrap===true;
   const autoClassify=input.autoClassify===true;
-  if(autoClassify && (p.kind!=="orders" || !p.map.includes("item") || !p.map.includes("materialGroup"))) invalid("layout");
+  if(autoClassify && (p.kind!=="orders" || !mapped(p.map,"item") || !p.map.includes("materialGroup"))) invalid("layout");
   const sites=new Map((await tx`select id,code from peran.sites where organization_id=${org}`).map(s=>[s.code,s.id]));
   function ensureSite(code:string){
     if(!sites.has(code))sites.set(code,create("sites",{code,name:code}));
@@ -308,7 +309,8 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     if(multi){siteCode=v.site!;siteId=ensureSite(siteCode);}
     let order=byOrder.get(v.order);
     const line=byLine.get(key(order?.id,Number(v.line)));
-    if(line && (line.site_id!==siteId || (line.is_deleted && (p.kind!=="orders" || !p.map.includes("deleted"))))){issue(n,"site");continue;}
+    if(line && line.site_id!==siteId){issue(n,"siteConflict");continue;}
+    if(line?.is_deleted && (p.kind!=="orders" || !p.map.includes("deleted"))){issue(n,"deletedLine");continue;}
     if(p.kind==="book" || p.kind==="receipts"){
       if(!line || line.order_unit!==v.unit){issue(n,"unknownLine");continue;}
       if(p.kind==="receipts"){
@@ -361,7 +363,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       }
     }
     const extras:Record<string,string>={...line?.erp_fields};
-    const stored=["siren","siret","vat","street","city","country","postcode","docType","docCategory","purchOrg","buyerGroup","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
+    const stored=["infoRecord","siren","siret","vat","street","city","country","postcode","docType","docCategory","purchOrg","buyerGroup","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
     for(const k of stored)if(p.map.includes(k)){
       if(v[k])extras[k]=v[k]!;else delete extras[k];
     }

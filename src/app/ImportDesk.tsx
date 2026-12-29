@@ -2,7 +2,7 @@ import {Loading} from "./Loading";
 import type {Draft} from "./BatchReview";
 import {useEffect,useState,useRef} from "react";
 import {useTranslation} from "react-i18next";
-import {fields,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
+import {suggestMapping,mapped,splitReference,fields,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
 import {interpretation,type Scan,type Layout} from "../imports/formats";
 import type {Preview} from "../imports/reader.worker";
 
@@ -11,7 +11,7 @@ export function ImportDesk(props:Props) {
   const {t}=useTranslation();
   const [step,go]=useState(0);
   const reader=useRef<Worker|null>(null);
-  const [analysis,show]=useState<{token:string;result:Scan}>();
+  const [analysis,show]=useState<{token:string;result:Scan & {examples:string[][]}}>();
   const [sheet,pick]=useState(1);
   const [header,row]=useState(1);
   const [data,set]=useState<Preview>();
@@ -56,7 +56,7 @@ export function ImportDesk(props:Props) {
 }
 const kinds=Object.keys(required) as Kind[];
 const clean=(s:string)=>s.trim().toUpperCase();
-function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan}}) {
+function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan & {examples:string[][]}}}) {
   const {t,i18n}=useTranslation();
   const locale=i18n.language.startsWith("fr")?"fr-FR":"en-US";
   const day=new Intl.DateTimeFormat(locale,{dateStyle:"long",timeZone:"UTC"});
@@ -71,7 +71,9 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       (match[3]?(fr?",":".")+match[3]:"");
   }
   const headers=data.rows[header-1];
-  const [initial]=useState(()=>reconcile(headers).map);
+  const options=Object.keys(fields).map(k=>({key:k,label:t("field_"+k)}))
+    .sort((a,b)=>a.label.localeCompare(b.label,locale));
+  const [initial]=useState(()=>suggestMapping(headers,data.rows.slice(header)));
   const [map,assign]=useState<Mapping[]>(initial);
   const [model,select]=useState(-1);
   const sap=initial.includes("docType") && initial.includes("order") && initial.includes("amount");
@@ -104,23 +106,33 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
   const current=profiles[model];
   const diff=reconcile(headers,current);
   const must:Mapping[]=kind==="orders"?["order","line","qty","unit","amount","date","vendor","currency",...(site.trim()==="*"?["site" as const]:[])]:kind?required[kind]:[];
-  const missing=must.filter(k=>!map.includes(k));
+  const missing=must.filter(k=>!mapped(map,k));
   const invalidFlags=kind==="orders" && initial.some((v,i)=>(v==="deleted"||v==="returned")&&map[i]!==v);
   const clash=profiles.some((p,i)=>i!==model && p.source===clean(source) && p.site===clean(site)
     && p.kind===kind && clean(p.variant)===clean(variant));
   const retired=archived.some(p=>p.source===clean(source)&&p.site===clean(site)&&p.kind===kind&&clean(p.variant)===clean(variant));
   const sourceReady=kind&&clean(source)&&clean(site)&&variant.trim()&&!clash&&!retired&&!diff.ambiguous;
-  const needs=map.map((v,i)=>!v || (v!=="ignore" && map.some((k,j)=>k===v&&i!==j)));
+  const needs=map.map((v,i)=>!v || map.some((k,j)=>i!==j && duplicates([v,k])));
   const count=needs.filter(Boolean).length;
-  const scopeMissing=(map.includes("item")&&!itemScope)||(map.includes("vendor")&&!vendorScope);
-  const valid=sourceReady && !invalidFlags && result && !checks.some(c=>c.blocked) && !missing.length && !count && !scopeMissing;
+  const scopeMissing=(mapped(map,"item")&&!itemScope)||(mapped(map,"vendor")&&!vendorScope);
+  const plants=[...new Set((result?.examples[map.indexOf("site")]??[]).map(clean))];
+  const mismatch=site.trim()==="*"?kind!=="orders":plants.some(code=>code!==clean(site));
+  const suggestedSite=plants.length===1?plants[0]:kind==="orders"?"*":"";
+  const valid=!mismatch && sourceReady && !invalidFlags && result && !checks.some(c=>c.blocked) && !missing.length && !duplicates(map) && !count && !scopeMissing;
   function choose(i:number) {
     const p=profiles[i];
     setFormats(p?.formats??{decimal:"",calendar:""});
-    filter(false);select(i);assign(reconcile(headers,p).map);
+    filter(false);select(i);assign(p?reconcile(headers,p).map:initial);
     erp(p?.source??"");plant(p?.site??(sap&&initial.includes("site")?"*":""));name(p?.variant??(sap?"ME80FN":""));report(p?.kind??identify(headers));
     item(p?.itemScope??"");vendor(p?.vendorScope??"");
   }
+  const siteHelp=<>
+    {!!plants.length&&<small>{t("plantFound")} · {plants.join(", ")}{plants.length===20?" …":""}</small>}
+    {mismatch&&site.trim()&&<aside role="alert">
+      {t(site.trim()==="*"?"starOrders":"siteDiff")} {current&&t("copyPlant")}
+      {!current&&suggestedSite&&<button type="button" onClick={()=>plant(suggestedSite)}>{t("usePlant")} {suggestedSite}</button>}
+    </aside>}
+  </>;
   if (saved) return <p role="status">{t("erpSaved")}</p>;
   return <>
     {step===0 && <>
@@ -139,15 +151,17 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       {!!diff.removed.length && <p>− {diff.removed.join(", ")}</p>}
     </aside>}
     <div className="model-grid">
-      <label>{t("erpSite")}<input disabled={!!current} value={site} placeholder="B2" maxLength={60} onChange={e=>plant(e.target.value)}/></label>
+      <label>{t("erpSite")}<input disabled={!!current} value={site} placeholder={suggestedSite||"B2"} maxLength={60} onChange={e=>plant(e.target.value)}/></label>
       <label>{t("erpSource")}<input disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/></label>
       <label>{t("erpDoc")}<select disabled={!!current} value={kind} onChange={e=>report(e.target.value as Kind)}>
         <option value="">—</option>{kinds.map(k=><option key={k} value={k}>{t(k==="suppliers"?"sapMaster":"doc_"+k)}</option>)}
       </select></label>
       <label>{t("erpVariant")}<input disabled={!!current} placeholder="ME80FN" value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
     </div>
+    {siteHelp}
     {kind==="suppliers"&&<aside>{t("masterGuide")}</aside>}
     {kind==="orders" && <aside>{t("sapMulti")}</aside>}
+    {kind==="book" && <aside>{t("bookHint")}</aside>}
     {diff.ambiguous && <small role="alert">{t("erpAmbiguous")}</small>}
     {clash && <small role="alert">{t("erpClash")}</small>}
     {retired && <small role="alert">{t("libRetired")}</small>}
@@ -159,12 +173,13 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
       <button className="review-alt" aria-pressed={only} onClick={()=>filter(!only)}>{t(only?"revAll":"revOnly")}</button>
     </div>
     <small>{t("revHelp")}</small>
+    {siteHelp}
     {kind==="orders" && <aside>{t("sapScope")}</aside>}
     {invalidFlags && <strong role="alert">{t("sapFlags")}</strong>}
     {map.includes("") && <button className="review-alt" onClick={()=>assign(map.map(v=>v||"ignore"))}>{t("skipUnknown")}</button>}
     {current && diff.removed.length>0 && <aside>{t("revRemoved")} · {diff.removed.join(", ")}</aside>}
     <div className="model-grid">
-      {(["item","vendor"] as const).map(k=>map.includes(k)&&<label key={k}>{t("erpScope")} · {t("field_"+k)}
+      {(["item","vendor"] as const).map(k=>mapped(map,k)&&<label key={k}>{t("erpScope")} · {t("field_"+k)}
         <select value={k==="item"?itemScope:vendorScope} onChange={e=>(k==="item"?item:vendor)(e.target.value)}>
           <option value="">—</option><option value="local">{t("erpSpecific")}</option><option value="shared">{t("erpShared")}</option>
         </select>
@@ -200,12 +215,20 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
     {only && count===0 && <small role="status">{t("revResolved")}</small>}
     <div className="map-list">
       {headers.map((h,i)=>only&&!needs[i]?null:<div className="map-row" data-issue={needs[i]} key={i}>
-        <div><b>{i+1}. {h||"—"}</b>{current&&diff.added.includes(h)&&<em> · {t("revNew")}</em>}<small>{data.rows.slice(header,header+3).map(r=>r[i].slice(0,60)||"—").join(" · ")}</small></div>
+        <div><b>{i+1}. {h||"—"}</b>{current&&diff.added.includes(h)&&<em> · {t("revNew")}</em>}<details className="column-examples">
+          <summary>{result?.examples[i]?.slice(0,3).map(v=>v.slice(0,60)).join(" · ")||"—"}</summary>
+          <small>{t("sampleHint")}</small>
+          {result?.examples[i]?.map(value=><div key={value}>{value}</div>)}
+        </details></div>
         <div className="pick-map">
         <select aria-label={h||String(i+1)} value={map[i]} onChange={e=>assign(map.map((v,j)=>j===i?e.target.value as Mapping:v))}>
           <option value="">{t("erpReview")}</option><option value="ignore">{t("erpIgnore")}</option>
-          {Object.keys(fields).map(k=><option key={k} value={k}>{t("field_"+k)}</option>)}
+          {options.map(({key,label})=><option key={key} value={key}>{label}</option>)}
         </select>
+        {(map[i]==="vendorCombined"||map[i]==="itemCombined") && (()=> {
+          const pair=splitReference(result?.examples[i]?.[0]??"");
+          return <small>{pair?pair.code+" → "+pair.name:t("help_"+map[i])}</small>;
+        })()}
         {map[i] && map[i]!=="ignore" && <details><summary title={t("help_"+map[i],{defaultValue:t("sapGeneric")})}>ⓘ {t("field_"+map[i])}</summary>
           {t("help_"+map[i],{defaultValue:t("sapGeneric")})}</details>}
         {map[i]!=="ignore" && !must.includes(map[i]) && !(kind==="orders" && ["deleted","returned"].includes(initial[i])) &&
@@ -229,7 +252,7 @@ function MappingForm({profiles,save,header,data,worker,analysis,remote,writable,
     {checks.map(c=>c.g?.sample?<small key={c.field}>{t("fmt_"+c.field)} · {c.status} · {c.g.sample.raw} → {showReading(c.field,c.value===c.b?c.g.sample.second:c.g.sample.first)}</small>:null)}
     <div className="review-list">{headers.map((h,i)=><div key={i}>
       <span>{h}</span><b>→ {t(map[i]==="ignore"?"erpIgnore":"field_"+map[i])}
-        {(map[i]==="item"||map[i]==="vendor")&&" · "+t((map[i]==="item"?itemScope:vendorScope)==="shared"?"erpShared":"erpSpecific")}</b>
+        {(["vendor","item","vendorCombined","itemCombined"].includes(map[i]))&&" · "+t((map[i].startsWith("item")?itemScope:vendorScope)==="shared"?"erpShared":"erpSpecific")}</b>
     </div>)}</div>
     {kind==="orders" && <aside>{t("sapPolicy")}</aside>}
     <p>{t(!writable?"libViewer":remote?"libInfo":"erpLocal")}</p>

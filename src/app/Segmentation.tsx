@@ -5,7 +5,7 @@ import {ClassificationRules} from "./SpendDetails";
 import {unclassifiedLines} from "./spend-classification";
 import { DeskTools } from "./DeskTools";
 import { useContext, useState } from "react";
-import { ChartNoAxesCombined, ClipboardList, ChevronRight, FolderTree, Pencil, Plus } from "lucide-react";
+import { ChartNoAxesCombined, ClipboardList, ChevronRight, House, Pencil, Plus } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Level, Segment, SegmentChange } from "../db/segments";
 
@@ -60,8 +60,8 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
   const current=trail.at(-1);
   const crumbs=<WindowTrail labels={trail.map(n=>n?.name??"")} disabled={busy||!!draft}
     visit={i=>navigate(path.slice(0,i+1))}
-    home={<button disabled={busy||!!draft} aria-current={!depth?"page":undefined} onClick={()=>navigate([])}>
-      <FolderTree size={16}/>{t("families")}</button>}/>;
+    home={<button title={t("familyHome")} aria-label={t("familyHome")} disabled={busy||!!draft} aria-current={!depth?"page":undefined} onClick={()=>navigate([])}>
+      <House size={16}/></button>}/>;
   const tabs=<div className="family-tabs">
     <button aria-pressed={!rules} onClick={()=>showRules(false)}>{t("catalogLabel")}</button>
     <button aria-pressed={rules} disabled={busy||!!draft} onClick={()=>showRules(true)}>{t("classificationTab")} ({pending})</button>

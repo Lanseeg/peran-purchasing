@@ -1440,9 +1440,17 @@ dialog.pp-settings-dialog, dialog.pp-help-dialog {
   padding:clamp(16px,3vw,30px);
 }
 dialog.pp-settings-dialog {
-  .pp-settings { display:grid; gap:20px; align-items:start; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); }
+  .pp-settings { display:grid; gap:14px; align-items:start; grid-template-columns:minmax(0,1fr); }
+  .settings-tabs {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:5px;}
+  .settings-tabs button {font-size:13px;border-radius:9px;padding:10px 6px;background:var(--bg);border:1px solid transparent;}
+  .settings-tabs svg {flex:none;}
+  .settings-tabs [aria-pressed=true] {border-color:var(--orange);color:var(--orange);}
+  .reset-data {background:var(--panel);padding:16px;border-radius:12px;display:grid;gap:12px;}
+  .reset-data button {border-radius:8px;padding:10px;color:#fff;background:#a8282b;}
+  .reset-data button:disabled {opacity:.55;}
+  .reset-data label {display:grid;gap:6px;}
   .pp-profile,.pp-preferences {display:grid; min-width:0; gap:12px; align-content:start;}
-  .pp-profile { background:var(--panel); border-radius:14px; padding:18px; }
+  .pp-profile { background:var(--panel); border-radius:14px; padding:14px;display:flex;flex-wrap:wrap;align-items:center;overflow-wrap:anywhere; }
   .pp-profile h3 { margin:0; color:var(--orange); font-size:16px; }
   .account-role {justify-self:start; background:var(--bg); padding:6px 10px; border-radius:7px;}
   .personal fieldset {margin-bottom:0;}
@@ -1628,4 +1636,29 @@ main.floating article.spend:has(.sp-main) >.content {
     .sp-visual {grid-template-columns:minmax(0,1fr);gap:4px;}
     .sp-visual .sp-rail {flex-direction:row;padding:0;}
   }
+}
+
+.bar .window-period {
+  position:relative;display:inline-flex;align-items:center;gap:4px;
+  min-height:28px;padding:0 4px;flex:none;color:var(--muted);font-size:12px;font-weight:700;
+  &:hover,&:focus-within,&:has(option:not(:first-child):checked) {color:var(--orange);}
+  &:focus-within {outline:1px solid currentColor;border-radius:6px;}
+  select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;}
+}
+
+// The breadcrumb is rendered through a React portal. Let empty space hit
+// the title bar's own DOM subtree so pointer capture can start there.
+.bar .spend-trail .window-trail {
+  pointer-events:none;
+  button:enabled, .trail-more {pointer-events:auto;}
+}
+article.families > .bar .spend-trail:not(:empty) {
+  padding-inline-end:36px;
+}
+
+.column-examples {
+  font-size:12px;overflow-wrap:anywhere;max-height:210px;overflow:auto;
+  summary {cursor:pointer;color:var(--muted);padding-block:5px;}
+  summary:hover, &[open] summary {color:var(--orange);}
+  div {padding:4px 0;border-bottom:1px solid var(--border);user-select:text;}
 }

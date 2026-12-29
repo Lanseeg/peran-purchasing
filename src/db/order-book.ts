@@ -17,7 +17,7 @@ export type OrderFilter = {
 type Line = {
   convertedAmount:string|null;
   department:string;id:string;source:string;number:string;line:number;date:string;supplier:string;vendor:string;
-  archived:boolean|null;site:string;raw:string|null;description:string|null;code:string|null;name:string|null;
+  archived:boolean|null;site:string;infoRecord:string|null;raw:string|null;description:string|null;code:string|null;name:string|null;
   qty:string;unit:string;amount:string;currency:string;price:string|null;per:number|null;uom:string|null;
   state:ReceiptState;remaining:string|null;excess:string|null;
   reason:string|null;revision:number|null;impact:string|null;percent:string|null;
@@ -131,7 +131,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
     ${sub?tx`and coalesce(sg.id::text,'none')=${sub}`:tx``}
     ${focus?.kind==="supplier" ? tx`and s.code=${focus.code}` : focus ? tx`and i.code=${focus.code}` : tx``}
     ${query ? tx`and strpos(lower(concat_ws(' ',o.order_number,s.code,s.name,l.description,
-      l.source_item,i.code,i.name,p.code,p.name)),lower(${query}))>0` : tx``}
+      l.source_item,l.erp_fields->>'infoRecord',i.code,i.name,p.code,p.name)),lower(${query}))>0` : tx``}
     ${year ? tx`and extract(year from o.ordered_on)=${Number(year)}` : tx``}
     ${currency ? tx`and o.currency=${currency}` : tx``}
     ${status==="missing" ? tx`and nullif(btrim(l.source_item),'') is null` :
@@ -250,7 +250,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
         case when receipt.state<>'review' then greatest(net.received-l.quantity,0)::text end excess,
         coalesce(l.department_code,'') department,l.id,o.source_key as source,o.order_number as number,l.line_no as line,
         to_char(o.ordered_on,'YYYY-MM-DD') as date,s.code as vendor,s.name as supplier,
-        p.code as site,l.source_item as raw,l.description,i.code,i.name,i.archived,
+        p.code as site,l.erp_fields->>'infoRecord' as "infoRecord",l.source_item as raw,l.description,i.code,i.name,i.archived,
         round(${convertedAmount},2)::text as "convertedAmount",
         l.quantity::text qty,l.order_unit as unit,l.net_amount::text amount,o.currency,
         l.net_price::text price,l.price_unit as per,l.price_uom as uom

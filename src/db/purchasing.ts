@@ -3,7 +3,7 @@ import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
-export type Slice = {timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+export type Slice = {year?:number;timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;rank?:"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -19,7 +19,8 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const demo = "demo" in scope;
   const org = demo ? "dd08d32b-78fb-4666-a68d-5b63a633c701" : scope.organization;
   if (!["EUR","USD","GBP","CNY","JPY","CHF"].includes(target)) target="EUR";
-  const {family,category,sub} = slice;
+  const {family,category,sub,year} = slice;
+  if(year!==undefined && (!Number.isInteger(year)||year<1000||year>9999))throw Error("INVALID_ORDER");
   const quantity=slice.quantity===true;
   const erp=!quantity && slice.basis==="erp";
   const native=!quantity && slice.basis==="native";
@@ -60,6 +61,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       where o.organization_id=${org} and not l.is_deleted
       ${demo ? tx`and o.source_key='DEMO:100' and exists (select from peran.organizations
         where id=${org} and name='Hermin Co. · Démo Peran')` : tx``}
+      ${year ? tx`and o.ordered_on >= make_date(${year},1,1) and o.ordered_on < make_date(${year+1},1,1)` : tx``}
       ${slice.scopeCategory ? tx`and c.id::text=${slice.scopeCategory}` : tx``}
       ${family ? tx`and f.id::text=${family}` : tx``}
       ${category ? tx`and coalesce(c.id::text,'none')=${category}` : tx``}

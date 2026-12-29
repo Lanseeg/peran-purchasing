@@ -61,6 +61,18 @@ export function scan(rows:unknown[][],header:number,map:Mapping[]) {
   }
   return {numbers,dates};
 }
+export function columnExamples(rows:unknown[][],header:number,width:number){
+  // Bound the preview, but look past repeated values and blank leading cells.
+  return Array.from({length:width},(_,i)=>{
+    const seen=new Set<string>();
+    for(let n=header;n<rows.length && seen.size<20;n++){
+      const v=rows[n][i];
+      const text=v instanceof Date?v.toISOString().slice(0,10):String(v??"").trim();
+      if(text)seen.add(text.slice(0,500));
+    }
+    return [...seen];
+  });
+}
 export type Scan=ReturnType<typeof scan>;
 
 export function interpretation(g:Scan["numbers"]){

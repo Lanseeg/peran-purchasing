@@ -5,6 +5,7 @@ import type { TransactionSql } from "postgres";
 
 export type Overview = {
   id: string;
+  years: number[];
   supplier: Awaited<ReturnType<typeof directory>>; item: Awaited<ReturnType<typeof itemDirectory>>; families: Segment[];
   counts: Record<"supplier" | "item" | "families" | "orders" | "lines",number>;
   totals: {currency:string; amount:string}[];
@@ -27,8 +28,8 @@ export async function overview(tx: TransactionSql, id: string, filter?: Filter, 
   if (!counts) throw Error("DENIED");
   // A new organisation can jump from zero to thousands of rows before ANALYZE.
   await tx`set local enable_nestloop = off`;
-  const totals = await tx<Overview["totals"]>`
-    select o.currency,sum(l.net_amount)::text amount
+  const totals = await tx<(Overview["totals"][number] & {years:number[]})[]>`
+    select o.currency,array_agg(distinct extract(year from o.ordered_on)::int) years,sum(l.net_amount)::text amount
     from peran.purchase_orders o join peran.purchase_order_lines l
       on l.organization_id=o.organization_id and l.order_id=o.id
     where o.organization_id=${id} and not l.is_deleted
@@ -36,5 +37,6 @@ export async function overview(tx: TransactionSql, id: string, filter?: Filter, 
   const supplier = await directory(tx,id,filter);
   const item = await itemDirectory(tx,id,itemFilter);
   const families = await segments(tx,id);
-  return {id,counts,totals,supplier,item,families};
+  const years=[...new Set(totals.flatMap(r=>r.years))].filter(Number.isInteger).sort((a,b)=>b-a);
+  return {id,counts,years,totals:totals.map(({currency,amount})=>({currency,amount})),supplier,item,families};
 }

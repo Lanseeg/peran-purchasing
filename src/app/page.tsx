@@ -10,7 +10,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { i18n, languages } from "./i18n";
 import {
   Settings,
-  LoaderCircle, Power, RefreshCw, TriangleAlert, Star,
+  CalendarDays, LoaderCircle, Power, RefreshCw, TriangleAlert, Star,
   CircleHelp,
   Sun,
   Moon,
@@ -78,6 +78,7 @@ function App() {
     [error, E] = useState("");
   // Only an explicit desktop shortcut calls attention to a window.
   const [cue,signal] = useState<{key:WindowId;id:number}>();
+  const [periods,setPeriods]=useState<Record<string,number|undefined>>({});
   const [lineContext,analyse]=useState<{id?:string;launch:number}>({launch:0});
   const [orderContext,orders]=useState<OrderContext>({});
   const directorySequence=useRef({supplier:1,item:1,spend:1});
@@ -389,6 +390,8 @@ function App() {
                 const { Panel, Icon } = modules[k];
                 const target = links[id];
                 const win = desk.frame(id);
+                const periodKey=workspace?.id+":"+id;
+                const period=workspace?.years?.find(y=>y===periods[periodKey]);
                 const toggleLabel = t(win.maximized ? "restore" : "maximize");
                 return (
                   <WindowSlot key={id}>{(supplierBar,setSupplierBar,trail,bindTrail)=><article
@@ -427,6 +430,16 @@ function App() {
                       </div>}
                       {workspace&&(k==="spend"||k==="supplier"||k==="item"||k==="families")&&<div ref={bindTrail} className="spend-trail"/>}
                       {(!workspace||(k!=="spend"&&k!=="lineAnalysis"))&&<small>{workspace ? t(k==="orders"?"poBook": k==="technical" && canCreate ? "techTitle" : k==="reviews" && canCreate ? "rating" : (k === "supplier" || k === "families" || k === "item") && canCreate ? "catalogLabel" : "readOnly") : year || t("all")}</small>}
+                      {workspace&&["spend","families","lineAnalysis","supplier","item"].includes(k)&&
+                        <label className="window-period" title={t("year")+" · "+(period??t("allPeriods"))}
+                          onPointerDown={e=>{e.stopPropagation();desk.focus(id);}} onDoubleClick={e=>e.stopPropagation()}>
+                          <CalendarDays size={17}/>{period}
+                          <select aria-label={t("year")} value={period??""}
+                            onChange={e=>{const y=Number(e.target.value)||undefined;setPeriods(prev=>({...prev,[periodKey]:y}));}}>
+                            <option value="">{t("allPeriods")}</option>
+                            {workspace.years?.map(y=><option key={y}>{y}</option>)}
+                          </select>
+                        </label>}
                       {desk.floating && (
                         <button title={toggleLabel} onClick={win.toggle}>
                           {win.maximized ? <Minimize2 /> : <Maximize2 />}
@@ -443,7 +456,9 @@ function App() {
                       </button>
                     </div>
                     <div className="content">
-                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,supplierBar,comparison:id!==k,trail,target:target?.name,targetArchived:target?.archived}}>
+                      {workspace ? <DeskTools.Consumer>{tools=><DeskTools.Provider value={{...tools,period,explore:ctx=>tools.explore({...ctx,year:period}),analyse:node=>{
+                        setPeriods(prev=>({...prev,[workspace.id+":lineAnalysis"]:period}));tools.analyse(node);
+                      },supplierBar,comparison:id!==k,trail,target:target?.name,targetArchived:target?.archived}}>
                       <Workspace key={workspace.id+"-"+target?.id} lineContext={lineContext} orderContext={orderContext} data={workspace} panel={k} open={open}
                         articles={{
                           expectedUser:identity?.id ?? "",

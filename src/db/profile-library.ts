@@ -1,5 +1,5 @@
 import type { TransactionSql } from "postgres";
-import {duplicates,fields,reconcile,required,type Profile} from "../imports/models.ts";
+import {mapped,duplicates,fields,reconcile,required,type Profile} from "../imports/models.ts";
 
 export type Revision=Profile & {id:string;archived:boolean;date:string};
 export type Change={action:"save"|"archive"|"restore";profile:Profile};
@@ -18,9 +18,9 @@ function validate(p:Profile):Profile {
     p.headers.length>150 || p.map.some(k=>typeof k!=="string" || (k!=="ignore" && !Object.hasOwn(fields,k))) ||
     !p.formats || !["","comma","dot"].includes(p.formats.decimal) || !["","dmy","mdy"].includes(p.formats.calendar)) invalid();
   const headers=p.headers.map(h=>label(h,256));
-  if(reconcile(headers).ambiguous || duplicates(p.map) || required[p.kind].some(k=>!p.map.includes(k))) invalid();
+  if(reconcile(headers).ambiguous || duplicates(p.map) || required[p.kind].some(k=>!mapped(p.map,k))) invalid();
   function scope(k:"item"|"vendor",value:string){
-    if(!p.map.includes(k)) return "";
+    if(!mapped(p.map,k)) return "";
     return ["local","shared"].includes(value)?value:invalid();
   }
   return {site:label(p.site,60).toUpperCase(),source:label(p.source,80).toUpperCase(),

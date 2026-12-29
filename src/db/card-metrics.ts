@@ -44,12 +44,15 @@ export async function priceHistory(tx:TransactionSql,org:string){
     join peran.sites p on p.id=site_id and p.organization_id=${org} order by m,i.code,s.code`;
 }
 
-export async function supplierMetrics(tx:TransactionSql,org:string,code?:string){
+export async function supplierMetrics(tx:TransactionSql,org:string,code?:string,year?:number){
+  if(year!==undefined&&(!Number.isInteger(year)||year<1000||year>9999))invalid();
   if(code!==undefined&&typeof code!=="string")invalid();
   const base=tx`from peran.purchase_orders o join peran.purchase_order_lines l
     on l.organization_id=o.organization_id and l.order_id=o.id
     join peran.suppliers s on s.id=o.supplier_id and s.organization_id=o.organization_id
-    where o.organization_id=${org} and not l.is_deleted ${code===undefined?tx``:tx`and s.code=${code}`}`;
+    where o.organization_id=${org} and not l.is_deleted
+    ${year?tx`and o.ordered_on>=make_date(${year},1,1) and o.ordered_on<make_date(${year+1},1,1)`:tx``}
+    ${code===undefined?tx``:tx`and s.code=${code}`}`;
   const spend=tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`;
   const ranking=code===undefined?await tx<{code:string;name:string;archived:boolean;value:number|null}[]>`
     select s.code,s.name,s.archived,case when count(${spend})=count(*) then sum(${spend})::float8 end as value
@@ -96,4 +99,18 @@ export async function supplierMetrics(tx:TransactionSql,org:string,code?:string)
     join peran.sites p on p.id=e.site_id and p.organization_id=e.organization_id
     where e.organization_id=${org} and s.code=${code} order by e.observed_at desc`;
   return {ranking,months,delivery,erp,master};
+}
+
+export async function itemInfoRecords(tx:TransactionSql,org:string,item:unknown){
+  const id=identifier(item);
+  return tx<{reference:string;source:string;site:string;vendor:string;name:string}[]>`
+    select distinct l.erp_fields->>'infoRecord' as reference,l.source_key as source,
+      p.code as site,s.code as vendor,s.name
+    from peran.purchase_order_lines l
+    join peran.purchase_orders o on o.organization_id=l.organization_id and o.id=l.order_id
+    join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
+    join peran.sites p on p.organization_id=l.organization_id and p.id=l.site_id
+    where l.organization_id=${org} and l.item_id=${id} and not l.is_deleted
+      and nullif(l.erp_fields->>'infoRecord','') is not null
+    order by vendor,site,source,reference`;
 }

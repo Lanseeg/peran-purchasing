@@ -1,4 +1,6 @@
 "use client";
+import {Building2,SlidersHorizontal,Coins,ShieldCheck} from "lucide-react";
+import {ResetData} from "./ResetData";
 import {Loading} from "./Loading";
 import {Administration} from "./Administration";
 import { WorkspaceEnabled } from "./WorkspaceEnabled";
@@ -130,6 +132,9 @@ export function AuthLoader(){
 export function AuthPanel({session,children}:{session:ReturnType<typeof useAccount>;children?:React.ReactNode}) {
   const { t } = useTranslation();
   const {account, selected, request, issue, busy} = session;
+  const [tab,selectTab]=useState("teamTitle");
+  const admin=selected?.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701";
+  const tabs=[["teamTitle",Building2],["personalSettings",SlidersHorizontal],["moneyTab",Coins],["dataSecurity",ShieldCheck]] as const;
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -148,16 +153,24 @@ export function AuthPanel({session,children}:{session:ReturnType<typeof useAccou
           <small>{t("activeOrgs")} · {account.organizations.length}</small>
           <strong>{selected.name}</strong>
           <strong className="account-role">{t("role_" + selected.role)}</strong>
-          {selected.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701"&&
-            <Administration key={account.id+selected.id} actor={account.id} organization={selected.id} busy={busy}
-              refresh={id=>session.switchOrg(id??selected.id)}/>}
           </div>
-          <div className="pp-preferences">
-          <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
-            personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
-          {session.saved && <small role="status">{t("savedPersonal")}</small>}
-          {children}
+          <div className="settings-tabs">
+            {tabs.map(([id,Icon])=><button type="button" key={id} aria-pressed={tab===id}
+              onClick={()=>selectTab(id)}><Icon size={17}/>{t(id)}</button>)}
           </div>
+          {tab==="teamTitle" && (admin?
+            <div className="pp-admin"><Administration key={account.id+selected.id} actor={account.id} organization={selected.id} busy={busy}
+              refresh={id=>session.switchOrg(id??selected.id)}/></div>:
+            <div className="pp-preferences">{account.organizations.map(o=><strong key={o.id}>{o.name} · {t("role_"+o.role)}</strong>)}</div>)}
+          <div hidden={tab!=="personalSettings"}><div className="pp-preferences">
+            <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
+              personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
+            {session.saved && <small role="status">{t("savedPersonal")}</small>}
+          </div></div>
+          {tab==="moneyTab" && (children||<small>{t("openWorkspace")}</small>)}
+          {tab==="dataSecurity" && (admin && session.workspace?.id===selected.id?
+            <ResetData key={account.id+selected.id} actor={account.id} org={selected} busy={busy}/>:
+            <small>{t(admin?"openWorkspace":"resetRestricted")}</small>)}
         </div> : <><strong>{account.email}</strong>{!issue && <p>{t("noOrganization")}</p>}</>}
         <button type="button" value="logout" className="primary" disabled={busy} onClick={() => request("logout")}>{t("logout")}</button>
       </> : <form method="post" onSubmit={submit}>

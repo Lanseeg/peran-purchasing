@@ -2,7 +2,7 @@ import {Loading} from "./Loading";
 import {createPortal} from "react-dom";
 import {useEffect} from "react";
 import {Archive,House,Pencil,Star,Upload} from "lucide-react";
-import {ItemSpecs,SupplierQualifications} from "./CardMetrics";
+import {ItemInfoRecords,ItemSpecs,SupplierQualifications} from "./CardMetrics";
 import {More,useDirectory,useListPosition} from "./Progressive";
 import { DeskTools, SpendView, StarButton } from "./DeskTools";
 import { Sourcing } from "./Sourcing";
@@ -120,6 +120,7 @@ function ItemPanel({data,busy,actions}:Props) {
     {!current&&imports&&<button className="primary" onClick={imports}><Upload size={16}/>{t("importItems18")}</button>}
     {current&&!editing&&<>
       <small>{current.sub?paths.get(current.sub):t("unclassified")}</small>
+      <ItemInfoRecords key={current.id} item={current.id}/>
       {current.notes&&<p>{current.notes}</p>}
       {issue&&<strong role="alert">{t(issue)}</strong>}
     </>}

@@ -9,7 +9,7 @@ import type {Focus} from "../db/purchasing";
 import type {MatrixResult} from "../db/kraljic";
 import {aggregate,place,type Level,type Position,type Scenario,type Portfolio} from "./kraljic";
 
-type Props={inline?:boolean;erp?:boolean;demo?:Data;currency:string;organization?:string;expectedUser?:string;update?:object;
+type Props={period?:number;inline?:boolean;erp?:boolean;demo?:Data;currency:string;organization?:string;expectedUser?:string;update?:object;
   busy?:boolean;jump:(entry:Focus,archived?:boolean)=>void};
 type Category={id:string;name:string};
 const positions:Position[]=["leverage","strategic","routine","bottleneck"];
@@ -28,7 +28,8 @@ export function Kraljic(props:Props){
 function Explorer(props:Props){
   const {t}=useTranslation();
   const {organization,expectedUser,currency,demo,update}=props;
-  const [year,select]=useState<number|null>(null);
+  const [localYear,select]=useState<number|null>(null);
+  const year=props.inline?props.period??null:localYear;
   const [level,setLevel]=useState<Level>("item");
   const [category,drill]=useState<Category>();
   const [loading,setLoading]=useState(!demo);
@@ -56,7 +57,7 @@ function Explorer(props:Props){
     <div className="kr-actions">
       {(["item","category"] as const).map(k=><button key={k} aria-pressed={level===k && !category}
         onClick={()=>{drill(undefined);setLevel(k);}}>{t(k==="item"?"item":"categoryLevel")}</button>)}
-      {!demo && <select aria-label={t("year")} value={year??""} onChange={e=>select(e.target.value?+e.target.value:null)}>
+      {!demo && !props.inline && <select aria-label={t("year")} value={year??""} onChange={e=>select(e.target.value?+e.target.value:null)}>
         <option value="">{t("all")}</option>
         {result?.years.map(y=><option key={y}>{y}</option>)}
       </select>}

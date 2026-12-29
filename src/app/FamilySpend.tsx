@@ -10,7 +10,7 @@ import {SpendDetails} from "./SpendDetails";
 import {Loading} from "./Loading";
 
 export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Segment[];expanded?:boolean}){
-  const {organization,expectedUser,currency,update,analyse,jump,refreshWorkspace}=useContext(DeskTools);
+  const {period,organization,expectedUser,currency,update,analyse,jump,refreshWorkspace}=useContext(DeskTools);
   const {animations}=useContext(Display);
   const reduced=useReducedMotion();
   const {t,i18n}=useTranslation();
@@ -18,11 +18,11 @@ export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Seg
   const [error,fail]=useState(false);
   const [retry,reload]=useState(0);
   const [unit,choose]=useState("");
-  const slice:Slice={basis:currency==="EUR"?"erp":"budget",summaryOnly:true,...(node?{[node.level]:node.id}:{})};
+  const slice:Slice={year:period,basis:currency==="EUR"?"erp":"budget",summaryOnly:true,...(node?{[node.level]:node.id}:{})};
   const body=JSON.stringify({action:"purchasing",organization,expectedUser,currency,slice});
   useEffect(()=>{
     const request=new AbortController();
-    fail(false);
+    set(undefined);fail(false);
     fetch("/api/account",{method:"POST",headers:{"Content-Type":"application/json"},body,
       signal:AbortSignal.any([request.signal,AbortSignal.timeout(30000)])})
       .then(async r=>{if(!r.ok)throw Error();return r.json();})
@@ -35,7 +35,7 @@ export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Seg
   const selected=result.find(r=>r.currency===unit)??result[0];
   const format=(amount:string,iso:string)=>Number(amount).toLocaleString(i18n.language,{style:"currency",currency:iso});
   return <>
-    <span className="family-value">{t("abcSpend")}
+    <span className="family-value">{t("abcSpend")} · {period??t("allPeriods")}
       {!selected && <b>{format("0",currency)}</b>}
       {result.map(r=><b key={r.currency}>{format(r.amount,r.currency)}</b>)}
     </span>

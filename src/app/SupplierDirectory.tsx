@@ -64,7 +64,7 @@ export function SupplierDirectory({data,actions}:DirectoryProps){
 
 function SupplierList({data, actions}:DirectoryProps) {
   const { t } = useTranslation();
-  const {target:initialCode,supplierBar} = useContext(DeskTools);
+  const {target:initialCode,supplierBar,period} = useContext(DeskTools);
   const {filter,matches}=data;
   const {rows,loading:appending,failed,load}=useDirectory("supplier",data,actions.organization,actions.expectedUser);
   const {search, edit, organization, expectedUser} = actions;
@@ -114,10 +114,10 @@ function SupplierList({data, actions}:DirectoryProps) {
         organization={organization} expectedUser={expectedUser} writable={!!edit} busy={busy} lock={lock}/>}
       <div className="supplier-stats">
         <span>{t("linkedItems")} <b>{record.articles}</b></span>
-        <span>{t("linkedOrders")} <b>{record.orders}</b></span>
+        <span>{t("linkedOrders")} · {t("allPeriods")} <b>{record.orders}</b></span>
       </div>
       {!stale&&!operation&&<><SupplierMetrics key={record.code} code={record.code}/><SupplierQualifications writable={!!edit&&!record.archived} code={record.code}/></>}
-      {!stale && !operation && <SupplierReview key={JSON.stringify([expectedUser,record.code])}
+      {!stale && !operation && <SupplierReview period={period} key={JSON.stringify([expectedUser,record.code])}
         organization={organization} expectedUser={expectedUser} code={record.code} writable={!!edit&&!record.archived} busy={busy}/>}
       {!stale && !operation && <LoadingShape.Provider value="chart"><SpendView focus={{kind:"supplier",code:record.code}}/></LoadingShape.Provider>}
       {stale ? <>

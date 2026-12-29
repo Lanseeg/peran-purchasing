@@ -1,5 +1,7 @@
+import {createClient} from "@supabase/supabase-js";
+import {resetData} from "../../../db/reset-data";
 import {locateSite} from "../../../db/geocode";
-import {itemSpecs,supplierMetrics,priceHistory} from "../../../db/card-metrics";
+import {itemInfoRecords,itemSpecs,supplierMetrics,priceHistory} from "../../../db/card-metrics";
 import {technical} from "../../../db/technical";
 import "server-only";
 import {administer} from "../../../db/administration";
@@ -103,7 +105,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "cardMetrics" && body.action !== "technical" && body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "reviewBoard" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "resetData" && body.action !== "cardMetrics" && body.action !== "technical" && body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "reviewBoard" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -131,9 +133,10 @@ export async function POST(request: Request) {
               if(!org||write&&(!["admin","buyer"].includes(org.role)||org.id==="dd08d32b-78fb-4666-a68d-5b63a633c701"))
                 throw Error("DENIED");
               if(body.action==="cardMetrics"){
+                if(body.section==="infoRecords")return itemInfoRecords(tx,org.id,body.item);
                 if(body.section==="specs")return itemSpecs(tx,org.id,body.item,body.change);
                 if(body.section==="ppv")return priceHistory(tx,org.id);
-                if(body.section==="metrics")return supplierMetrics(tx,org.id,body.code);
+                if(body.section==="metrics")return supplierMetrics(tx,org.id,body.code,body.year);
                 throw Error("TECH_INVALID");
               }
               return technical(tx,org.id,body.change);
@@ -146,6 +149,19 @@ export async function POST(request: Request) {
             if(error instanceof Error&&error.message==="TECH_INVALID")return reply({issue:"techInvalid"},400);
             throw error;
           }
+        }
+        if(body.action==="resetData"){
+          if(body.expectedUser!==user.id||body.demo||typeof body.password!=="string"||
+            !body.password||body.password.length>1024||typeof body.organization!=="string")throw Error("DENIED");
+          // Never switch the browser session while checking the current user's password.
+          const check=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+            global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(10000)})}});
+          const verified=await check.auth.signInWithPassword({email:user.email,password:body.password});
+          if(verified.error||verified.data.user?.id!==user.id)
+            return reply({issue:verified.error?.status===429?"authLimit":"authFailed"},401);
+          await check.auth.signOut({scope:"local"});
+          return reply(await db.$client.begin("isolation level serializable",tx=>
+            resetData(tx,user.id,body.organization,body.name,body.scope)));
         }
         if(body.action==="administration"){
           if(body.expectedUser!==user.id||body.demo)throw Error("DENIED");

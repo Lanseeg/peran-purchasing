@@ -3,9 +3,10 @@ import type {Profile} from "./models.ts";
 import Papa from "papaparse";
 import {readReport} from "./xlsx";
 
-import {findHeader,scan} from "./formats.ts";
+import {findHeader,scan,columnExamples} from "./formats.ts";
 import type {Mapping} from "./models.ts";
 let records:unknown[][]=[];
+let sampled=0,examples:string[][]=[];
 export type Preview = {header:number;encoding:string;sheets:string[];count:number;rows:string[][];width:number};
 self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{header:number;map:Mapping[];token:string}})=>{
   try {
@@ -16,7 +17,11 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
       return;
     }
     if("token" in data){
-      self.postMessage({token:data.token,result:scan(records,data.header,data.map)});
+      if(sampled!==data.header){
+        examples=columnExamples(records,data.header,data.map.length);
+        sampled=data.header;
+      }
+      self.postMessage({token:data.token,result:{...scan(records,data.header,data.map),examples}});
       return;
     }
     const {file,sheet}=data;
@@ -53,7 +58,7 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
     const width=rows.reduce((n,r)=>Math.max(n,r.length),0);
     if (rows.length<2 || rows.length>60030 || width>150 || !width) throw Error("size");
     // Send only the header candidates and examples, never the entire workbook.
-    records=rows;
+    records=rows;sampled=0;
     const preview:Preview={header:findHeader(rows),encoding,sheets,count:rows.length,width,rows:rows.slice(0,35).map(row=>
       Array.from({length:width},(_,i)=>row[i] instanceof Date ? row[i].toISOString().slice(0,10) : String(row[i]??"")))};
     self.postMessage(preview);

@@ -26,13 +26,15 @@ export const fields = {
   line:["poste", "bestellposition","ebelp","position","purchasingdocumentitem","purchaseorderitem","postecommande","posicion","poste","ligne","lignecommande","poitem","orderline","lineno"],
   item:["matnr","materialnummer","referencearticle","codigoarticulo","artref","refart","article","codearticle","material","materialnumber","itemcode","sku"],
   vendor:["suppliernumber", "nfournisseur","lifnr","lieferant","proveedor","vendorcode","fournisseur","supplier","vendor","codefournisseur","suppliercode"],
-  label:["txz01","kurztext","descripcion","designation","description","textesuccinct","shorttext","libelle"],
+  infoRecord:["infnr","fia","ficheinfoachat","ficheinfoachats","purchasinginforec","purchasinginforecord","inforecord","inforec"],
+  vendorCombined:[],itemCombined:[],
+  label:["designationarticle","designationdelarticle","itemdescription","materialdescription","txz01","kurztext","descripcion","designation","description","textesuccinct","shorttext","libelle"],
   street:["stras","street","rue","adresse","streetaddress"],postcode:["pstlz","postcode","zipcode","codepostal","postalcode"],
   city:["ort01","ville","city","localite"],country:["land1","pays","country","countrykey"],
   phone:["telf1","telephone","phone","telephone1"],email:["smtpaddr","email","courriel","emailaddress"],
   siren:["siren","nsiren"],siret:["siret","nsiret"],vat:["tva","stceg","vatnumber","vatregistrationnumber","tvaintracommunautaire"],terms:["zterm","paymentterms","conditionsdepaiement"],
   incoterm:["inco1","incoterms","incoterm"],industry:["brsch","industry","branche","secteur"],
-  name:["nomfournisseur", "nomdufournisseur", "vendorname","name1","nom1","nom","name","raisonsociale","suppliername"],
+  name:["nameofvendor","nameofsupplier","nomfournisseur", "nomdufournisseur", "vendorname","name1","nom1","nom","name","raisonsociale","suppliername"],
   site:["werks","werk","centro","division","site","plant"],
   qty:["qtecommandee", "quantitecommande","menge","bestellmenge","cantidad","quantite","qty","quantity","quantitecommandee","orderquantity"],
   unit:["orderunit", "unitedecommande", "bestellmengeneinheit","meins","bestellmengeneinheit","unite","unit","uom","unitedecommande"],
@@ -72,7 +74,7 @@ function contextMap(headers:string[]) {
 export function identify(headers:string[]):Kind|"" {
   const found=contextMap(headers);
   if (found.includes("receipt")) return "receipts";
-  if (found.includes("order") && found.includes("line")) return found.includes("open") && !(found.includes("amount") && found.includes("qty") && found.includes("vendor"))?"book":"orders";
+  if (found.includes("order") && found.includes("line")) return found.includes("open") && !(found.includes("amount") && found.includes("qty") && (found.includes("vendor")||found.includes("name")))?"book":"orders";
   if (found.includes("order") || found.includes("line")) return "";
   if (found.includes("vendor") && !found.includes("item") && found.includes("name")) return "suppliers";
   if (found.includes("item") && !found.includes("vendor")) return "items";
@@ -93,6 +95,28 @@ export function reconcile(headers:string[],profile?:Profile) {
   });
   return {map,added,removed,ambiguous,exact:!!profile&&!ambiguous&&!added.length&&!removed.length};
 }
+export function mapped(map:Mapping[],field:Mapping){
+  return map.includes(field) || (field==="vendor" && map.includes("vendorCombined")) ||
+    (field==="item" && map.includes("itemCombined"));
+}
+// Combined columns are explicitly selected, never inferred from a numeric name.
+export function splitReference(raw:string){
+  const pair=/^(\S+)\s+(.+)$/u.exec(raw.trim());
+  if(!pair||pair[1].length>80||pair[2].length>200)return;
+  return {code:pair[1],name:pair[2]};
+}
 export function duplicates(map:Mapping[]) {
+  if(map.includes("vendorCombined")&&map.includes("name") ||
+     map.includes("itemCombined")&&map.includes("label"))return true;
   return map.some((v,i)=>v!=="" && v!=="ignore" && map.indexOf(v)!==i);
+}
+
+export function suggestMapping(headers:string[],sample:string[][]){
+  const proposed=reconcile(headers).map;
+  const i=proposed.indexOf("name");
+  if(i>=0 && !proposed.includes("vendor") && proposed.includes("order") && proposed.includes("docType")){
+    const values=sample.map(r=>r[i]?.trim()).filter(Boolean);
+    if(values.length>=2 && values.every(v=>/^\d+\s+\S/.test(v)))proposed[i]="vendorCombined";
+  }
+  return proposed;
 }

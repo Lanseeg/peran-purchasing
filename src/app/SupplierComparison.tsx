@@ -14,7 +14,7 @@ import {bubbles,type Mode,type Vendor} from "./bubbles";
 
 use([ScatterChart,GridComponent,TooltipComponent,DataZoomComponent,CanvasRenderer]);
 
-type Props={
+type Props={period?:number;
   organization:string;expectedUser:string;currency:string;erp:boolean;update?:object;
   busy:boolean;jump:(entry:Focus,archived?:boolean)=>void;
 };
@@ -22,7 +22,7 @@ type Props={
 export default function SupplierComparison(props:Props){
   const {t}=useTranslation();
   const {organization,expectedUser,currency,erp,update}=props;
-  const [year,select]=useState<number|null>(null);
+  const year=props.period??null;
   const [mode,view]=useState<Mode>("activity");
   const [result,set]=useState<Comparison>();
   const [retry,reload]=useState(0);
@@ -43,13 +43,10 @@ export default function SupplierComparison(props:Props){
   return <section className="vendor-map">
     <div className="vm-head">
       <strong><ChartScatter size={19}/>{t("bcTitle")}</strong>
-      {!!result?.years.length && <select aria-label={t("annualYear")} disabled={loading}
-        value={year??result.year??""} onChange={e=>select(Number(e.target.value))}>
-        {result.years.map(y=><option key={y}>{y}</option>)}
-      </select>}
+      {result?.year && <strong>{t("annualYear")} · {result.year}</strong>}
     </div>
     {loading?<Loading/>:
-      !result?<button onClick={()=>{select(null);reload(n=>n+1);}}>{t("orgUnavailable")} · {t("refreshData")}</button>:
+      !result?<button onClick={()=>{reload(n=>n+1);}}>{t("orgUnavailable")} · {t("refreshData")}</button>:
       result.gap?<p role="status">{t(erp?"krSourceGap":"krFX")}</p>:
       !result.rows.length?<p role="status">{t("bcEmpty")}</p>:<>
         <div className="source-tabs">

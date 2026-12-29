@@ -1,3 +1,4 @@
+import {mapped} from "../imports/models.ts";
 import {LoaderCircle} from "lucide-react";
 import {Loading} from "./Loading";
 import {useEffect,useState} from "react";
@@ -111,7 +112,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
   const {t}=useTranslation();
   const [bootstrap,seed]=useState(false);
   const [autoClassify,classify]=useState(false);
-  const canClassify=d.profile.map.includes("item") && d.profile.map.includes("materialGroup");
+  const canClassify=mapped(d.profile.map,"item") && d.profile.map.includes("materialGroup");
   const [stamp,date]=useState("");
   const [choices,choose]=useState<Record<string,string>>({});
   const [result,set]=useState<Simulation>();

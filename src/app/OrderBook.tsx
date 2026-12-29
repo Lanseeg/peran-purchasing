@@ -11,13 +11,13 @@ import { ChevronLeft, ChevronRight, Search, CalendarDays, Coins, Tags, PackageCh
 import type { OrderBook as Report, OrderFilter } from "../db/order-book";
 
 type Book=Omit<Report,"rows">&{rows:Report["rows"][number][]};
-export type OrderContext={launch?:number;basis?:'erp'|'budget'|'native';focus?:Focus;withoutItem?:boolean;family?:string;category?:string;sub?:string;currency?:string;label?:string};
+export type OrderContext={year?:number;launch?:number;basis?:'erp'|'budget'|'native';focus?:Focus;withoutItem?:boolean;family?:string;category?:string;sub?:string;currency?:string;label?:string};
 type Props = {context:OrderContext;warn:(value:boolean)=>void;initial:boolean;organization:string;expectedUser:string};
 const empty:OrderFilter = {query:"",year:"",currency:"",status:"all",page:1};
 
 export function OrderBook({context,warn,initial,organization,expectedUser}:Props) {
   const {basis,focus,withoutItem,family,category,sub,label}=context;
-  const start={...empty,currency:context.currency??""};
+  const start={...empty,year:context.year?.toString()??"",currency:context.currency??""};
   const {t,i18n} = useTranslation();
   const tools=useContext(DeskTools);
   const fr = i18n.language==="fr";
@@ -197,6 +197,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
             <b>{r.number} / {String(r.line).padStart(5,"0")}</b> · {fr?r.date.split("-").reverse().join("/"):r.date}
             <span>{r.supplier} · {r.site}</span>
             <span>{r.description || r.name || r.raw || "—"}</span>
+            {r.infoRecord&&<small>{t("field_infoRecord")} · {r.infoRecord}</small>}
             {!r.raw?.trim() && <small>{t("po_missing")}</small>}
             <strong>{decimal(r.qty)} {r.unit} · {converted&&r.convertedAmount!=null?decimal(r.convertedAmount,2)+" "+book.base:decimal(r.amount,2)+" "+r.currency}</strong>
             {converted&&r.currency!==book.base&&<small>{t("poNative")} · {decimal(r.amount,2)} {r.currency}</small>}

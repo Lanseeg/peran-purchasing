@@ -6,7 +6,7 @@ import {useEffect,useState} from "react";
 import {useTranslation} from "react-i18next";
 import {dimensions} from "../imports/models";
 import type {Dimension,breakdown} from "../db/erp-breakdown";
-type Props={inline?:boolean;organization:string;expectedUser:string;update?:object};
+type Props={period?:number;inline?:boolean;organization:string;expectedUser:string;update?:object};
 
 export function ErpReport(props:Props){
   const {t}=useTranslation();
@@ -16,10 +16,11 @@ export function ErpReport(props:Props){
     <summary>{t("erpAnalysis")}</summary>{open&&<Groups {...props}/>}
   </details>;
 }
-function Groups({organization,expectedUser,update}:Props){
+function Groups({inline,period,organization,expectedUser,update}:Props){
   const {t,i18n}=useTranslation();
   const [field,select]=useState<Dimension>("docType");
-  const [year,pick]=useState<number|null>(null);
+  const [localYear,pick]=useState<number|null>(null);
+  const year=inline?period??null:localYear;
   const [query,search]=useState("");
   const [data,set]=useState<Awaited<ReturnType<typeof breakdown>>>();
   const [failed,fail]=useState(false);
@@ -50,9 +51,9 @@ function Groups({organization,expectedUser,update}:Props){
       <select aria-label={t("erpAnalysis")} value={field} onChange={e=>{select(e.target.value as Dimension);search("");more(60);}}>
         {dimensions.map(k=><option key={k} value={k}>{t("field_"+k)}</option>)}
       </select>
-      <select aria-label={t("year")} value={year??""} onChange={e=>pick(e.target.value?+e.target.value:null)}>
+      {!inline&&<select aria-label={t("year")} value={year??""} onChange={e=>pick(e.target.value?+e.target.value:null)}>
         <option value="">{t("all")}</option>{(data?.years??(year?[year]:[])).map(y=><option key={y}>{y}</option>)}
-      </select>
+      </select>}
       <input type="search" aria-label={t("search")} placeholder={t("search")} value={query} onChange={e=>{search(e.target.value);more(60);}}/>
     </div>
     <details className="pp-erp-guide"><summary>{t("lexTitle")}</summary><ErpGlossary/></details>
