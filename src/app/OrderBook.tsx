@@ -1,3 +1,4 @@
+import {Fragment} from "react";
 import {Loading} from "./Loading";
 import {DeskTools} from "./DeskTools";
 import {useContext} from "react";
@@ -201,6 +202,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
             <b>{r.number} / {String(r.line).padStart(5,"0")}</b> · {fr?r.date.split("-").reverse().join("/"):r.date}
             <span>{r.supplier} · {r.site}</span>
             <span>{r.description || r.name || r.raw || "—"}</span>
+            {r.projectNo&&<small>{t("field_projectNo")} · {r.projectNo}</small>}
             {r.infoRecord&&<small>{t("field_infoRecord")} · {r.infoRecord}</small>}
             {!r.raw?.trim() && <small>{t("po_missing")}</small>}
             <strong>{decimal(r.qty)} {r.unit} · {converted&&r.convertedAmount!=null?decimal(r.convertedAmount,2)+" "+book.base:decimal(r.amount,2)+" "+r.currency}</strong>
@@ -225,6 +227,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
             <dt>{t("poMapped")}</dt><dd>{r.code ? r.code+" · "+r.name : t("po_unlinked")}</dd>
             <dt>{t("poPrice")}</dt><dd>{r.price ? decimal(r.price)+" "+r.currency+" / "+r.per+" "+r.uom : "—"}</dd>
             {r.erpOpen!==null && <><dt>{t("batch_book")} · {r.erpDate}</dt><dd>{decimal(r.erpOpen)} {r.unit}</dd></>}
+            {(["acceptedOn","statisticalOn","deliveredOn"] as const).map(field=>r[field]&&<Fragment key={field}><dt>{t("field_"+field)}</dt><dd>{fr?r[field].split("-").reverse().join("/"):r[field]}</dd></Fragment>)}
             {r.due && <><dt>{t("poDue")}</dt><dd>{fr?r.due.split("-").reverse().join("/"):r.due}</dd></>}
             {r.reason && <><dt>{t("ppv_unknown")}</dt><dd>{t("ppv_"+r.reason)}</dd></>}
             {r.reference && r.variance && <>

@@ -45,11 +45,18 @@ export const fields = {
   position:["zeile","materialbelegposition","postereception","receiptline","materialdocumentitem"],
   year:["mjahr","materialbelegjahr","exercice","materialdocumentyear","annee","year"],
   open:["stilltobedeliveredqty","stilltobedeliveredqtyunit","offenemenge","restealivrerqte","restealivrer","openquantity","openqty"],
+  receivedQty:["qterecue","quantiterecue","receivedquantity","quantityreceived","qtyreceived"],
+  deliveredOn:["datelivreelle","datelivraisonreelle","datedelivraisonreelle","actualdeliverydate"],
+  acceptedOn:["datelivacceptee","datelivraisonacceptee","datedelivraisonacceptee","confirmeddeliverydate","accepteddeliverydate"],
+  statisticalOn:["slfdt","datelivstat","datelivstatistique","datelivraisonstatistique","datedelivraisonstatistique","statisticsrelevantdeliverydate","statisticaldeliverydate"],
+  projectNo:["numaffaire","naffaire","numeroaffaire","numerodaffaire","projectnumber","jobnumber"],
   due:["datelivprev","datedelivraison", "eindt", "lieferdatum","echeance","datedelivraison","deliverydate"],
+  unitPrice:["puht","prixunitaireht","prixunitairehorstaxe","prixunitairehorstaxes","unitpriceexclvat"],
+  discount:["remisepct","remisepourcent","discountpct","discountpercent"],
   price:["netpr","nettopreis","prixnet","netprice"],
   per:["peinh","preiseinheit","par","priceunit"],
 } as const;
-export const dimensions = ["docType","docCategory","purchOrg","buyerGroup","company","site","storage","costCenter","materialGroup","groupName","itemCategory","account","complete","deleted","returned","agreement","incoterm","terms","creator","currency","unit","vendor","item"] as const;
+export const dimensions = ["projectNo","docType","docCategory","purchOrg","buyerGroup","company","site","storage","costCenter","materialGroup","groupName","itemCategory","account","complete","deleted","returned","agreement","incoterm","terms","creator","currency","unit","vendor","item"] as const;
 export type Field = keyof typeof fields;
 export const required = {
   orders:["order","line"], book:["order","line","open"], suppliers:["vendor"],
@@ -107,6 +114,7 @@ export function splitReference(raw:string){
   return {code:pair[1],name:pair[2]};
 }
 export function duplicates(map:Mapping[]) {
+  if(map.includes("unitPrice")&&(map.includes("price")||map.includes("per")))return true;
   if(map.includes("vendorCombined")&&map.includes("name") ||
      map.includes("itemCombined")&&map.includes("label"))return true;
   return map.some((v,i)=>v!=="" && v!=="ignore" && map.indexOf(v)!==i);

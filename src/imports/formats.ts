@@ -2,7 +2,7 @@ import {suggest,identify,type Mapping} from "./models.ts";
 
 export type DecimalMark="comma"|"dot";
 export type Calendar="dmy"|"mdy";
-export type Layout={currency?:string;decimal:DecimalMark|"";calendar:Calendar|""};
+export type Layout={statuses?:{value:string;deleted:boolean}[];currency?:string;decimal:DecimalMark|"";calendar:Calendar|""};
 export function numberText(value:unknown,mark:DecimalMark):string|null {
   if(typeof value==="number") return Number.isFinite(value)?String(value):null;
   let s=String(value).trim().replace(/[\u00a0\u202f]/g," ");
@@ -41,8 +41,8 @@ function group(){
 }
 export function scan(rows:unknown[][],header:number,map:Mapping[]) {
   const numbers=group(),dates=group();
-  const relevant=map.flatMap((k,i)=>["amount","qty","open","price","per","rate","eur","invoiceQty","invoiceValue","openValue","date","due"].includes(k)?
-    [{i,date:k==="date"||k==="due"}]:[]);
+  const relevant=map.flatMap((k,i)=>["amount","qty","receivedQty","open","unitPrice","discount","price","per","rate","eur","invoiceQty","invoiceValue","openValue","date","due","acceptedOn","statisticalOn","deliveredOn"].includes(k)?
+    [{i,date:["date","due","acceptedOn","statisticalOn","deliveredOn"].includes(k)}]:[]);
   for(let n=header;n<rows.length;n++) for(const {i,date} of relevant){
     const value=rows[n][i];
     if(value==null || !String(value).trim()) continue;

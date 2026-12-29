@@ -44,11 +44,11 @@ export function prepare(input:InputRow[],p:Profile){
       let text=String(raw).trim();
       if(!text) continue;
       if(text.length>500 || /[\x00-\x1f]/.test(text)){issues.push({n,reason:"invalid",field});continue;}
-      if(["date","due"].includes(field)){
+      if(["date","due","acceptedOn","statisticalOn","deliveredOn"].includes(field)){
         const a=dateText(text,"dmy"),b=dateText(text,"mdy");
         text=(p.formats.calendar==="mdy"?b:p.formats.calendar==="dmy"||a===b?a:null)??"";
       }
-      if(["qty","open","amount","price","per","rate","eur","invoiceQty","invoiceValue","openValue"].includes(field)){
+      if(["qty","receivedQty","open","amount","unitPrice","discount","price","per","rate","eur","invoiceQty","invoiceValue","openValue"].includes(field)){
         const a=numberText(raw,"comma"),b=numberText(raw,"dot");
         text=(p.formats.decimal==="dot"?b:p.formats.decimal==="comma"||a===b?a:null)??"";
         if(!/^[+-]?\d{1,18}(?:\.\d{1,6})?$/.test(text)) text="";
@@ -88,7 +88,22 @@ export function prepare(input:InputRow[],p:Profile){
     for(const field of needed[p.kind]) if(!v[field]) issues.push({n,reason:"missing",field});
     if(p.kind==="orders"){
       if(p.site==="*" && (!v.site||v.site==="*"||v.site.length>60))issues.push({n,reason:"missing",field:"site"});
-      if(v.deleted&&p.headers?.[p.map.indexOf("deleted")]?.trim().toUpperCase()==="STATUT"){
+      if(v.discount&&(Number(v.discount)<0||Number(v.discount)>100))issues.push({n,reason:"invalid",field:"discount"});
+      if(v.unitPrice&&!v.price){
+        // Millionths for source values, eight fractional digits for the stored net price.
+        const micro=(s:string)=>{const [a,b=""]=s.replace(/^-/,"").split(".");return BigInt(a+b.padEnd(6,"0"));};
+        const net=(micro(v.unitPrice)*(BigInt(100000000)-micro(v.discount??"0"))+BigInt(500000))/BigInt(1000000);
+        const digits=net.toString().padStart(9,"0");
+        v.price=(v.unitPrice.startsWith("-")&&net!==BigInt(0)?"-":"")+(digits.slice(0,-8)+"."+digits.slice(-8)).replace(/0+$/,"").replace(/\.$/,"");
+        v.per="1";
+      }
+      if(v.receivedQty&&Number(v.receivedQty)<0)issues.push({n,reason:"invalid",field:"receivedQty"});
+      if(v.deleted&&p.formats.statuses?.length){
+        const flag=p.formats.statuses.find(s=>s.value.toUpperCase()===v.deleted!.toUpperCase());
+        if(!flag)issues.push({n,reason:"invalid",field:"deleted"});
+        else if(flag.deleted)v.deleted="X";
+        else delete v.deleted;
+      }else if(v.deleted&&p.headers?.[p.map.indexOf("deleted")]?.trim().toUpperCase()==="STATUT"){
         const status=v.deleted.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
         if(["SOLDEE","PARTIELLE","EN COURS"].includes(status))delete v.deleted;
         else if(status==="ANNULEE")v.deleted="X";

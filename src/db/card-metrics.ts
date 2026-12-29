@@ -69,17 +69,21 @@ export async function supplierMetrics(tx:TransactionSql,org:string,code?:string,
       select l.id,l.quantity,l.order_unit,l.erp_fields f ${base}
         and l.quantity>0 and l.net_amount>=0 and coalesce(l.erp_fields->>'returned','')<>'X'
     ), dated as (
-      select x.*,coalesce(p.due,(f->>'due')::date) due,coalesce(p.remaining,(f->>'open')::numeric) remaining
+      select x.*,coalesce((f->>'statisticalOn')::date,(f->>'acceptedOn')::date,p.due,(f->>'due')::date) due,coalesce(p.remaining,(f->>'open')::numeric) remaining
       from lines x left join peran.open_positions p on p.organization_id=${org} and p.line_id=x.id
     ), receipts as (
-      select x.id,x.due,x.quantity,x.remaining,sum(g.quantity) received,
-        sum(g.quantity) filter(where g.posted_on<=x.due) by_due,
+      select x.id,x.due,x.quantity,x.remaining,
+        case when count(g.line_id)>0 then sum(g.quantity) else (x.f->>'receivedQty')::numeric end received,
+        case when count(g.line_id)>0 then coalesce(sum(g.quantity) filter(where g.posted_on<=x.due),0)
+          when x.f->>'deliveredOn' is not null then
+            case when (x.f->>'deliveredOn')::date<=x.due then (x.f->>'receivedQty')::numeric else 0 end
+        end by_due,
         bool_or(g.unit<>x.order_unit) mismatch from dated x
       left join peran.goods_receipts g on g.organization_id=${org} and g.line_id=x.id
-      where x.due is not null group by x.id,x.due,x.quantity,x.remaining
+      where x.due is not null group by x.id,x.due,x.quantity,x.remaining,x.f
     ), measured as (
       select *,coalesce(remaining,quantity-received)>0 outstanding,
-        received>=quantity and coalesce(remaining,0)=0 delivered from receipts where mismatch is not true
+        by_due is not null and received>=quantity and coalesce(remaining,0)=0 delivered from receipts where mismatch is not true
     )
     select count(*) filter(where outstanding)::int as open,
       count(*) filter(where outstanding and due<current_date)::int late,

@@ -26,7 +26,12 @@ self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{h
         const code=String(records[i][siteIndex]??"").trim().toUpperCase();
         if(code)counts.set(code,(counts.get(code)??0)+1);
       }
-      self.postMessage({token:data.token,result:{...scan(records,data.header,data.map),examples,siteCounts:[...counts]}});
+      const statusIndex=data.map.indexOf("deleted"),statuses=new Set<string>();
+      if(statusIndex>=0)for(let i=data.header;i<records.length&&statuses.size<=100;i++){
+        const value=String(records[i][statusIndex]??"").trim().toUpperCase();
+        if(value)statuses.add(value);
+      }
+      self.postMessage({token:data.token,result:{...scan(records,data.header,data.map),examples,statuses:[...statuses],siteCounts:[...counts]}});
       return;
     }
     const {file,sheet}=data;

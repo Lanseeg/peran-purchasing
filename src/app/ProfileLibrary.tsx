@@ -109,7 +109,7 @@ export function ProfileLibrary(props:Props){
           const old=heads.find(h=>key(h)===key(p));
           const same=old && !old.archived && old.header===p.header && p.itemScope===old.itemScope &&
             p.vendorScope===old.vendorScope && p.formats.calendar===old.formats.calendar &&
-            p.formats.currency===old.formats.currency && p.formats.decimal===old.formats.decimal && p.headers.length===old.headers.length &&
+            JSON.stringify(p.formats.statuses?.map(r=>[r.value,r.deleted]))===JSON.stringify(old.formats.statuses?.map(r=>[r.value,r.deleted])) && p.formats.currency===old.formats.currency && p.formats.decimal===old.formats.decimal && p.headers.length===old.headers.length &&
             p.headers.every((h,i)=>h.trim()===old.headers[i] && p.map[i]===old.map[i]);
           if(!same && !await request({action:"save",profile:p}))return false;
           stage(d);return true;

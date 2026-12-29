@@ -17,6 +17,10 @@ function validate(p:Profile):Profile {
     !Array.isArray(p.headers) || !Array.isArray(p.map) || p.map.length!==p.headers.length ||
     p.headers.length>150 || p.map.some(k=>typeof k!=="string" || (k!=="ignore" && !Object.hasOwn(fields,k))) ||
     !p.formats || !["","comma","dot"].includes(p.formats.decimal) || !["","dmy","mdy"].includes(p.formats.calendar)) invalid();
+  const statuses=p.formats.statuses;
+  if(statuses!==undefined&&(!Array.isArray(statuses)||!statuses.length||statuses.length>100||p.kind!=="orders"||!p.map.includes("deleted")||
+    statuses.some(s=>!s||typeof s.deleted!=="boolean"||label(s.value,500)!==s.value)||
+    new Set(statuses.map(s=>s.value.toUpperCase())).size!==statuses.length))invalid();
   const currency=p.formats.currency;
   if(currency!==undefined&&(typeof currency!=="string"||!/^[A-Z]{3}$/.test(currency)||p.kind!=="orders"||p.map.includes("currency")))invalid();
   const headers=p.headers.map(h=>label(h,256));
@@ -27,7 +31,7 @@ function validate(p:Profile):Profile {
   }
   return {site:label(p.site,60).toUpperCase(),source:label(p.source,80).toUpperCase(),
     variant:label(p.variant,80),kind:p.kind,header:p.header,headers,map:p.map,
-    formats:{...(currency?{currency}:{}),decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
+    formats:{...(statuses?{statuses:statuses.map(({value,deleted})=>({value,deleted}))}:{}),...(currency?{currency}:{}),decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
     itemScope:scope("item",p.itemScope),vendorScope:scope("vendor",p.vendorScope)};
 }
 

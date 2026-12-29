@@ -17,7 +17,7 @@ export type OrderFilter = {
 type Line = {
   convertedAmount:string|null;
   department:string;id:string;source:string;number:string;line:number;date:string;supplier:string;vendor:string;
-  archived:boolean|null;site:string;infoRecord:string|null;raw:string|null;description:string|null;code:string|null;name:string|null;
+  archived:boolean|null;site:string;projectNo:string|null;acceptedOn:string|null;statisticalOn:string|null;deliveredOn:string|null;infoRecord:string|null;raw:string|null;description:string|null;code:string|null;name:string|null;
   qty:string;unit:string;amount:string;currency:string;price:string|null;per:number|null;uom:string|null;
   state:ReceiptState;remaining:string|null;excess:string|null;
   reason:string|null;revision:number|null;impact:string|null;percent:string|null;
@@ -77,7 +77,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
     ${fixtures}
     -- One aggregate per line, even with multiple receipts and reversals.
     cross join lateral (
-      select coalesce(sum(g.quantity) filter (where g.unit=l.order_unit),0) as received,
+      select case when count(*)=0 then coalesce((l.erp_fields->>'receivedQty')::numeric,0) else coalesce(sum(g.quantity) filter (where g.unit=l.order_unit),0) end as received,
         bool_or(g.unit<>l.order_unit) as mismatch
       from peran.goods_receipts g
       where g.organization_id=l.organization_id and g.source_key=l.source_key and g.line_id=l.id
@@ -239,10 +239,10 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
     select a.*,case when a.simulated is null then coalesce((select json_agg(r order by r.unit) from (
       select sum(g.quantity)::text qty,g.unit from peran.goods_receipts g
       where g.organization_id=${org} and g.line_id=a.id and g.source_key=a.source group by g.unit
-    ) r),'[]'::json )
+    ) r),case when a.snapshot_qty is not null then json_build_array(json_build_object('qty',a.snapshot_qty,'unit',a.unit)) else '[]'::json end)
       when a.simulated::numeric=0 then '[]'::json
       else json_build_array(json_build_object('qty',a.simulated,'unit',a.unit)) end as receipts from (
-      select receipt.state,sim.simulated::text,to_char(coalesce(sim.due,pos.due),'YYYY-MM-DD') as due,
+      select receipt.state,sim.simulated::text,to_char(coalesce(sim.due,pos.due,(l.erp_fields->>'due')::date),'YYYY-MM-DD') as due,
         pos.remaining::text as "erpOpen",to_char(pos.observed_at,'YYYY-MM-DD') as "erpDate",
         flags.late,basis.ref::text as reference,flags.variance::text,check_price.reason,
         case when sim.reference is null then term.version end revision,
@@ -251,6 +251,8 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
         case when receipt.state<>'review' then greatest(net.received-l.quantity,0)::text end excess,
         coalesce(l.department_code,'') department,l.id,o.source_key as source,o.order_number as number,l.line_no as line,
         to_char(o.ordered_on,'YYYY-MM-DD') as date,s.code as vendor,s.name as supplier,
+        l.erp_fields->>'receivedQty' snapshot_qty,l.erp_fields->>'deliveredOn' "deliveredOn",
+        l.erp_fields->>'projectNo' "projectNo",l.erp_fields->>'acceptedOn' "acceptedOn",l.erp_fields->>'statisticalOn' "statisticalOn",
         p.code as site,l.erp_fields->>'infoRecord' as "infoRecord",l.source_item as raw,l.description,i.code,i.name,i.archived,
         round(${convertedAmount},2)::text as "convertedAmount",
         l.quantity::text qty,l.order_unit as unit,l.net_amount::text amount,o.currency,
