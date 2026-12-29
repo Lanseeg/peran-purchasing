@@ -1,4 +1,5 @@
 import {WindowTrail} from "./WindowTrail";
+import {useBranchColors} from "./useBranchColors";
 import {useMemo} from "react";
 import {categorySeries} from "./order-history";
 import {readAnalysis,rememberAnalysis} from "./spend-preference";
@@ -66,6 +67,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const demo = false;
   const {plants=[],plant:siteFilter="",period,trail,target:entry}=useContext(DeskTools);
   const pending=!focus && entry==="none";
+  const {inherited:branchColors}=useBranchColors(organization,expectedUser,nodes);
   const preference="peran.spend.analysis.v1."+expectedUser+"."+organization;
   const [initial]=useState(()=>focus||pending||!expectedUser?"home":readAnalysis(preference));
   const amountPosition=useRef(0),ordersPosition=useRef(0),linesPosition=useRef(0);
@@ -188,9 +190,9 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     return series.map(({id,values},i)=>{
       const node=index.get(id),parent=index.get(node?.parent??"");
       const label=node&&duplicates.has(node.name)&&parent?parent.name+" · "+node.name:node?.name??missing;
-      return {id,label,values,color:colors[i]??"hsl("+Math.round(i*137.508%360)+",62%,61%)"};
+      return {id,label,values,color:branchColors.get(id)??colors[i]??"hsl("+Math.round(i*137.508%360)+",62%,61%)"};
     });
-  },[splitTime,timeline,loaded,selected,nodes,missing]);
+  },[splitTime,timeline,loaded,selected,nodes,missing,branchColors]);
   if ((!period||!plants.length) && !chosen && tab==="home" && !focus && !branch && !steps.length && !loading && !failed && report && !report.totals.length)
     return <section className="empty-spend">
       <UploadCloud size={30}/><strong role="status">{t("emptySpend")}</strong>
@@ -372,7 +374,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           if(!report||demo||!row.code||row.id==="none"||(report.kind!=="item"&&report.kind!=="supplier"))return null;
           return shortcut({kind:report.kind,code:row.code},report.linked.find(l=>l.code===row.code)?.archived);
         }
-        const plotted=parts.map((r,index)=>({index,
+        const plotted=parts.map((r,index)=>({index,color:report.kind==="category"||report.kind==="sub"?branchColors.get(r.id):undefined,
           groupId:focus?undefined:loaded.group,childGroupId:focus?undefined:report.kind+":"+r.id,value:Number(r.amount),label:rowLabel(r),
           share:denom>0&&Number(r.amount)>=0?ratio(r.amount):undefined}));
         const format=(v:number)=>amount(String(v),total.currency);
@@ -423,7 +425,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             {parts.map((r,i)=>{
               const label = rowLabel(r);
               return <div key={r.id}>
-                <i style={{background:colors[i%colors.length]}}/>
+                <i style={{background:plotted[i].color??colors[i%colors.length]}}/>
                 <button disabled={busy || (r.id==="none" && report.kind==="supplier")}
                   onClick={()=>visit(i)}>{label}</button>
                 {rowShortcut(i)}

@@ -9,7 +9,7 @@ import {DeskTools} from "./DeskTools";
 import {SpendDetails} from "./SpendDetails";
 import {Loading} from "./Loading";
 
-export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Segment[];expanded?:boolean}){
+export function FamilySpend({node,nodes,expanded=false,treeSource}:{treeSource?:string;node?:Segment;nodes:Segment[];expanded?:boolean}){
   const {period,plant,organization,expectedUser,currency,update,analyse,jump,refreshWorkspace}=useContext(DeskTools);
   const {animations}=useContext(Display);
   const reduced=useReducedMotion();
@@ -18,7 +18,7 @@ export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Seg
   const [error,fail]=useState(false);
   const [retry,reload]=useState(0);
   const [unit,choose]=useState("");
-  const slice:Slice={year:period,plant,basis:currency==="EUR"?"erp":"budget",summaryOnly:true,...(node?{[node.level]:node.id}:{})};
+  const slice:Slice={year:period,plant,basis:currency==="EUR"?"erp":"budget",summaryOnly:true,...(treeSource!==undefined?{treeSummary:true,treeSource}:{}),...(node?{[node.level]:node.id}:{})};
   const body=JSON.stringify({action:"purchasing",organization,expectedUser,currency,slice});
   useEffect(()=>{
     const request=new AbortController();
@@ -39,7 +39,7 @@ export function FamilySpend({node,nodes,expanded=false}:{node?:Segment;nodes:Seg
       {!selected && <b>{format("0",currency)}</b>}
       {result.map(r=><b key={r.currency}>{format(r.amount,r.currency)}</b>)}
     </span>
-    {selected && !expanded && <button className="segment-edit" title={t("analyseLines")} aria-label={t("analyseLines")} onClick={()=>analyse(node)}>
+    {selected && treeSource===undefined && !expanded && <button className="segment-edit" title={t("analyseLines")} aria-label={t("analyseLines")} onClick={()=>analyse(node)}>
       <ChartNoAxesCombined size={17}/>
     </button>}
     {selected?.fallback && <small className="family-note">{t("rateGap")}</small>}

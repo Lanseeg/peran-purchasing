@@ -49,6 +49,8 @@ function readPositions(): Positions {
 }
 
 type Drag = {
+  element?:HTMLElement;
+  preview?:Rect;
   pointer: number;
   key: WindowId;
   action: Gesture;
@@ -86,6 +88,7 @@ export function useDesktop(active: boolean) {
     const element = main.current;
     if (!element) return;
     const observer = new ResizeObserver(() => {
+      if(drag.current?.element)drag.current.element.style.translate="";
       drag.current = null;
       setArea({ width: element.clientWidth, height: element.clientHeight });
     });
@@ -153,6 +156,7 @@ export function useDesktop(active: boolean) {
             return;
           e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = {
+            element:key==="families"&&action==="move"?e.currentTarget.closest("article")??undefined:undefined,
             pointer: e.pointerId,
             key,
             action,
@@ -165,18 +169,22 @@ export function useDesktop(active: boolean) {
           const start = drag.current;
           if (!start || start.pointer !== e.pointerId || start.key !== key)
             return;
-          apply(
-            change(
-              start.rect,
-              area,
-              start.action,
-              e.clientX - start.x,
-              e.clientY - start.y,
-            ),
-          );
+          const next=change(start.rect,area,start.action,e.clientX-start.x,e.clientY-start.y);
+          // Keep the entire tree out of the pointer-move render loop.
+          if(start.element){
+            start.preview=next;
+            start.element.style.translate=(next.left-start.rect.left)+"px "+(next.top-start.rect.top)+"px";
+          }else apply(next);
         },
         onLostPointerCapture(e: PointerEvent<HTMLElement>) {
-          if (drag.current?.pointer === e.pointerId) drag.current = null;
+          const start=drag.current;
+          if(!start||start.pointer!==e.pointerId||start.key!==key)return;
+          drag.current=null;
+          if(start.element&&start.preview){
+            const {left,top}=start.preview;
+            Object.assign(start.element.style,{translate:"",left:left+"px",top:top+"px"});
+            apply(start.preview);
+          }
         },
         onKeyDown(e: KeyboardEvent<HTMLElement>) {
           if (!floating || maximized || e.target !== e.currentTarget) return;
