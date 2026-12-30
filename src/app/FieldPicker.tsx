@@ -3,7 +3,7 @@ import {motion,useReducedMotion} from "framer-motion";
 import {useContext} from "react";
 import {Display} from "./Personal";
 import {useId,useLayoutEffect,useRef,useState} from "react";
-import {useTranslation} from "react-i18next";
+import {useImportTranslation} from "./useImportTranslation";
 import {Check,ClipboardList,Euro,Info,Layers,Package,Search,Truck,Users,X} from "lucide-react";
 import {fieldGroup,fieldGroups} from "../imports/field-groups";
 import {duplicates,fields,type Field,type Mapping} from "../imports/models";
@@ -14,7 +14,7 @@ const normalize=(s:string)=>s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/
 
 type Props={requiredFields:Mapping[];index:number;headers:string[];map:Mapping[];examples:string[];initial:Mapping;statusMode?:boolean;statusRules?:StatusRule[];orders?:boolean;choose:(value?:Mapping,rules?:StatusRule[])=>void};
 export function FieldPicker({requiredFields,index,headers,map,examples,initial,choose,statusMode,statusRules,orders}:Props){
-  const {t}=useTranslation();
+  const {t}=useImportTranslation();
   const id=useId();
   const dialog=useRef<HTMLDialogElement>(null);
   const reduced=useReducedMotion();
@@ -65,12 +65,24 @@ export function FieldPicker({requiredFields,index,headers,map,examples,initial,c
       </header>
       {!!examples.length&&<small className="field-examples">{examples.slice(0,3).map(v=>v.slice(0,60)).join(" · ")}</small>}
       {editingFlags?<div className="status-menu">
-        <strong>{t("field_deleted")}</strong><small>{t("flagGuide")}</small>
+        <strong>{t("field_deleted")}</strong><small>{t(map.includes("receivedQty")||map.includes("open")?"flagQuantities":"flagGuide")}</small>
         <div className="field-results">
-          {rules.map((r,i)=><button type="button" className="field-choice" key={r.value} data-active={r.deleted} aria-pressed={r.deleted}
-            onClick={()=>setRules(rules.map((v,j)=>i===j?{...v,deleted:!v.deleted}:v))}>
-            <span>{r.value}</span><small>{t(r.deleted?"flagExclude":"flagKeep")}</small>{r.deleted&&<Check size={16}/>}
-          </button>)}
+          {rules.map((r,i)=><label className="receipt-rule" key={r.value}>
+            <span>{r.value}</span>
+            <select name={"status-"+i} value={r.deleted?"deleted":r.receipt??""}
+              onChange={e=>{
+                const choice=e.target.value;
+                setRules(rules.map((v,j)=>i===j?{value:v.value,deleted:choice==="deleted",
+                  receipt:choice==="full"||choice==="none"?choice:undefined}:v));
+              }}>
+              <option value="">{t("flagKeep")}</option>
+              {!map.includes("receivedQty")&&!map.includes("open")&&<>
+                <option value="full">{t("flagFull")}</option>
+                <option value="none">{t("flagNone")}</option>
+              </>}
+              <option value="deleted">{t("flagExclude")}</option>
+            </select>
+          </label>)}
         </div>
         <footer><button type="button" onClick={()=>editFlags(false)}>← {t("fieldGroups")}</button>
           <button type="button" disabled={!rules.length||rules.length>100} onClick={()=>finish("deleted")}>{t("saveEntry")}</button></footer>

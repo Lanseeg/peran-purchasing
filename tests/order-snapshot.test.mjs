@@ -28,3 +28,23 @@ test("Saved cancellation mappings override suggestions, unknown codes require re
   values[11]="unknown";
   assert.ok(run(values,flags).issues.some(i=>i.field==="deleted"));
 });
+
+test("Single-line BC maps statuses and keeps invoice and receipt separate",()=>{
+  const h="N° BC;Date BC;Code Fournisseur;Montant HT (Devise);Statut;Devise;Qté;Unité;Équiv. HT (EUR)".split(";");
+  const rows=["Facturée","Reçue - non facturée","Commandée","Annulée"].map((state,i)=>["BC-"+i,"2026-03-01","F1","430",state,"PLN","5","U","100"]);
+  const statuses=statusChoices(rows.map(r=>r[4]));
+  statuses[2].receipt="none";
+  const profile={...p,site:"PL-01",headers:h,map:suggestMapping(h,[]),formats:{decimal:"dot",calendar:"",statuses}};
+  const input=extract([h,...rows],profile);
+  const result=prepare(input,profile);
+  assert.deepEqual(result.issues,[]);
+  assert.deepEqual(result.entries.map(e=>e.v.receivedQty),[undefined,"5","0",undefined]);
+  assert.equal(result.entries[3].v.deleted,"X");
+  assert.equal(result.entries[0].v.line,"1");
+  assert.equal(result.entries[0].v.eur,"100");
+  assert.equal(result.entries[1].v.deliveredOn,undefined);
+  assert.ok(prepare([...input,{...input[0],n:6}],profile).issues.some(i=>i.reason==="conflict"));
+  const rules=[{value:"RECEIVED",deleted:false,receipt:"full"}];
+  const partial=[...row];partial[11]="RECEIVED";
+  assert.equal(run(partial,rules).entries[0].v.receivedQty,"7.5");
+});

@@ -8,5 +8,6 @@ void i18n.init({
   lng: "fr",
   fallbackLng: "fr",
   initImmediate: false,
+  react: { bindI18nStore: "added" },
   interpolation: { escapeValue: false },
 });

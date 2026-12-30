@@ -1,5 +1,4 @@
 import {normalizeSite,type ImportSite} from "../imports/site.ts";
-import {mapped} from "../imports/models.ts";
 import {groupRouting} from "../imports/group-routing.ts";
 import {createHash,randomUUID} from "node:crypto";
 import type {TransactionSql} from "postgres";
@@ -145,7 +144,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const multi=p.kind==="orders" && p.site==="*";
   const bootstrap=p.kind==="orders" && input.bootstrap===true;
   const autoClassify=input.autoClassify===true;
-  if(autoClassify && (p.kind!=="orders" || !mapped(p.map,"item") || !p.map.includes("materialGroup"))) invalid("layout");
+  if(autoClassify && (p.kind!=="orders" || !p.map.includes("materialGroup"))) invalid("layout");
   const plants=await tx`select id,code,archived from peran.sites where organization_id=${org}`;
   const sites=new Map(plants.map(s=>[s.code,s.id]));
   const retired=new Set(plants.filter(s=>s.archived).map(s=>s.code));
@@ -369,6 +368,17 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
       }
     }
     const extras:Record<string,string>={...line?.erp_fields};
+    // Clear only receipts inferred from a previous status, never an explicit ERP quantity.
+    if(p.map.includes("receivedQty"))delete extras.receiptFromStatus;
+    else if(p.map.includes("deleted")){
+      if(v.receivedQty!==undefined&&(!extras.receivedQty||extras.receiptFromStatus)){
+        extras.receivedQty=v.receivedQty;
+        extras.receiptFromStatus="X";
+      }else if(v.receivedQty===undefined&&extras.receiptFromStatus){
+        delete extras.receivedQty;
+        delete extras.receiptFromStatus;
+      }
+    }
     const stored=["receivedQty","deliveredOn","acceptedOn","statisticalOn","projectNo","unitPrice","discount","infoRecord","siren","siret","vat","street","city","country","postcode","docType","docCategory","purchOrg","buyerGroup","planner","company","storage","materialGroup","groupName","itemCategory","account","costCenter","rate","eur","due","open","openValue","invoiceQty","invoiceValue","complete","deleted","returned","agreement","incoterm","terms","creator"] as const;
     for(const k of stored)if(p.map.includes(k)){
       if(v[k])extras[k]=v[k]!;else delete extras[k];

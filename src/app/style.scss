@@ -1946,6 +1946,9 @@ dialog.erp-dialog {
   .map-row {overflow:hidden;}
   .pick-map .status-choice {grid-column:1/-1;order:3;justify-content:start;}
   .status-menu {display:grid;gap:12px;}
+  .status-menu .field-results {grid-template-columns:1fr;}
+  .status-menu .receipt-rule {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;padding:8px;border-bottom:1px solid var(--border);}
+  .receipt-rule select {max-width:100%;padding:8px;border-radius:8px;background:var(--bg);color:inherit;}
   .status-menu .field-choice {display:flex;justify-content:space-between;border-color:var(--border);flex-wrap:wrap;}
 }
 

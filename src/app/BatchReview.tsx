@@ -117,7 +117,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
   const {t}=useTranslation();
   const [bootstrap,seed]=useState(false);
   const [autoClassify,classify]=useState(false);
-  const canClassify=mapped(d.profile.map,"item") && d.profile.map.includes("materialGroup");
+  const canClassify=d.profile.map.includes("materialGroup");
   const [stamp,date]=useState("");
   const [choices,choose]=useState<Record<string,string>>({});
   const [result,set]=useState<Simulation>();
@@ -157,7 +157,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     {id && !d.issues.length && <>
       {d.profile.kind==="orders" && <>
         <label className="seed-label"><input type="checkbox" className="sap-seed" disabled={busy} checked={bootstrap}
-          onChange={e=>{seed(e.target.checked);set(undefined);dirty(true);accept(false);}}/>{t("sapCreate")}</label>
+          onChange={e=>{seed(e.target.checked);set(undefined);dirty(true);accept(false);}}/>{t(mapped(d.profile.map,"item")?"sapCreate":"seedVendors")}</label>
         <label className="seed-label"><input type="checkbox" className="sap-seed" disabled={busy||!canClassify}
           checked={autoClassify} onChange={e=>{classify(e.target.checked);set(undefined);dirty(true);accept(false);}}/>
           {t("sapAutoClassify")}</label>

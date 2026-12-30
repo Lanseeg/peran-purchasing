@@ -1,5 +1,5 @@
 import {normalizeYear,dateText,numberText} from "./formats.ts";
-import {primaveraColumns,splitReference,reconcile,type Field,type Profile} from "./models.ts";
+import {singleBC,primaveraColumns,splitReference,reconcile,type Field,type Profile} from "./models.ts";
 
 export type InputRow={n:number;primaSeries?:[string,string];values:Partial<Record<Field,string|number>>};
 export function extract(rows:unknown[][],p:Profile) {
@@ -37,6 +37,7 @@ export function prepare(input:InputRow[],p:Profile){
   if(!Array.isArray(input)||!input.length||input.length>60000) throw Error("size");
   const issues:Issue[]=[],duplicates:number[]=[],groups=new Map<string,Entry[]>();
   let last=p.header;
+  const single=p.kind==="orders"&&p.headers&&singleBC(p.headers)&&!p.map.includes("line");
   const pt=p.kind==="orders"&&p.headers&&primaveraColumns(p.headers);
   for(const {n,values,primaSeries} of input){
     if(!Number.isInteger(n)||n<=last||n>60030||!values) throw Error("layout");
@@ -97,6 +98,7 @@ export function prepare(input:InputRow[],p:Profile){
          !primaSeries.every(s=>typeof s==="string"&&s.trim()&&s.length<=80&&!/[\x00-\x1f]/.test(s)))delete v.order;
       else v.order=[...primaSeries,v.order].map(encodeURIComponent).join("/");
     }
+    if(single)v.line="1";
     for(const field of needed[p.kind]) if(!v[field]) issues.push({n,reason:"missing",field});
     if(p.kind==="orders"){
       if(p.site==="*" && (!v.site||v.site==="*"||v.site.length>60))issues.push({n,reason:"missing",field:"site"});
@@ -114,7 +116,12 @@ export function prepare(input:InputRow[],p:Profile){
         const flag=p.formats.statuses.find(s=>s.value.toUpperCase()===v.deleted!.toUpperCase());
         if(!flag)issues.push({n,reason:"invalid",field:"deleted"});
         else if(flag.deleted)v.deleted="X";
-        else delete v.deleted;
+        else {
+          delete v.deleted;
+          if(flag.receipt&&!p.map.includes("receivedQty")&&!p.map.includes("open")){
+            v.receivedQty=flag.receipt==="full"?v.qty:"0";
+          }
+        }
       }else if(v.deleted&&p.headers?.[p.map.indexOf("deleted")]?.trim().toUpperCase()==="STATUT"){
         const status=v.deleted.toUpperCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"");
         if(["SOLDEE","PARTIELLE","EN COURS"].includes(status))delete v.deleted;
@@ -139,7 +146,7 @@ export function prepare(input:InputRow[],p:Profile){
   }
   const entries:Entry[]=[];
   for(const group of groups.values()){
-    if(new Set(group.map(x=>JSON.stringify(x.v))).size>1){
+    if((single&&group.length>1)||new Set(group.map(x=>JSON.stringify(x.v))).size>1){
       for(const row of group) issues.push({n:row.n,reason:"conflict"});
     } else {entries.push(group[0]);duplicates.push(...group.slice(1).map(x=>x.n));}
   }

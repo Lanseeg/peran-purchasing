@@ -10,14 +10,14 @@ import type {ImportSite} from "../imports/site";
 import {Loading} from "./Loading";
 import type {Draft} from "./BatchReview";
 import {useEffect,useState,useRef} from "react";
-import {useTranslation} from "react-i18next";
-import {sageOrders,primaveraColumns,suggestMapping,mapped,splitReference,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
+import {useImportTranslation} from "./useImportTranslation";
+import {singleBC,sageOrders,primaveraColumns,suggestMapping,mapped,splitReference,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
 import {interpretation,type Scan,type Layout} from "../imports/formats";
 import type {Preview} from "../imports/reader.worker";
 
 type Props={knownSources?:string[];sites:{code:string;name:string}[];file:File;profiles:Profile[];remote:boolean;writable:boolean;busy:boolean;archived:Profile[];save:(d:Draft)=>Promise<boolean>;legacy:()=>void};
 export function ImportDesk(props:Props) {
-  const {t}=useTranslation();
+  const {t}=useImportTranslation();
   const [step,go]=useState(0);
   const reader=useRef<Worker|null>(null);
   const [analysis,show]=useState<{token:string;result:Scan & {examples:string[][];siteCounts:[string,number][];statuses:string[]}}>();
@@ -72,7 +72,7 @@ export function ImportDesk(props:Props) {
 const kinds=Object.keys(required) as Kind[];
 const clean=(s:string)=>s.trim().toUpperCase();
 function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,worker,analysis,remote,writable,busy,archived,step,go}:Props & {intro:React.ReactNode;step:number;go:(i:number)=>void;data:Preview;header:number;worker:Worker;analysis?:{token:string;result:Scan & {examples:string[][];siteCounts:[string,number][];statuses:string[]}}}) {
-  const {t,i18n}=useTranslation();
+  const {t,i18n}=useImportTranslation();
   const locale=i18n.language.startsWith("fr")?"fr-FR":"en-US";
   const day=new Intl.DateTimeFormat(locale,{dateStyle:"long",timeZone:"UTC"});
   function showReading(field:string,s:string|null){
@@ -138,6 +138,8 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     if(map.includes("per"))must.push("price");
     for(const flag of ["deleted","returned"] as const)if(initial.includes(flag))must.push(flag);
   }
+  const single=kind==="orders"&&singleBC(headers)&&!map.includes("line");
+  if(single)must.splice(must.indexOf("line"),1);
   const fixed=kind==="orders"&&!map.includes("currency");
   const currency=fixed?formats.currency??"":"";
   const missing=must.filter(k=>!mapped(map,k)&&!(k==="currency"&&/^[A-Z]{3}$/.test(currency)));
@@ -255,6 +257,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
       <button className="legacy" onClick={legacy}>{t("erpLegacy")}</button></details>}
     </>}
     {step===1 && <>
+    {single&&<small className="mapping-guide">{t("singleBC")}</small>}
     {kind==="orders"&&<small className="mapping-guide">{t("mappingGuide")}</small>}
     <div className="review-status"><b>{count} {t("revPending")} / {headers.length}</b>
       <button className="review-alt" aria-pressed={only} onClick={()=>filter(!only)}>{t(only?"revAll":"revOnly")}</button>
@@ -341,7 +344,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
           {t(!map[i]?"erpReview":map[i]==="ignore"?(kind==="orders"&&primavera?.series===i&&!wrongNumber?"primaveraSeries":"erpIgnore"):"field_"+map[i])}<ChevronDown size={16}/>
         </button>
         {map[i]==="deleted"&&kind==="orders"&&!!statuses.length&&<button type="button" className="status-choice review-alt" onClick={()=>{editFlags(true);pickField(i);}}>
-          {t("flagExclude")} · {statuses.filter(r=>r.deleted).map(r=>r.value).join(", ")||"—"} <ChevronDown size={14}/>
+          {t("flagChoose")} · {statuses.length} <ChevronDown size={14}/>
         </button>}
         {(map[i]==="vendorCombined"||map[i]==="itemCombined") && (()=> {
           const pair=splitReference(result?.examples[i]?.[0]??"");
@@ -364,6 +367,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     </>}
     {step===2 && <>
     <strong>{site==="*"?t("plantAuto"):site} · {source} · {variant} · {t("doc_"+kind)}</strong>
+    {!map.includes("receivedQty")&&!map.includes("open")&&statuses.filter(r=>r.receipt).map(r=><small key={r.value}>{r.value} → {t(r.receipt==="full"?"flagFull":"flagNone")}</small>)}
     {!!statuses.length&&<small>{t("flagExclude")} · {statuses.filter(r=>r.deleted).map(r=>r.value).join(", ")||"—"}</small>}
     {currency&&<strong>{t("oneCurrency")} · {currency}</strong>}
     <p>{data.count-header} {t("erpRows")} · {map.filter(v=>v!=="ignore").length} {t("revKept")} · {map.filter(v=>v==="ignore").length} {t("revIgnored")}</p>

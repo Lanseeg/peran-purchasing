@@ -1,5 +1,5 @@
 import type { TransactionSql } from "postgres";
-import {mapped,duplicates,fields,reconcile,required,type Profile} from "../imports/models.ts";
+import {singleBC,mapped,duplicates,fields,reconcile,required,type Profile} from "../imports/models.ts";
 
 export type Revision=Profile & {id:string;archived:boolean;date:string};
 export type Change={action:"bulk";op:"archive"|"restore"|"delete"|"rename";ids:string[];name?:string}|{action:"save"|"archive"|"restore";profile:Profile};
@@ -19,19 +19,19 @@ function validate(p:Profile):Profile {
     !p.formats || !["","comma","dot"].includes(p.formats.decimal) || !["","dmy","mdy"].includes(p.formats.calendar)) invalid();
   const statuses=p.formats.statuses;
   if(statuses!==undefined&&(!Array.isArray(statuses)||!statuses.length||statuses.length>100||p.kind!=="orders"||!p.map.includes("deleted")||
-    statuses.some(s=>!s||typeof s.deleted!=="boolean"||label(s.value,500)!==s.value)||
+    statuses.some(s=>!s||typeof s.deleted!=="boolean"||s.receipt!==undefined&&(s.deleted||!["full","none"].includes(s.receipt))||label(s.value,500)!==s.value)||
     new Set(statuses.map(s=>s.value.toUpperCase())).size!==statuses.length))invalid();
   const currency=p.formats.currency;
   if(currency!==undefined&&(typeof currency!=="string"||!/^[A-Z]{3}$/.test(currency)||p.kind!=="orders"||p.map.includes("currency")))invalid();
   const headers=p.headers.map(h=>label(h,256));
-  if(reconcile(headers).ambiguous || duplicates(p.map) || required[p.kind].some(k=>!mapped(p.map,k))) invalid();
+  if(reconcile(headers).ambiguous || duplicates(p.map) || required[p.kind].some(k=>!mapped(p.map,k)&&!(k==="line"&&p.kind==="orders"&&singleBC(headers)))) invalid();
   function scope(k:"item"|"vendor",value:string){
     if(!mapped(p.map,k)) return "";
     return ["local","erp","shared"].includes(value)?value:invalid();
   }
   return {site:label(p.site,60).toUpperCase(),source:label(p.source,80).toUpperCase(),
     variant:label(p.variant,80),kind:p.kind,header:p.header,headers,map:p.map,
-    formats:{...(p.formats.yearDayFirst===true?{yearDayFirst:true}:{}),...(statuses?{statuses:statuses.map(({value,deleted})=>({value,deleted}))}:{}),...(currency?{currency}:{}),decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
+    formats:{...(p.formats.yearDayFirst===true?{yearDayFirst:true}:{}),...(statuses?{statuses:statuses.map(({value,deleted,receipt})=>({value,deleted,...(receipt?{receipt}:{})}))}:{}),...(currency?{currency}:{}),decimal:p.formats.decimal,calendar:p.formats.calendar},version:p.version,
     itemScope:scope("item",p.itemScope),vendorScope:scope("vendor",p.vendorScope)};
 }
 

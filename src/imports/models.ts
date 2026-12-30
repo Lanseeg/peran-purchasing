@@ -96,7 +96,18 @@ export function sageOrders(headers:string[]){
   const names=headers.map(key);
   return ["purchaseorderno","lineno","vendorno","quantityordered","extensionamt"].every(h=>names.includes(h));
 }
+const bcFields:Record<string,Mapping>={
+  "n° bc":"order","date bc":"date",fournisseur:"name",pays:"country","code fournisseur":"vendor",
+  "catégorie":"materialGroup","désignation / article":"label","qté":"qty","unité":"unit",devise:"currency",
+  "montant ht (devise)":"amount","taux pln/eur":"rate","équiv. ht (eur)":"eur","livraison prévue":"due",statut:"deleted"
+};
+export function singleBC(headers:string[]){
+  const names=headers.map(key);
+  return ["n° bc","date bc","code fournisseur","montant ht (devise)","statut"].every(h=>names.includes(h))
+    && !headers.some(h=>suggest(h)==="line") && names.every(h=>Object.hasOwn(bcFields,h));
+}
 function contextMap(headers:string[]) {
+  if(singleBC(headers))return headers.map(h=>bcFields[key(h)]);
   if(sageOrders(headers))return headers.map(h=>Object.hasOwn(sageFields,key(h))?sageFields[key(h)]:suggest(h));
   const pt=primaveraColumns(headers);
   if(pt)return pt.names.map((n,i)=>Object.hasOwn(primaveraFields,n)?primaveraFields[n]:suggest(headers[i]));
@@ -107,6 +118,7 @@ function contextMap(headers:string[]) {
 export function identify(headers:string[]):Kind|"" {
   const found=contextMap(headers);
   if (found.includes("receipt")) return "receipts";
+  if(singleBC(headers))return "orders";
   if (found.includes("order") && found.includes("line")) return found.includes("open") && !(found.includes("amount") && found.includes("qty") && (found.includes("vendor")||found.includes("name")))?"book":"orders";
   if (found.includes("order") || found.includes("line")) return "";
   if (found.includes("vendor") && !found.includes("item") && found.includes("name")) return "suppliers";

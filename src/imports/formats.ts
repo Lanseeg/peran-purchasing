@@ -2,7 +2,7 @@ import {suggest,identify,type Mapping} from "./models.ts";
 
 export type DecimalMark="comma"|"dot";
 export type Calendar="dmy"|"mdy";
-export type Layout={yearDayFirst?:boolean;statuses?:{value:string;deleted:boolean}[];currency?:string;decimal:DecimalMark|"";calendar:Calendar|""};
+export type Layout={yearDayFirst?:boolean;statuses?:import("./status-rules.ts").StatusRule[];currency?:string;decimal:DecimalMark|"";calendar:Calendar|""};
 export function numberText(value:unknown,mark:DecimalMark):string|null {
   if(typeof value==="number") return Number.isFinite(value)?String(value):null;
   let s=String(value).trim().replace(/[\u00a0\u202f]/g," ");
