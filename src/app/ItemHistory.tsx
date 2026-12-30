@@ -1,14 +1,15 @@
 import {distribution,type PlotMode} from "./distribution";
 import {useMemo,useState} from "react";
 import {useTranslation} from "react-i18next";
-import {ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
+import {MapPinned,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {Chart,type ChartProps} from "./Chart";
 import {rollingSpend,periods,type Period,type HistoryRow} from "./order-history";
 
 export type {PlotMode} from "./distribution";
 type Distribution=Pick<ChartProps,"rows"|"format"|"visit"> & {preferred?:PlotMode;choose:(mode:PlotMode)=>void;title:string;items:boolean;single:boolean};
-export type PlotFrame=(chart:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode)=>React.ReactNode;
-export function SpendFlow({categories,splitLabel,timeStyle,timeline,historyTitle,history,currency,distribution:d,summary,frame,transition}:{
+export type PlotFrame=(chart:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode|"map")=>React.ReactNode;
+export function SpendFlow({siteMap,categories,splitLabel,timeStyle,timeline,historyTitle,history,currency,distribution:d,summary,frame,transition}:{
+  siteMap?:{active:boolean;show:(active:boolean)=>void;content:React.ReactNode};
   categories?:ChartProps["categories"];splitLabel?:string;timeStyle?:"combined"|"bars"|"line";timeline?:"monthly"|"annual"|null;historyTitle?:string;transition:(commit:()=>void)=>void;frame?:PlotFrame;history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
 }){
   const [showSuppliers,toggleSuppliers]=useState(false);
@@ -33,7 +34,7 @@ export function SpendFlow({categories,splitLabel,timeStyle,timeline,historyTitle
   },[history,currency,lang,t,period,counts]);
   const trend=timeline===undefined&&rows.length>0&&(d.rows.length<2||!showSuppliers);
   const {mode,points,excluded,available}=distribution(d.rows,d.preferred,d.items,d.single);
-  const selectedMode=mode==="single"?"split":mode;
+  const selectedMode=siteMap?.active?"map":mode==="single"?"split":mode;
   const modes=[["split",ChartPie],["tree",LayoutPanelLeft],["bars",ChartColumn]] as const;
   if(!trend&&!d.rows.length)return <>{frame?.(null)}{summary()}</>;
   const current=rows[index??rows.length-1]??rows[rows.length-1];
@@ -44,12 +45,16 @@ export function SpendFlow({categories,splitLabel,timeStyle,timeline,historyTitle
     {modes.map(([key,Icon])=>
       <button key={key} title={t("plot_"+key)} aria-label={t("plot_"+key)}
         disabled={key!=="bars"&&!available}
-        aria-pressed={!timeView&&key===selectedMode} onClick={()=>{if(timeView||key!==selectedMode)d.choose(key);}}>
+        aria-pressed={!timeView&&key===selectedMode} onClick={()=>{if(timeView||key!==selectedMode){if(siteMap?.active)siteMap.show(false);d.choose(key);}}}>
         <Icon size={16}/>{(frame||key==="tree")&&<span>{t("plot_"+key)}</span>}
       </button>)}
+    {siteMap&&<button type="button" title={t("plantMap")} aria-label={t("plantMap")}
+      aria-pressed={siteMap.active} onClick={()=>siteMap.show(true)}>
+      <MapPinned size={16}/><span>{t("plantMap")}</span>
+    </button>}
   </div>;
   const months=timeView==="monthly"&&timeStyle==="combined"?periods(history,currency,"month"):[];
-  const chart=timeView?<Chart categories={categories} mode={timeStyle==="line"?"trend":timeStyle==="combined"?"combined":"timeBars"} title={timeTitle} format={d.format} visit={(i,c)=>{select(i);selectCategory(c?.id);}}
+  const chart=siteMap?.active?siteMap.content:timeView?<Chart categories={categories} mode={timeStyle==="line"?"trend":timeStyle==="combined"?"combined":"timeBars"} title={timeTitle} format={d.format} visit={(i,c)=>{select(i);selectCategory(c?.id);}}
     rows={rows.map((r,i)=>{
       const average=months.length?rollingSpend(months,i):undefined;
       return {...r,average,color:timeStyle==="line"?"#3cbcb2":"#f58540",note:r.note+(average===undefined?"":"\n"+t("movingSpend")+" "+d.format(average))};
@@ -84,6 +89,6 @@ export function SpendFlow({categories,splitLabel,timeStyle,timeline,historyTitle
       <output><b>{format(current.value)}</b> · {current.note}</output>
     </div>
     <small>{t("historyNote")}</small></section>}
-    {!trend&&!timeView&&excluded>0&&<small>{mode==="bars"?t("plotSigned"):t("positiveShare",{count:excluded})}</small>}
+    {!siteMap?.active&&!trend&&!timeView&&excluded>0&&<small>{mode==="bars"?t("plotSigned"):t("positiveShare",{count:excluded})}</small>}
   </section>;
 }

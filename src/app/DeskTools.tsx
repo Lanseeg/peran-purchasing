@@ -109,7 +109,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [loaded,set] = useState<{book:Report;period?:number;group?:string;treeParent?:string;portfolio:boolean;target?:Focus;details:boolean;home:boolean;body:string}>();
   const report=loaded?.book;
   const [loading,wait]=useState(true);
-  const [mapView,map]=useState(initial==="sites");
+  const [siteMaps,setSiteMaps]=useState({home:false,sites:true});
   const bySite=tab==="sites";
   const rankView=bySite?"sites":abc?"abc":"home";
   const axis=groupings[rankView];
@@ -127,7 +127,6 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const grouping:Slice=last?.slice??(focus?{}:scopedRoot);
   const localAxis=last?last.axis:branch?scopeAxis??axis:undefined;
   const regroup=localAxis==="plants"||localAxis==="supplier"||localAxis==="item"?localAxis:undefined;
-  const siteRoot=bySite&&!steps.length&&(localAxis??axis)==="plants";
   const slice:Slice={...grouping,plant,year:period,
     rank:localAxis&&!grouping.treeParent&&!grouping.sub&&!grouping.focus?localAxis:grouping.rank};
   const target = slice.focus ?? focus;
@@ -245,7 +244,6 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const timeStyle=(timeline==="annual"||splitTime)&&timeChart==="combined"?"bars":timeChart;
   function analysis(next:typeof tab|"abc",period:typeof timeline=null){
     if(next!=="home")setTimeline(null);
-    if(next==="sites")map(true);
     if(!focus&&expectedUser)rememberAnalysis(preference,next==="home"?period??"home":next);
     if(next==="home"&&!focus){
       setTimeline(period);
@@ -309,7 +307,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     }):null;
   const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
   const families=nodes.filter(n=>n.level==="family"&&(!n.archived||n.lines));
-  const rail=(plots?:React.ReactNode,mode?:PlotMode)=><div className="sp-rail">
+  const rail=(plots?:React.ReactNode,mode?:PlotMode|"map")=><div className="sp-rail">
     <SpendMenu icon={Layers3} label={t("spAnalysis")+" \u00b7 "+(activePeriod?t(activePeriod==="annual"?"annualSpend":"monthlySpend"):abc?"Pareto ABC":tab==="ppv"?"PPV":t(({home:"spHome",kr:"krTitle",compare:"bcTitle",erp:"erpAnalysis",sites:"plants"} as const)[tab]))}>
       {analyses}
     </SpendMenu>
@@ -322,9 +320,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             {t("plot_"+style)}
           </button>)}
       </div>
-    </SpendMenu>:mode&&<SpendMenu icon={mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
-      label={t("spChart")+" \u00b7 "+t("plot_"+mode)}>{plots}</SpendMenu>}
-    {siteRoot&&<button className="map-toggle" title={t("plantMap")} aria-label={t("plantMap")} aria-pressed={mapView} onClick={()=>map(!mapView)}><MapPinned size={18}/></button>}
+    </SpendMenu>:mode&&<SpendMenu icon={mode==="map"?MapPinned:mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
+      label={t("spChart")+" \u00b7 "+t(mode==="map"?"plantMap":"plot_"+mode)}>{plots}</SpendMenu>}
     {!focus&&!background&&!details&&!!families.length&&<select className="sp-family" aria-label={t("familyLevel")} value={branch?.id??""}
       onChange={e=>{const id=e.target.value;chooseScope(id);setScopeAxis(undefined);navigateTo([]);chooseUnit("");}}>
       <option value="">{t("allSpendFamilies")}</option>
@@ -343,7 +340,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {!background&&!details&&<button aria-pressed={percent} onClick={()=>toggle(!percent)}>{t("flipShare")}</button>}
     </SpendMenu>}
   </div>;
-  const frame=focus?undefined:(plot:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode)=>
+  const frame=focus?undefined:(plot:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode|"map")=>
     <div className={plot?"sp-visual":"sp-inline"}>{rail(plots,mode)}{plot}</div>;
   const controls=(plots?:React.ReactNode)=>focus?<div className="pp-controls">
     {analyses}
@@ -388,6 +385,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         const inCategory=report.kind==="item"&&!!(slice.sub||slice.treeParent);
         const title=t(report.kind==="family"?"families":report.kind==="category"?"categories23":report.kind==="sub"?"subLevel":report.kind);
         const viewKey=inCategory?loaded.group+":"+report.kind:report.kind;
+        const siteTab=bySite?"sites":"home";
         const parts = report.rows.filter(r=>r.currency===total.currency);
         const rowLabel=(r:typeof parts[number])=>report.kind==="item"&&r.id==="none"?t("noItemCode"):!r.name?t("unclassified"):
           (report.kind==="category"||report.kind==="sub")&&r.id===loaded.treeParent?t("branchDirectSpend"):
@@ -441,14 +439,16 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           {!focus&&warning&&<small className="sp-warning" role="status">{note}</small>}
         </>;
         return <section key={total.currency} className="spend-slice">
-          {mapView&&bySite&&report.kind==="plants"?<>
-            {frame?.(<PlantMap sites={parts.map((p,index)=>({...report.locations.find(l=>l.id===p.id),name:rowLabel(p),amount:Number(p.amount),label:format(Number(p.amount)),index}))} visit={visit}/>)}
-            {summary()}
-          </>:loaded.details||abc&&parts.length<2?<>{frame?.(null)}{summary()}</>:abc?
+          {loaded.details||abc&&parts.length<2?<>{frame?.(null)}{summary()}</>:abc?
             <Pareto loading={loading&&!focus} shortcut={rowShortcut} frame={frame} quantity={byQty} key={loaded.body} split={!showABC} parts={plotted} format={format} visit={visit}>
               {summary()}
             </Pareto>:
-            <SpendFlow splitLabel={t(timeLabels[timeBy])} categories={categoryPlots} key={total.currency+(loaded.target?.kind==="item"?loaded.body:timeline+":"+timeBy)} timeStyle={timeStyle} timeline={loaded.portfolio?timeline:undefined} transition={commit=>commit()} frame={frame} summary={summary} history={loaded.portfolio||loaded.target?.kind==="item"&&report.kind!=="plants"?report.history:[]} currency={total.currency}
+            <SpendFlow siteMap={report.kind==="plants"&&!timeline&&!focus?{
+              active:siteMaps[siteTab],
+              show:active=>setSiteMaps(previous=>({...previous,[siteTab]:active})),
+              content:<PlantMap sites={parts.map((p,index)=>({...report.locations.find(l=>l.id===p.id),
+                name:rowLabel(p),amount:Number(p.amount),label:format(Number(p.amount)),index}))} visit={visit}/>
+            }:undefined} splitLabel={t(timeLabels[timeBy])} categories={categoryPlots} key={total.currency+(loaded.target?.kind==="item"?loaded.body:timeline+":"+timeBy)} timeStyle={timeStyle} timeline={loaded.portfolio?timeline:undefined} transition={commit=>commit()} frame={frame} summary={summary} history={loaded.portfolio||loaded.target?.kind==="item"&&report.kind!=="plants"?report.history:[]} currency={total.currency}
             distribution={{rows:plotted,format,visit,preferred:views[viewKey]??(inCategory?"bars":undefined),
               choose:mode=>setViews(v=>({...v,[viewKey]:mode})),items:report.kind==="item",
               title,

@@ -1714,7 +1714,7 @@ article.families > .bar .spend-trail:not(:empty) {
     p {font-size:14px;margin:6px 0;}
     button {padding:8px;border-radius:10px;background:var(--bg);}
   }
-  .pp-team .model-actions button,.tree-tools button,.map-toggle,.branch-zoom button {
+  .pp-team .model-actions button,.tree-tools button,.branch-zoom button {
     display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);padding:7px 10px;border-radius:9px;
     &[aria-pressed=true],&[aria-expanded=true]{color:var(--orange);border-color:currentColor;}
   }
