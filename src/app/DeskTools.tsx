@@ -2,9 +2,9 @@ import {WindowTrail} from "./WindowTrail";
 import {useBranchColors} from "./useBranchColors";
 import {useMemo} from "react";
 import {categorySeries} from "./order-history";
-import {readAnalysis,rememberAnalysis} from "./spend-preference";
+import {readAnalysis,rememberAnalysis,readAxis,rememberAxis,spendAxes} from "./spend-preference";
 import {Loading} from "./Loading";
-import {categorySlice} from "./spend-classification";
+import {branchSlice} from "./spend-classification";
 import {SpendMenu} from "./SpendMenu";
 import {MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {createPortal} from "react-dom";
@@ -69,6 +69,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const pending=!focus && entry==="none";
   const {inherited:branchColors}=useBranchColors(organization,expectedUser,nodes);
   const preference="peran.spend.analysis.v1."+expectedUser+"."+organization;
+  const axisKey="peran.spend.axis.v1."+expectedUser+"."+organization;
+  const [axis,setAxis]=useState(()=>readAxis(axisKey));
   const [initial]=useState(()=>focus||pending||!expectedUser?"home":readAnalysis(preference));
   const amountPosition=useRef(0),ordersPosition=useRef(0),linesPosition=useRef(0);
   const vendorPosition=useRef(0),itemPosition=useRef(0),familyPosition=useRef(0),sitePosition=useRef(0);
@@ -97,7 +99,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [details,inspect]=useState(pending);
   const [retry,reload] = useState(0);
   const [failed,fail] = useState(false);
-  const [loaded,set] = useState<{book:Report;period?:number;group?:string;portfolio:boolean;target?:Focus;details:boolean;home:boolean;body:string}>();
+  const [loaded,set] = useState<{book:Report;period?:number;group?:string;treeParent?:string;portfolio:boolean;target?:Focus;details:boolean;home:boolean;body:string}>();
   const report=loaded?.book;
   const [loading,wait]=useState(true);
   const [mapView,map]=useState(initial==="sites");
@@ -107,10 +109,15 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   },[siteFilter]);
   const chosen=plants.find(p=>p.id===siteFilter);
   const plant=(bySite?steps[0]?.slice.plant:undefined)??chosen?.id;
-  const slice:Slice={rank:bySite&&!steps.length?"plants":undefined,...steps.at(-1)?.slice,plant,year:period};
+  const siteRoot=bySite&&!steps.length;
+  const last=steps.at(-1)?.slice;
+  const scopedRoot=branch&&(axis==="family"||axis==="category"&&scopeCategory)
+    ?branchSlice(nodes,branch.id):{rank:axis};
+  const grouping:Slice=siteRoot?{rank:"plants"}:last&&(last.treeParent||last.sub||last.category||last.focus||last.rank)?last:focus?{}:scopedRoot;
+  const slice:Slice={...grouping,...last,plant,year:period};
   const target = slice.focus ?? focus;
   const background=tab!=="home"&&!bySite;
-  const portfolio=!bySite&&!focus&&!details&&!abc&&!target&&!slice.category&&!slice.sub;
+  const portfolio=!bySite&&!focus&&!details&&!abc&&!target&&!slice.category&&(!steps.length||!slice.sub&&!slice.treeParent);
   const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,family,scopeCategory,timeline:portfolio,basis,focus:target,quantity:abc&&byQty}});
   // Bring the next plot into view on navigation.
   useLayoutEffect(()=>{
@@ -144,7 +151,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         const data = await r.json();
         if(closing)await closing;
         if (request.signal.aborted)return;
-        set({book:data.book,period,group:steps.at(-1)?.group,portfolio,target,details,home:!focus&&!steps.length,body});
+        set({book:data.book,period,treeParent:slice.treeParent,group:steps.at(-1)?.group,portfolio,target,details,home:!focus&&!steps.length,body});
         wait(false);
       }).catch(()=>{if (!request.signal.aborted) {fail(true);warn(true);}}).finally(()=>clearTimeout(timeout));
     return ()=>{clearTimeout(timeout);request.abort();};
@@ -261,14 +268,21 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
       <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} &middot; {t("field_qty")}</button>
     </div>}
-    {!focus && !details && <div className="source-tabs">
-      {(["category","supplier","item"] as const).map(rank=><button key={rank}
-        aria-pressed={!slice.focus && !slice.category && (slice.rank??"category")===rank}
+    {!focus && !details && <div className="source-tabs sp-ranks">
+      {spendAxes.map(rank=><button key={rank}
+        aria-pressed={!siteRoot&&axis===rank}
         onClick={()=>{
+          setAxis(rank);
+          if(expectedUser)rememberAxis(axisKey,rank);
+          if(timeline&&!bySite&&!abc){
+            setTimeline(null);
+            if(expectedUser)rememberAnalysis(preference,"home");
+          }
           const prefix=bySite&&steps[0]?.slice.plant?steps.slice(0,1):[];
-          go(rank==="category"&&(!bySite||prefix.length)?prefix:[...prefix,{label:t(rank==="category"?"categoryLevel":rank),slice:{rank}}]);
+          if(bySite&&!prefix.length){map(false);go([{label:t(rank==="family"?"families":rank==="category"?"categories23":rank),slice:{rank}}]);}
+          else go(prefix);
         }}>
-        {t(rank==="category"?"categoryLevel":rank)}</button>)}
+        {t(rank==="family"?"families":rank==="category"?"categories23":rank)}</button>)}
     </div>}
   </>;
   const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
@@ -352,21 +366,24 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>{if(selected!==r)chooseUnit(r.currency);}}>{r.currency}</button>)}
       </div>}
       {report.totals.filter(r=>r===selected).map(total=>{
-        const inCategory=loaded.group?.startsWith("category:");
+        const inCategory=report.kind==="item"&&!!(slice.sub||slice.treeParent);
+        const title=t(report.kind==="family"?"families":report.kind==="category"?"categories23":report.kind==="sub"?"subLevel":report.kind);
         const viewKey=inCategory?loaded.group+":"+report.kind:report.kind;
         const parts = report.rows.filter(r=>r.currency===total.currency);
         const rowLabel=(r:typeof parts[number])=>report.kind==="item"&&r.id==="none"?t("noItemCode"):!r.name?t("unclassified"):
-          report.kind==="plants"&&r.name===r.code?r.code:report.kind==="category"&&r.code.startsWith("ERP · ")?r.name:[r.code,r.name].filter(Boolean).join(" · ");
+          (report.kind==="category"||report.kind==="sub")&&r.id===loaded.treeParent?t("branchDirectSpend"):
+          report.kind==="category"?(r.code&&r.name!==r.code&&!r.code.startsWith("ERP · ")?r.name+" · "+r.code:r.name):
+          report.kind==="plants"&&r.name===r.code?r.code:[r.code,r.name].filter(Boolean).join(" · ");
         const denom = Number(total.amount);
         const ratio = (value:string)=>denom ? Number(value)*100/denom : 0;
         function visit(index:number){
           if(busy||loading||!report)return;
           const row=parts[index],label=rowLabel(row),group=report.kind+":"+row.id;
           if(report.kind==="plants")go([{label,group,slice:{plant:row.id}}]);
-          else if(report.kind==="category")go([...steps,{label,group,slice:categorySlice(nodes,row.id)}]);
-          else if(report.kind==="sub")go([...steps,{label,group,slice:{...slice,sub:row.id}}]);
+          else if(report.kind==="family"||report.kind==="category"||report.kind==="sub")
+            go([...steps,{label,group,slice:branchSlice(nodes,row.id,slice.treeParent)}]);
           else if(report.kind==="item"&&row.id==="none")go([...steps,{label,group,slice:{...slice,withoutItem:true}}]);
-          else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,group,archived:report.linked.find(l=>l.code===row.code)?.archived,slice:{focus:{kind:report.kind,code:row.code}}}]);
+          else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,group,archived:report.linked.find(l=>l.code===row.code)?.archived,slice:{...slice,focus:{kind:report.kind,code:row.code}}}]);
           else if(!focus){chartABC(false);setQty(false);inspect(true);}
         }
         function rowShortcut(index:number){
@@ -374,7 +391,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           if(!report||demo||!row.code||row.id==="none"||(report.kind!=="item"&&report.kind!=="supplier"))return null;
           return shortcut({kind:report.kind,code:row.code},report.linked.find(l=>l.code===row.code)?.archived);
         }
-        const plotted=parts.map((r,index)=>({index,color:report.kind==="category"||report.kind==="sub"?branchColors.get(r.id):undefined,
+        const plotted=parts.map((r,index)=>({index,color:report.kind==="family"||report.kind==="category"||report.kind==="sub"?branchColors.get(r.id):undefined,
           groupId:focus?undefined:loaded.group,childGroupId:focus?undefined:report.kind+":"+r.id,value:Number(r.amount),label:rowLabel(r),
           share:denom>0&&Number(r.amount)>=0?ratio(r.amount):undefined}));
         const format=(v:number)=>amount(String(v),total.currency);
@@ -382,7 +399,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           <div className={focus?"pp-flow":"sp-summary"}>
           <div className="sp-order-total">
           <button disabled={loading} className="sp-orders" title={t("poBook")} aria-label={t("poBook")} onClick={()=>explore({
-                basis,plant,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,label:[branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
+                basis,plant,focus:target,withoutItem:slice.withoutItem,family,category:slice.category??scopeCategory,sub:slice.sub,treeParent:slice.treeParent,label:[branch?.name,...steps.map(s=>s.label)].filter(Boolean).join(" \u203a "),
                 currency:!qty&&(basis==="native"||selected?.fallback)?selected?.currency:undefined
           })}><ClipboardList size={17}/></button>
           <div className="pp-total">
@@ -412,7 +429,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <SpendFlow categories={categoryPlots} key={total.currency+(loaded.target?.kind==="item"?loaded.body:timeline)} timeStyle={timeStyle} timeline={loaded.portfolio?timeline:undefined} transition={commit=>commit()} frame={frame} summary={summary} history={loaded.portfolio||loaded.target?.kind==="item"?report.history:[]} currency={total.currency}
             distribution={{rows:plotted,format,visit,preferred:views[viewKey]??(inCategory?"bars":undefined),
               choose:mode=>setViews(v=>({...v,[viewKey]:mode})),items:report.kind==="item",
-              title:t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind),
+              title,
               single:parts.length===1&&report.kind==="sub"}}/>}
           {loading&&!focus&&(!abc||parts.length<2)?<Loading shape="review"/>:<>
           {details&&(!focus||slice.withoutItem)&&<button className="pp-inspect" onClick={()=>go(steps.slice(0,-1))}>{t("spReturn")}</button>}
@@ -420,7 +437,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             slice={{...slice,family,scopeCategory,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
             unclassified={slice.category==="none"} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}
           {abc&&!showABC&&<small>{t(enough?"spOnly":"abcNone")}</small>}
-          {!details&&!showABC && slice.category!=="none" && <strong>{t(report.kind==="category"?"categoryLevel":report.kind==="sub"?"subLevel":report.kind)}</strong>}
+          {!details&&!showABC && slice.category!=="none" && <strong>{title}</strong>}
           {!details&&!showABC && slice.category!=="none" && <div className="share-list" key={JSON.stringify(slice)}>
             {parts.map((r,i)=>{
               const label = rowLabel(r);

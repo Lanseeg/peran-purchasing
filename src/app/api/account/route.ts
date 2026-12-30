@@ -134,7 +134,7 @@ export async function POST(request: Request) {
               if(!org||write&&(!["admin","buyer"].includes(org.role)||org.id==="dd08d32b-78fb-4666-a68d-5b63a633c701"))
                 throw Error("DENIED");
               if(body.action==="cardMetrics"){
-                if(body.section==="footprint")return footprint(tx,org.id,body.year,body.plant);
+                if(body.section==="footprint")return footprint(tx,org.id,body.year,body.plant,body.currency);
                 if(body.section==="infoRecords")return itemInfoRecords(tx,org.id,body.item,body.plant);
                 if(body.section==="specs")return itemSpecs(tx,org.id,body.item,body.change);
                 if(body.section==="ppv")return priceHistory(tx,org.id,body.plant);

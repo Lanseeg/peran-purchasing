@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {categorySlice,destinations,matchingDestination,unclassifiedLines} from "../src/app/spend-classification.ts";
+import {branchSlice,categorySlice,destinations,matchingDestination,unclassifiedLines} from "../src/app/spend-classification.ts";
 
 const tree=[
   {id:"f",level:"family",name:"ERP · SAP:100",lines:32,items:0},
@@ -41,4 +41,17 @@ test("Only a unique repeated ERP code bypasses the intermediate chart",()=>{
   for(const extra of [{name:"New label"},{archived:true}])
     assert.deepEqual(categorySlice([...tree.slice(0,2),{...tree[2],...extra}],"c"),{category:"c"});
   assert.deepEqual(categorySlice([...tree,{...tree[2],id:"second",archived:true}],"c"),{category:"c"});
+});
+
+test("Family navigation follows recursive children and opens direct spend without looping",()=>{
+  const nodes=[{id:"f",level:"family",name:"Indirect",parent:null},
+    {id:"c",level:"category",name:"Packaging",parent:"f",directLines:2},
+    {id:"b",level:"sub",name:"Boxes",parent:"c"},
+    {id:"z",level:"sub",name:"Large",parent:"c",treeParent:"b"}];
+  assert.deepEqual(branchSlice(nodes,"f"),{treeParent:"f",rank:"category"});
+  assert.equal(branchSlice(nodes,"c","f").treeParent,"c");
+  assert.deepEqual(branchSlice(nodes,"c","c"),{sub:"c"});
+  assert.equal(branchSlice(nodes,"b","c").treeParent,"b");
+  assert.deepEqual(branchSlice(nodes,"z","b"),{sub:"z"});
+  assert.deepEqual(branchSlice(nodes,"none"),{category:"none"});
 });

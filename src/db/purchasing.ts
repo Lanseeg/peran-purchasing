@@ -1,9 +1,10 @@
+import {branchScope} from "./branch-scope.ts";
 import {spendRules} from "./spend-rules.ts";
 import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
-export type Slice = {year?:number;timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;rank?:"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+export type Slice = {year?:number;timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;treeParent?:string;rank?:"family"|"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -27,11 +28,14 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   const native=!quantity && slice.basis==="native";
   if(erp)target="EUR";
   const focus = checkFocus(slice.focus);
-  for (const id of [family,category,sub,slice.scopeCategory,slice.plant]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
+  for (const id of [family,category,sub,slice.treeParent,slice.scopeCategory,slice.plant]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
     throw Error("INVALID_ORDER");
-  const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : category ? "sub" :
-    slice.rank==="plants"||slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
+  const tree=slice.treeParent;
+  const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : tree ? (slice.rank==="category"?"category":"sub") : category ? "sub" :
+    slice.rank==="family"||slice.rank==="plants"||slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
   const node = kind==="plants"?tx`p.id,p.name,p.code`:kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
+    kind==="family"?tx`f.id,f.name,''::text as code` :
+    tree ? tx`branch.id,branch.name,''::text as code` :
     kind==="sub" ? tx`b.id,b.name,''::text as code` :
     tx`coalesce(c.id,f.id) id,coalesce(c.name,f.name) name,f.name as code`;
   // Just after a bulk load, row estimates can still describe an empty catalogue.
@@ -58,6 +62,8 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
       left join peran.classification_targets b on b.organization_id=l.organization_id and b.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)
+      ${tree?tx`join (${branchScope(tx,org,tree)}) scope on scope.id=b.id
+        join peran.classification_targets branch on branch.organization_id=b.organization_id and branch.id=scope.bucket`:tx``}
       left join peran.categories c on c.organization_id=b.organization_id and c.id=b.category_id
       left join peran.families f on f.organization_id=b.organization_id and f.id=b.family_id
       where o.organization_id=${org} and not l.is_deleted

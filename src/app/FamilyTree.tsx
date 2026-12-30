@@ -3,6 +3,8 @@ import dynamic from "next/dynamic";
 import {destinations} from "./spend-classification";
 import {directLeaves,descends,dropAction} from "./tree-actions";
 const FlowBoard=dynamic(()=>import("./FlowBoard"),{ssr:false,loading:()=> <LoaderCircle className="tree-spinner"/>});
+import {branchAmounts} from "./branch-amounts";
+import {alignBranches} from "./flow-layout";
 import {capturePositions} from "./FreeBoard";
 import {FamilySpend} from "./FamilySpend";
 import {useBranchColors} from "./useBranchColors";
@@ -21,8 +23,8 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   const group=useId();
   const physical=useMemo(()=>new Map(catalog.map(n=>[n.id,n])),[catalog]);
   const nodes=useMemo(()=>catalog.map(n=>n.treeParent?{...n,parent:n.treeParent}:n),[catalog]);
-  const {t}=useTranslation();
-  const {organization,expectedUser,period,plant,plants,jump}=useContext(DeskTools);
+  const {t,i18n}=useTranslation();
+  const {organization,expectedUser,period,plant,plants,currency="EUR",jump}=useContext(DeskTools);
   const [layout,arrange]=useState("side");
   const [sort,orderBy]=useState("default");
   const colors=useBranchColors(organization,expectedUser,nodes);
@@ -53,7 +55,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   const [source,filter]=useState("");
   const [query,search]=useState("");
   const [kind,pick]=useState("supplier");
-  const body=JSON.stringify({organization,expectedUser,action:"cardMetrics",section:"footprint",year:period,plant});
+  const body=JSON.stringify({organization,expectedUser,action:"cardMetrics",section:"footprint",year:period,plant,currency});
   useEffect(()=>{
     const request=new AbortController();
     wait(true);setRows([]);error(false);
@@ -76,6 +78,16 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   useEffect(()=>{pickItems([]);itemDrag.current=null;},[articleLeaf,body,nodes]);
   const sources=useMemo(()=>[...new Set(rows.map(r=>r.source).filter(Boolean))].sort(),[rows]);
   const erp=sources.includes(source)?source:"";
+  const [free,setFree]=useState(false);
+  const compact=!free&&layout==="compact";
+  const totals=useMemo(()=>compact?branchAmounts(rows,index,erp,currency):undefined,[compact,rows,index,erp,currency]);
+  const money=useMemo(()=>{
+    const formats=new Map<string,Intl.NumberFormat>();
+    return (value:number,iso:string)=>{
+      if(!formats.has(iso))formats.set(iso,new Intl.NumberFormat(i18n.language,{style:"currency",currency:iso}));
+      return formats.get(iso)!.format(value);
+    };
+  },[i18n.language]);
   const {stats,articles,common,itemCounts}=useMemo(()=>{
   const stats=new Map<string,number>();
   const itemCounts=new Map<string,Set<string>>();
@@ -133,12 +145,11 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       :pending.split?{...from,operation:"split",children:splitChildren.map(n=>n.id+":"+n.revision)}
       :pending.archive?{...from,operation:"archive"}:{...from,operation:"promote",name:pending.root??from.name,absorb:pending.absorb,branches,parentRevision:origin?.revision??-1});
   }
-  const [free,setFree]=useState(false);
   const positions=useRef(new Map<string,{x:number;y:number}>());
   const [zoom,scale]=useState(1);
   const canvas=useRef<HTMLDivElement>(null);
   useLayoutEffect(()=>{
-    if(!detail||free)return;
+    if(!detail||free||compact)return;
     const el=canvas.current;
     const card=el?.querySelector('[data-current="true"]');
     if(!el||!card)return;
@@ -193,13 +204,13 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     if(!el||free)return;
     const wheel=(e:WheelEvent)=>{
       if((e.target as Element).closest(".branch-grip:active,select,input"))return;
-      if(!e.deltaY)return;
+      if(!e.deltaY||compact&&!e.ctrlKey&&!e.metaKey)return;
       e.preventDefault();
       magnify(e.deltaY<0?.12:-.12,e.clientX,e.clientY);
     };
     el.addEventListener("wheel",wheel,{passive:false});
     return ()=>el.removeEventListener("wheel",wheel);
-  },[zoom,free]);
+  },[zoom,free,compact]);
   useEffect(()=>{
     if(archiveRequest){undo("");add(undefined);confirm({from:archiveRequest,archive:true});send("");clearRequest();board.current?.scrollIntoView({block:"start"});}
   },[archiveRequest]);
@@ -285,7 +296,10 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   function toggleFree(){
     cancel();hold("");grab(undefined);highlight("");compare([]);
     if(!free){
-      capturePositions(canvas.current,zoom,positions.current);
+      if(compact){
+        roots.forEach(appendBranch);
+        for(const [id,p] of alignBranches(visibleBranches,new Map()))if(!positions.current.has(id))positions.current.set(id,p);
+      }else capturePositions(canvas.current,zoom,positions.current);
       const width=canvas.current?.clientWidth;
       if(width&&width<360)scale(Math.min(zoom,Math.max(.45,(width-38)/318)));
     }
@@ -301,13 +315,15 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     if(!error&&parent!==n.parent)moved();
   }
   function card(n:Segment):React.ReactNode{
+    const total=totals?.(n.id);
+    const placeholder=loading?"…":broken?"—":null;
     const child=children.get(n.id)??[];
     const showItems=selected?.id===n.id&&articles.size>0;
     const closed=collapsed.includes(n.id);
     const merge=drag&&drag.id!==n.id&&drag.level===n.level;
     const accepts=grip?grip!==n.id:merge||drag&&drag.parent!==n.id&&((drag.level==="category"&&n.level==="family")||(drag.level==="sub"&&n.level==="category"));
     return <li key={n.id} data-node={n.id}>
-      <motion.div layout={!free} layoutId={free?undefined:n.id} data-branch={n.id} transition={{duration:.26}} className="branch-card" data-level={n.level} data-pinned={pair.includes(n.id)}
+      <motion.div layout={!free&&!compact} layoutId={free||compact?undefined:n.id} data-branch={n.id} transition={{duration:.26}} className="branch-card" data-level={n.level} data-pinned={pair.includes(n.id)}
         style={{"--tint":colors.inherited.get(n.id)} as CSSProperties}
         data-target={!!accepts} data-over={over===n.id} data-current={selected?.id===n.id}
         onDragOver={e=>{
@@ -350,9 +366,11 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
             if(!save||!e.detail)open();else timer.current=setTimeout(open,260);
           }}
           onDoubleClick={()=>{cancel();if(save)begin(n);}}>
+          {compact?<strong>{n.name}</strong>:<>
           <small>{t(n.level==="family"?"familyLevel":n.level==="category"?"categoryLevel":"subLevel")}</small>
           <strong>{n.name}</strong>{!!n.sources?.length&&<small>{n.sources.join(" · ")}</small>}
           <small>{loading?"…":broken?"—":itemCount(n)} {t("item")} · {loading?"…":broken?"—":stats.get(n.id)??0} {t("orderLines")}</small>
+          </>}
         </button>
         <button type="button" className="branch-grip" title={t(free?"treeFreeHint":"treeGrip")} aria-label={t(free?"treeFreeHint":"treeGrip")+" "+n.name}
             aria-pressed={free?undefined:pair.includes(n.id)} draggable={!free&&!busy}
@@ -374,6 +392,12 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
           <button type="button" disabled={busy} title={t("archiveEntry")} onClick={()=>{send("");confirm({from:n,archive:true});}}><Archive size={14}/></button>
         </div>}
         </>}
+        {total&&editing?.id!==n.id&&<span className="compact-values">
+          <span title={t("linkedItems")}>{placeholder??itemCount(n).toLocaleString(i18n.language)}</span>
+          <span title={t("orderLines")}>{placeholder??(stats.get(n.id)??0).toLocaleString(i18n.language)}</span>
+          <span title={total.warning?t(total.warning):t("abcSpend")}>{placeholder??total.amounts.map(([iso,value])=>
+            <span key={iso}>{total.warning?"* ":""}{money(value,iso)}</span>)}</span>
+        </span>}
         {(!!child.length||showItems)&&<button type="button" className="branch-fold" aria-expanded={!closed} title={t(closed?"unfoldOne":"foldOne")} aria-label={t(closed?"unfoldOne":"foldOne")+" "+n.name}
           onClick={()=>fold(closed?collapsed.filter(k=>k!==n.id):[...collapsed,n.id])}>
           {closed?<ChevronRight size={23}/>:<ChevronDown size={23}/>}</button>}
@@ -412,7 +436,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
               <button title={t("saveEntry")} disabled={busy||!label.trim()}><Check size={16}/></button>
               <button type="button" title={t("cancel")} onClick={()=>rename("")}><X size={15}/></button>
             </form>:<>
-            <button type="button" onClick={()=>jump({kind:"item",code:r.code})}><strong>{r.code}</strong><small>{r.name}</small></button>
+            <button type="button" title={r.code+" · "+r.name} onClick={()=>jump({kind:"item",code:r.code})}><strong>{r.code}</strong><small>{r.name}</small></button>
             {save&&r.revision&&<input type="checkbox" className="item-check" name={"pick-"+r.id} aria-label={r.code+" · "+r.name}
               disabled={busy} checked={picked.includes(r.id)} onChange={e=>pickItems(e.target.checked?[...picked,r.id]:picked.filter(id=>id!==r.id))}/>}
             {save&&r.revision&&<button title={t("editEntry")} disabled={busy} onClick={()=>{edit(undefined);rename(r.id);type(r.name);}}><Pencil size={14}/></button>}
@@ -470,7 +494,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       <button className="free-toggle" aria-label={t("treeFree")} disabled={busy||working||!!pending} aria-pressed={free} title={t("treeFreeHint")} onClick={()=>toggleFree()}><Move size={16}/><span>{t("treeFree")}</span></button>
       {free&&<button className="branch-reset" title={t("treeRealign")} aria-label={t("treeRealign")} disabled={busy||working} onClick={()=>realign(v=>v+1)}><RotateCcw size={16}/></button>}
       {!free&&<><label className="branch-choice" title={t("treeLayout")}><Network size={16}/><select name="tree-layout" aria-label={t("treeLayout")} title={t("treeLayout")} value={layout} onChange={e=>{arrange(e.target.value);canvas.current?.scrollTo(0,0);}}>
-        <option value="side">{t("treeSide")}</option><option value="down">{t("treeDown")}</option><option value="list">{t("treeList")}</option>
+        <option value="side">{t("treeSide")}</option><option value="down">{t("treeDown")}</option><option value="list">{t("treeList")}</option><option value="compact">{t("treeCompact")}</option>
       </select></label>
       <label className="branch-choice" title={t("treeSort")}><ArrowDownWideNarrow size={16}/><select name="tree-sort" aria-label={t("treeSort")} title={t("treeSort")} value={sort} onChange={e=>{orderBy(e.target.value);canvas.current?.scrollTo(0,0);}}>
         <option value="default">{t("treeDefault")}</option><option value="name">{t("treeAZ")}</option>
@@ -485,9 +509,9 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       {!promptOpen&&issue&&<span role="alert">{t(issue)}</span>}
     </div>
 
-    <div className="branch-canvas" data-layout={free?"free":layout} inert={working||promptOpen} ref={canvas} title={t("treeZoom")}
+    <div className="branch-canvas" data-layout={free?"free":layout} inert={working||promptOpen} ref={canvas} title={t(compact?"compactScroll":"treeZoom")}
       onPointerDown={e=>{
-        if(free||e.button!==0||(e.target as Element).closest("button,input,select,label,[data-level=item]")||e.ctrlKey||e.metaKey)return;
+        if(free||compact||e.button!==0||(e.target as Element).closest("button,input,select,label,[data-level=item]")||e.ctrlKey||e.metaKey)return;
         const el=e.currentTarget;
         pan.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop};
         el.setPointerCapture(e.pointerId);
@@ -504,7 +528,12 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       }}
       onDoubleClickCapture={e=>{if(e.ctrlKey||e.metaKey)e.stopPropagation();}}>
         {free?<FlowBoard reset={resetLayout} writable={!!save&&!busy} drop={propose} scaled={scale} nodes={visibleBranches} positions={positions} hierarchy={nodes} render={card} zoom={zoom}/>:
-          <ul style={{zoom}} className={comparing?"branch-pair":undefined}>{(comparing?pinned:roots).map(card)}</ul>}
+          <ul style={{zoom}} className={comparing?"branch-pair":undefined}>
+            {compact&&<li className="compact-head"><strong>{period??t("allPeriods")}</strong>
+              <span className="compact-values"><span>{t("item")}</span><span>{t("compactLines")}</span><span>{t("abcSpend")}</span></span>
+            </li>}
+            {(comparing?pinned:roots).map(card)}
+          </ul>}
     </div>
       <div className="branch-footer" inert={promptOpen}>
     <details className="branch-shared">

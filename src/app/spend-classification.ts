@@ -41,3 +41,19 @@ export function categorySlice(nodes:Segment[],category:string) {
     repeatsCategory(branch.name,children[0].name)) return {category,sub:children[0].id};
   return {category};
 }
+
+/** A leaf links directly to items. On mixed branches the parent's own
+ * bucket is distinct from its children and must not reopen the parent. */
+export function branchSlice(nodes:Segment[],id:string,current?:string):import("../db/purchasing").Slice{
+  if(id==="none")return {category:"none"};
+  if(id===current)return {sub:id};
+  const node=nodes.find(n=>n.id===id);
+  if(!node)return {sub:id};
+  const hasChildren=nodes.some(n=>(n.treeParent??n.parent)===id&&(!n.archived||n.lines));
+  if(!hasChildren)return {sub:id};
+  if(node.level==="category"){
+    const path=categorySlice(nodes,id);
+    if(path.sub)return {sub:path.sub};
+  }
+  return {treeParent:id,rank:node.level==="family"?"category":undefined};
+}
