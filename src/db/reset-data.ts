@@ -1,5 +1,6 @@
 import type {TransactionSql} from "postgres";
 
+import {lineProfile} from "./spend-rules.ts";
 // Fixed dependency order. Only server-owned transactions may run this operation.
 const purchases = [
   "tree_undo","import_changes","import_issues","import_journal","import_runs",
@@ -21,6 +22,7 @@ export async function resetData(tx:TransactionSql,actor:string,org:string,name:s
     on m.organization_id=o.id where o.id=${org} and m.user_id=${actor} and m.active and m.role='admin'
     for update of o,m`;
   if(!access||name!==access.name)throw Error("DENIED");
+  if(scope==="purchases")await tx`delete from peran.classification_rules where organization_id=${org} and source_profile=${lineProfile}`;
   for(const table of scope==="catalog"?[...purchases,...catalog]:purchases){
     await tx`delete from peran.${tx(table)} where organization_id=${org}`;
   }

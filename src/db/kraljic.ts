@@ -1,4 +1,4 @@
-import {spendRules} from "./spend-rules.ts";
+import {spendRules,classificationId} from "./spend-rules.ts";
 import type {TransactionSql} from "postgres";
 import {aggregate,type Level} from "../app/kraljic.ts";
 
@@ -22,7 +22,7 @@ export async function matrix(tx:TransactionSql,org:string,level:Level,year:numbe
       from peran.fx_rates where organization_id=${org} and kind='budget' and base_currency='EUR'
       order by period_start,quote_currency,recorded_at desc
     ), amounts as (
-      select o.supplier_id,l.item_id,o.currency,coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id) sub_id,
+      select o.supplier_id,l.item_id,o.currency,${classificationId(tx)} sub_id,
         case when count(*) filter(where o.currency<>'EUR' and l.erp_fields->>'eur' is null)=0
           then sum(case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end) end export_amount,date_trunc('year',o.ordered_on::timestamp)::date yr,sum(l.net_amount) amount
       from peran.purchase_orders o join peran.purchase_order_lines l

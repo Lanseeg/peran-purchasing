@@ -31,8 +31,6 @@ export function descends(n:Segment,id:string,index:Map<string,Segment>){
   return false;
 }
 export function dropAction(from:Segment,to:Segment,index:Map<string,Segment>){
-  if(from.id===to.id||from.archived||to.archived||descends(to,from.id,index)||from.parent===to.id)return "invalid";
-  if(from.level===to.level)return from.level==="sub"?"choose":"merge";
-  if(from.level==="category"&&to.level==="family"||from.level==="sub"&&to.level==="category")return "move";
-  return "invalid";
+  if(from.id===to.id||from.archived||to.archived||descends(to,from.id,index))return "invalid";
+  return from.parent===to.id?"merge":"choose";
 }

@@ -1,3 +1,4 @@
+import {spendSettings} from "../src/db/spend-settings.ts";
 import {purchasing} from "../src/db/purchasing.ts";
 import {saveItem,itemDirectory} from "../src/db/items.ts";
 import {savePersonal} from "../src/db/personal.ts";
@@ -80,6 +81,32 @@ export async function testCards(tx:TransactionSql,admin:string){
   const [{id:family}]=await tx`insert into peran.families(organization_id,name) values(${org},'ERP') returning id`;
   const [{id:category}]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${family},'C-EQ') returning id`;
   const [{id:sub}]=await tx`insert into peran.subcategories(organization_id,category_id,name) values(${org},${category},'C-EQ') returning id`;
+  const [unmapped]=await tx`update peran.purchase_order_lines set item_id=null,source_item=null
+    where organization_id=${org} and net_amount=200 returning id`;
+  const access={id:org,role:"buyer"};
+  const assign={kind:"lines" as const,ids:[unmapped.id],leaf:family};
+  const assigned=await spendSettings(tx,access,"rules",assign);
+  const manual=assigned.rules!.find(r=>r.line)!;
+  assert.ok(manual.group.includes("SAP"));
+  assert.equal(Number((await purchasing(tx,{organization:org},{family,summaryOnly:true},"USD")).totals[0].amount),200);
+  assert.equal((await orderBook(tx,{organization:org},{category:"none"},{kind:"supplier",code:"S1"})).lines,1);
+  await spendSettings(tx,access,"rules",{kind:"remove",id:manual.id});
+  assert.equal((await orderBook(tx,{organization:org},{category:"none"},{kind:"supplier",code:"S1"})).lines,2);
+  await tx`update peran.purchase_order_lines set description='Printer cartridge' where id=${unmapped.id}`;
+  const byVendor={kind:"fallback" as const,by:"vendor" as const,line:unmapped.id,leaf:family,phrase:""};
+  const estimate=await spendSettings(tx,access,"rules",byVendor);
+  assert.equal(estimate.preview!.matches,2);
+  await spendSettings(tx,access,"rules",{...byVendor,confirm:estimate.preview!.signature});
+  const byText={...byVendor,by:"text" as const,leaf:sub,phrase:"PRINTER"};
+  const overlap=await spendSettings(tx,access,"rules",byText);
+  assert.equal(overlap.preview!.replaced,1);
+  const applied=await spendSettings(tx,access,"rules",{...byText,confirm:overlap.preview!.signature});
+  const filtered=await purchasing(tx,{organization:org},{family,summaryOnly:true,
+    drill:{field:"vendor",page:0,iso:"USD",sort:"amount",desc:true,search:"Cartridge"}},"USD");
+  assert.equal(filtered.details.length,1);
+  assert.equal(filtered.details[0].line_id,unmapped.id);
+  assert.equal(Number(filtered.totals[0].amount),200);
+  for(const rule of applied.rules!.filter(r=>r.vendor||r.text))await spendSettings(tx,access,"rules",{kind:"remove",id:rule.id});
   await tx`insert into peran.classification_rules(organization_id,source_profile,source_label,subcategory_id)
     values(${org},'spend:material:uncoded:SAP','C-EQ',${sub})`;
   await tx`update peran.purchase_order_lines set item_id=null,source_item=null,description='Software rental',erp_fields='{"materialGroup":"C-EQ"}'

@@ -38,6 +38,8 @@ type Tools = {
   rememberYear?:(year?:number)=>void;
   analyse:(node?:Segment)=>void;
   classifyPending:()=>void;
+  openMappings:(node:string)=>void;
+  mappingRequest?:{node:string};
   explore:(context:OrderContext)=>void;
   comparison?:boolean;
   supplierBar?:HTMLDivElement|null;
@@ -63,7 +65,7 @@ export function StarButton({kind,code}:Focus) {
 const PlantMap=dynamic(()=>import("./PlantMap"),{ssr:false});
 type Step = {axis?:import("./spend-preference").SpendAxis;group?:string;archived?:boolean;label:string;slice:Slice};
 export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment[];children?:React.ReactNode}) {
-  const {organization,expectedUser,currency,jump,explore,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
+  const {organization,expectedUser,currency,jump,explore,openMappings,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
   const demo = false;
   const {plants=[],plant:siteFilter="",period,trail,target:entry}=useContext(DeskTools);
@@ -106,7 +108,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [details,inspect]=useState(pending);
   const [retry,reload] = useState(0);
   const [failed,fail] = useState(false);
-  const [loaded,set] = useState<{book:Report;period?:number;group?:string;treeParent?:string;portfolio:boolean;target?:Focus;details:boolean;home:boolean;body:string}>();
+  const [loaded,set] = useState<{book:Report & {directOnly?:boolean};period?:number;group?:string;treeParent?:string;portfolio:boolean;target?:Focus;details:boolean;home:boolean;body:string}>();
   const report=loaded?.book;
   const [loading,wait]=useState(true);
   const [siteMaps,setSiteMaps]=useState({home:false,sites:true});
@@ -132,7 +134,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const target = slice.focus ?? focus;
   const background=tab!=="home"&&!bySite;
   const portfolio=!bySite&&!focus&&!details&&!abc&&!target&&!slice.category&&(!steps.length||!slice.sub&&!slice.treeParent);
-  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,regroup,family,scopeCategory,timeline:portfolio&&!!timeline,timelineBy:timeline?timeBy:"total",basis,focus:target,quantity:abc&&byQty}});
+  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,autoDirect:!!slice.treeParent&&!localAxis&&!details&&!abc&&!focus,regroup,family,scopeCategory,timeline:portfolio&&!!timeline,timelineBy:timeline?timeBy:"total",basis,focus:target,quantity:abc&&byQty}});
   // Bring the next plot into view on navigation.
   useLayoutEffect(()=>{
     if(focus)return;
@@ -411,8 +413,11 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,group,archived:report.linked.find(l=>l.code===row.code)?.archived,slice:{...grouping,focus:{kind:report.kind,code:row.code}}}]);
           else if(!focus){chartABC(false);setQty(false);inspect(true);}
         }
+        const mappingShortcut=(id:string)=><button type="button" className="sp-orders" disabled={loading||busy}
+          aria-label={t("reclassDirect")} title={t("reclassDirect")} onClick={()=>openMappings(id)}><FolderTree size={16}/></button>;
         function rowShortcut(index:number){
           const row=parts[index];
+          if(!demo&&row.id===loaded?.treeParent&&(report?.kind==="category"||report?.kind==="sub"))return mappingShortcut(row.id);
           if(!report||demo||!row.code||row.id==="none"||(report.kind!=="item"&&report.kind!=="supplier"))return null;
           return shortcut({kind:report.kind,code:row.code},report.linked.find(l=>l.code===row.code)?.archived);
         }
@@ -441,6 +446,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           </div></div>
           {focus?controls(plots):abc&&<div className="sp-axes">{axes}</div>}
           </div>
+          {report.directOnly&&loaded.treeParent&&<div className="direct-hint"><small>{t("directOnlyHint")}</small>{mappingShortcut(loaded.treeParent)}</div>}
           {!focus&&warning&&<small className="sp-warning" role="status">{note}</small>}
         </>;
         return <section key={total.currency} className="spend-slice">
@@ -459,8 +465,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
               title,
               single:parts.length===1&&report.kind==="sub"}}/>}
           {loading&&!focus&&(!abc||parts.length<2)?<Loading shape="review"/>:<>
-          {details&&(!focus||slice.withoutItem)&&<button className="pp-inspect" onClick={()=>go(steps.slice(0,-1))}>{t("spReturn")}</button>}
-          {details&&(!focus||slice.withoutItem)&&!qty&&<SpendDetails vendor={(code,archived)=>jump({kind:"supplier",code},archived)} key={body+total.currency} organization={organization} expectedUser={expectedUser}
+          {details&&slice.category!=="none"&&(!focus||slice.withoutItem)&&<button className="pp-inspect" onClick={()=>go(steps.slice(0,-1))}>{t("spReturn")}</button>}
+          {details&&(!focus||slice.withoutItem)&&!qty&&<SpendDetails back={()=>go(steps.slice(0,-1))} vendor={(code,archived)=>jump({kind:"supplier",code},archived)} key={body+total.currency} organization={organization} expectedUser={expectedUser}
             slice={{...slice,family,scopeCategory,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
             unclassified={slice.category==="none"} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}
           {abc&&!showABC&&<small>{t(enough?"spOnly":"abcNone")}</small>}
@@ -471,7 +477,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
               return <div key={r.id}>
                 <i style={{background:plotted[i].color??colors[i%colors.length]}}/>
                 <button disabled={busy || (r.id==="none" && report.kind==="supplier")}
-                  onClick={()=>visit(i)}>{label}</button>
+                  title={r.id===loaded.treeParent?t("directHelp"):undefined} onClick={()=>visit(i)}>{label}</button>
                 {rowShortcut(i)}
                 <button title={t("flipShare")} onClick={()=>toggle(!percent)}>
                   {percent ? denom ? ratio(r.amount).toLocaleString(locale,{maximumFractionDigits:2})+" %" : "—" :

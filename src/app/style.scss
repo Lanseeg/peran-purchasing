@@ -1292,6 +1292,39 @@ dialog.erp-dialog {
   display:grid; gap:4px; padding:10px 12px; background:var(--bg); border-radius:10px;
   strong { color:var(--orange); }
 }
+.pp-lines {
+  .sp-classify-bar, .sp-assign-lines {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+  .sp-classify-bar {
+    label {display:flex;align-items:center;gap:8px;flex:1 1 270px;flex-wrap:wrap;}
+    select {flex:1 1 150px;width:auto;}
+    input {flex:3 1 210px;}
+    button {min-height:34px;}
+  }
+  .sp-tip {position:relative;
+    span {display:none;position:absolute;top:100%;left:0;z-index:5;width:min(290px,65vw);padding:12px;border:1px solid var(--border);border-radius:9px;background:var(--bg);color:var(--text);text-align:left;line-height:1.55;}
+    &:hover span,&:focus span {display:block;}
+  }
+  details.sp-folders {flex:1 1 170px;min-width:0;padding:0;border:0;
+    summary {display:flex;align-items:center;gap:7px;background:var(--bg);border-radius:8px;padding:10px;}
+    svg {flex:none;color:var(--orange);}
+    &[open] {flex-basis:100%;}
+    section {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:6px;max-height:24vh;overflow:auto;}
+    div {display:flex;gap:3px;margin:4px 0;}
+    button {display:flex;gap:8px;align-items:center;overflow-wrap:anywhere;min-width:0;}
+    section button:first-child {flex:1;text-align:left;}
+  }
+  .sp-fallback {grid-column:1/-1;background:var(--bg);border-radius:10px;padding:12px;display:grid;gap:8px;
+    >div {display:flex;flex-wrap:wrap;gap:6px;}
+    >div button:last-child {margin-left:auto;}
+  }
+  .sp-rule-icon {padding:8px;}
+  .sp-assign-lines {position:sticky;top:0;z-index:2;background:var(--panel);padding:8px 0;border-bottom:1px solid var(--border);}
+  .sp-assign-lines label {display:flex;align-items:center;}
+  .sp-assign-lines select {flex:1 1 190px;}
+  .sp-assign-row {display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:start;gap:10px;}
+  .sp-assign-row > input {margin-top:9px;}
+  .sp-assign-lines input,.sp-assign-row > input {width:17px;height:17px;accent-color:var(--orange);cursor:pointer;}
+}
 .pp-lines .pp-suggestion {
   flex-direction:column; align-items:flex-start; text-align:left; color:var(--orange);
   small { font-weight:500; }
@@ -2317,6 +2350,7 @@ main.floating .workspace .segments .branch-board:not(:fullscreen) .branch-stage[
   line-height:1.45;
 }
 
+.direct-hint {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .shell .workspace.pc-beta {
   display:flex;flex-direction:column;gap:12px;min-width:0;container-type:inline-size;
   > * {flex-shrink:0;}

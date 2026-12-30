@@ -1,12 +1,12 @@
 import type {TransactionSql} from "postgres";
-import {spendRules} from "./spend-rules.ts";
+import {spendRules,classificationId} from "./spend-rules.ts";
 
 export type Footprint={external_code?:string|null;money?:{iso:string;amount:number;eur:number|null;budget:number|null}[]|null;location:string|null;revision:number|null;leaf:string;site:string|null;source:string;lines:number;kind:"item"|"supplier"|"document"|"branch";code:string;name:string;id:string};
 export async function footprint(tx:TransactionSql,org:string,year?:number,plant?:string,currency?:string){
   const target=currency&&["EUR","USD","GBP","CNY","JPY","CHF"].includes(currency)?currency:"EUR";
   if(year!=null&&(!Number.isInteger(year)||year<1900||year>2200)||plant&& !/^[a-f0-9-]{36}$/.test(plant))throw Error("TECH_INVALID");
   return tx<Footprint[]>`with base as (
-    select coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id) leaf,l.site_id site,l.source_key source,l.item_id,l.source_item,o.supplier_id,
+    select ${classificationId(tx)} leaf,l.site_id site,l.source_key source,l.item_id,l.source_item,o.supplier_id,
       o.currency,l.net_amount,date_trunc('year',o.ordered_on::timestamp)::date yr,
       case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end eur
     from peran.purchase_order_lines l join peran.purchase_orders o on o.organization_id=l.organization_id and o.id=l.order_id

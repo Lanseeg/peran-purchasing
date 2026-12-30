@@ -1,5 +1,5 @@
 import {branchScope} from "./branch-scope.ts";
-import {spendRules} from "./spend-rules.ts";
+import {spendRules,classificationId} from "./spend-rules.ts";
 import { checkFocus, type Focus } from "./purchasing.ts";
 import type { TransactionSql } from "postgres";
 
@@ -66,7 +66,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
   for(const id of [plant,family,category,sub,treeParent])if(id!==undefined&&(typeof id!=="string"||!id||id.length>40))throw Error("INVALID_ORDER");
   const classificationJoins=!order&&(family||category||sub||treeParent)?tx`
     ${spendRules(tx)}
-    left join peran.classification_targets sg on sg.organization_id=l.organization_id and sg.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)`:tx``;
+    left join peran.classification_targets sg on sg.organization_id=l.organization_id and sg.id=${classificationId(tx)}`:tx``;
   const join = tx`from peran.purchase_orders o
     join peran.purchase_order_lines l on l.organization_id=o.organization_id
       and l.order_id=o.id and l.source_key=o.source_key

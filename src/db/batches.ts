@@ -4,7 +4,7 @@ import {createHash,randomUUID} from "node:crypto";
 import type {TransactionSql} from "postgres";
 import {prepare,type InputRow} from "../imports/batch.ts";
 import type {Profile} from "../imports/models.ts";
-import {manualPrefix,automaticPrefix} from "./spend-rules.ts";
+import {manualPrefix,automaticPrefix,lineProfile} from "./spend-rules.ts";
 
 type Tx=TransactionSql;
 type Table="group_destinations"|"classification_rules"|"families"|"categories"|"subcategories"|"supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
@@ -77,6 +77,11 @@ async function undo(tx:Tx,org:string,user:string,id:string){
   for(const table of [...new Set(events.map(e=>e.table))].reverse()){
     const target=tx("peran."+table);
     const all=events.filter(e=>e.table===table);
+    if(table==="purchase_order_lines"){
+      const created=all.filter(e=>!e.before).map(e=>e.id);
+      if(created.length)await tx`delete from peran.classification_rules where organization_id=${org}
+        and source_profile=${lineProfile} and source_label=any(${created}::text[])`;
+    }
     if(table==="subcategories"||table==="categories"||table==="families"){
       const ids=all.filter(e=>!e.before).map(e=>e.id);
       if((await tx`select 1 from peran.group_destinations where organization_id=${org} and curated and subcategory_id=any(${ids}::uuid[]) limit 1`).length)invalid("linked");

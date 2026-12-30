@@ -146,9 +146,9 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     const from=physical.get(pending.from.id)!;
     if(!from||from.revision!==pending.from.revision){fail("segmentConflict");return;}
     const to=pending.to??(pending.archive?targets.find(n=>n.id===destination):undefined);
-    if(to&&pending.action==="move")return perform({...from,operation:"move",parent:to.id});
-    if(to&&pending.action==="nest")return perform({...from,operation:"nest",target:to.id,targetRevision:to.revision});
     if(pending.action==="choose")return;
+    if(pending.to)return perform({operation:"drop",mode:pending.action==="merge"?"merge":"attach",id:from.id,
+      revision:from.revision,target:pending.to.id,targetRevision:pending.to.revision});
     if(pending.archive&&destination&&!to){fail("segmentConflict");return;}
     return perform(to?{...from,operation:"merge",target:to.id,targetRevision:to.revision}
       :pending.split?{...from,operation:"split",children:splitChildren.map(n=>n.id+":"+n.revision)}
@@ -331,8 +331,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     const child=children.get(n.id)??[];
     const showItems=selected?.id===n.id&&articles.size>0;
     const closed=collapsed.includes(n.id);
-    const merge=drag&&drag.id!==n.id&&drag.level===n.level;
-    const accepts=grip?grip!==n.id:merge||drag&&drag.parent!==n.id&&((drag.level==="category"&&n.level==="family")||(drag.level==="sub"&&n.level==="category"));
+    const accepts=grip?grip!==n.id:drag&&dropAction(drag,n,index)!=="invalid";
     return <li key={n.id} data-node={n.id}>
       <motion.div layout={!free&&!compact} layoutId={free||compact?undefined:n.id} data-branch={n.id} transition={{duration:.26}} className="branch-card" data-level={n.level} data-pinned={pair.includes(n.id)}
         style={{"--tint":colors.inherited.get(n.id)} as CSSProperties}
@@ -653,7 +652,8 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
           initial={{scale:.9,y:16}} animate={{scale:1,y:0}} exit={{opacity:0,scale:.96,y:8,transition:{duration:.13}}} transition={{type:"spring",stiffness:390,damping:26}}
           onKeyDown={e=>{if(e.key==="Escape"){e.stopPropagation();e.preventDefault();if(!working){confirm(undefined);fail("");}}}}>
           <strong id={group+"merge"}>{t(pending.action==="move"||pending.action==="nest"?"attachAsk":pending.action==="choose"?"chooseDrop":"mergeAsk")}</strong>
-          <small id={group+"impact"}><b>{pending.from.name} → {pending.to.name}</b><br/>{pending.action==="choose"?null:t(pending.action==="move"||pending.action==="nest"?"attachHelp":pending.from.level==="sub"?"mergeSub":"mergeBranch")}</small>
+          <small id={group+"impact"}><b>{pending.from.name} → {pending.to.name}</b><br/>{t(pending.action==="choose"?"dropChoice":pending.action==="merge"?"dropMerge":"attachHelp")}</small>
+          <small>{t("dropScope")}{pending.from.level==="family"&&" "+t("dropBuyers")}</small>
           {pending.action==="choose"&&<>
             <button onClick={()=>confirm({...pending,action:"nest"})}>{t("attachNow")}</button>
             <button onClick={()=>confirm({...pending,action:"merge"})}>{t("mergeNow")}</button>

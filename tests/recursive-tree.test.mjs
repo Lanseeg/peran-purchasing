@@ -23,12 +23,16 @@ const tree=[
 test("Free placement distinguishes moves, merges and nested groups and rejects cycles",()=>{
   const index=new Map(tree.map(n=>[n.id,n]));
   const [f,c,s,x,z,y]=tree;
-  assert.equal(dropAction({...c,parent:"old"},f,index),"move");
-  assert.equal(dropAction(c,{...c,id:"c2"},index),"merge");
+  assert.equal(dropAction({...c,parent:"old"},f,index),"choose");
+  assert.equal(dropAction(c,{...c,id:"c2"},index),"choose");
   assert.equal(dropAction(s,z,index),"invalid");
+  for(const from of [f,c,s])for(const to of [f,c,s]){
+    assert.equal(dropAction(from,{...to,id:"other",parent:null},index),"choose");
+    assert.equal(dropAction(from,from,index),"invalid");
+  }
   assert.equal(dropAction(s,y,index),"choose");
-  assert.equal(dropAction(z,c,index),"move");
-  assert.equal(dropAction(z,x,index),"invalid");
+  assert.equal(dropAction(z,c,index),"choose");
+  assert.equal(dropAction(z,x,index),"merge");
 });
 test("Reimports and the destination picker agree on recursive paths for multiple ERP sources",()=>{
   const rows=tree.map(n=>({...n,kind:({family:"families",category:"categories",sub:"subcategories"})[n.level]}));

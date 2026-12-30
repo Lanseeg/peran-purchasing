@@ -6,10 +6,10 @@ import type {Assignment,GroupRow,assignGroups} from "../db/group-destinations";
 import {Loading} from "./Loading";
 
 type Impact=Awaited<ReturnType<typeof assignGroups>>;
-type Props={organization:string;expectedUser:string;nodes:Segment[];refresh:()=>void};
+type Props={initial?:{node:string};organization:string;expectedUser:string;nodes:Segment[];refresh:()=>void};
 const key=(r:GroupRow)=>JSON.stringify([r.source,r.code]);
 
-export function GroupDestinations({organization,expectedUser,nodes,refresh}:Props){
+export function GroupDestinations({initial,organization,expectedUser,nodes,refresh}:Props){
   const {t}=useTranslation();
   const [data,set]=useState<{groups:GroupRow[];impact?:Impact;writable:boolean}>();
   const [selection,choose]=useState<string[]>([]);
@@ -22,7 +22,12 @@ export function GroupDestinations({organization,expectedUser,nodes,refresh}:Prop
   const groups=data?.groups??[];
   const selected=groups.filter(g=>selection.includes(key(g)));
   const label=(g:GroupRow)=>paths.find(p=>p.id===g.leaf)?.name??t("unclassified");
-  const visible=groups.filter(g=>[g.source,g.code,g.label,label(g)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
+  const [node,restrict]=useState(initial?.node);
+  useEffect(()=>{
+    restrict(initial?.node);
+    if(initial){choose([]);review(undefined);filter("");pick("");}
+  },[initial]);
+  const visible=groups.filter(g=>(!node||g.leaf===node)&&[g.source,g.code,g.label,label(g)].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const all=visible.length>0&&visible.every(g=>selection.includes(key(g)));
   async function load(change?:Assignment,signal?:AbortSignal){
     lock(true);tell("");
@@ -42,6 +47,8 @@ export function GroupDestinations({organization,expectedUser,nodes,refresh}:Prop
     const c=new AbortController();void load(undefined,c.signal);return ()=>c.abort();
   },[organization,expectedUser]);
   return <section className="erp-assign">
+    {node&&<button type="button" ref={el=>{if(el&&initial&&busy)el.scrollIntoView({block:"nearest"});}}
+      onClick={()=>restrict(undefined)}>{paths.find(p=>p.id===node)?.name} ×</button>}
     <small>{t("mapGuide25")}</small>
     {status&&<strong role="status">{t(status)} {status==="mapError25"&&<button onClick={()=>{choose([]);void load();}}>{t("refreshData")}</button>}</strong>}
     {busy&&<Loading compact/>}

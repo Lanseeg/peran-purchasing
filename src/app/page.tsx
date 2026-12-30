@@ -70,6 +70,7 @@ function App() {
     [demoOpen, A] = useState(false),
     [popup, D] = useState(""),
     [drag, G] = useState(false);
+  const [mappingRequest,requestMapping]=useState<{node:string}>();
   const [links, setLinks] = useState<Partial<Record<WindowId, { name: string; id: number; archived?:boolean }>>>({});
   const active = (demoOpen && !identity) || Boolean(workspace);
   const desk = useDesktop(active);
@@ -196,7 +197,7 @@ function App() {
     E("");
   }
   function reset(i: number) {
-    setLinks({});orders({});analyse({launch:0});
+    setLinks({});requestMapping(undefined);orders({});analyse({launch:0});
     I(i);
     Y("");
     W(["spend", "supplier"]);
@@ -310,7 +311,7 @@ function App() {
   }}>{t("arrange")}</button>;
   return (
     <Display.Provider value={{light, animations:prefs?.animations ?? true, chart:prefs?.chart ?? "percent"}}>
-    <DeskTools.Provider value={{taskbar,layer,classifyPending:()=>{
+    <DeskTools.Provider value={{taskbar,layer,mappingRequest,openMappings:node=>{requestMapping({node});open("families");},classifyPending:()=>{
         setLinks(old=>({...old,spend:{name:"none",id:(old.spend?.id??0)+1}}));
         open("spend");
       },analyse:node=>{analyse(old=>({id:node?.id,launch:old.launch+1}));open("lineAnalysis");},explore:context=>{orders(previous=>({...context,launch:(previous.launch??0)+1}));open("orders");},warn:session.warn,update:workspace ?? undefined,organization:workspace?.id ?? "",expectedUser:identity?.id ?? "",
@@ -510,7 +511,7 @@ function App() {
                       </button>
                       <button
                         title={t("close")}
-                        onClick={() => {if(id==="orders")orders({});if(id==="lineAnalysis")analyse({launch:0});if(k==="item"||k==="spend"||k==="supplier")setLinks(old=>{const next={...old};delete next[id];return next;});desk.forget(id);W(old=>old.filter(x=>x!==id));}}
+                        onClick={() => {if(id==="families")requestMapping(undefined);if(id==="orders")orders({});if(id==="lineAnalysis")analyse({launch:0});if(k==="item"||k==="spend"||k==="supplier")setLinks(old=>{const next={...old};delete next[id];return next;});desk.forget(id);W(old=>old.filter(x=>x!==id));}}
                       >
                         <X />
                       </button>

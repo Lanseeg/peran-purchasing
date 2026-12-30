@@ -1,10 +1,11 @@
-import {spendRules} from "./spend-rules.ts";
+import {dropBranch,type Drop} from "./drop-branch.ts";
+import {spendRules,classificationId} from "./spend-rules.ts";
 import type { TransactionSql } from "postgres";
 
 export type Level = "family" | "category" | "sub";
 export type Segment = {archivedItems?:number;rules?:number;mappings?:number;directItems?:number;directLines?:number;treeParent?:string|null;sources?:string[];archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
 export type PromotionBranch={id:string;revision:number};
-export type SegmentChange = {operation:"moveItems";target:string;targetRevision:number;items:{id:string;revision:number}[]} | {operation:"undo";token:string} | {operation:"renameItem";target?:string;id:string;name:string;revision:number} | Pick<Segment,"level"|"parent"|"name"> & (
+export type SegmentChange = Drop | {operation:"moveItems";target:string;targetRevision:number;items:{id:string;revision:number}[]} | {operation:"undo";token:string} | {operation:"renameItem";target?:string;id:string;name:string;revision:number} | Pick<Segment,"level"|"parent"|"name"> & (
   {operation:"create";nestUnder?:string} | {operation:"nest";id:string;revision:number;target:string;targetRevision:number} | {operation:"split";id:string;revision:number;children:string[]} | {operation:"merge";target:string;targetRevision:number;id:string;revision:number} | {operation:"promote";absorb?:boolean;id:string;revision:number;parentRevision:number;branches:PromotionBranch[]} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
 );
 
@@ -12,7 +13,7 @@ export type SegmentChange = {operation:"moveItems";target:string;targetRevision:
 export async function segments(tx:TransactionSql, org:string) {
   const nodes=await tx<Segment[]>`
     with spend as (
-      select coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id) as id,count(*)::int as lines,array_agg(distinct l.source_key) sources
+      select ${classificationId(tx)} as id,count(*)::int as lines,array_agg(distinct l.source_key) sources
       from peran.purchase_order_lines l
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
@@ -54,6 +55,11 @@ const uuid = (id:unknown) => typeof id==="string" &&
   /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 
 export async function saveSegment(tx:TransactionSql, org:string, input:SegmentChange) {
+  if(input?.operation==="drop"){
+    if(!uuid(input.id)||!uuid(input.target))throw Error("INVALID_SEGMENT");
+    await tx`select pg_advisory_xact_lock(hashtextextended('segments:' || ${org}::text,0))`;
+    return dropBranch(tx,org,input);
+  }
   if(input?.operation==="moveItems"){
     const {items,target,targetRevision}=input;
     if(!uuid(target)||!Number.isSafeInteger(targetRevision)||!Array.isArray(items)||!items.length||

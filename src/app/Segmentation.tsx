@@ -7,7 +7,7 @@ import {createPortal} from "react-dom";
 import {ClassificationRules} from "./SpendDetails";
 import {destinations,unclassifiedLines} from "./spend-classification";
 import { DeskTools } from "./DeskTools";
-import { useContext, useState } from "react";
+import { useContext, useState, useEffect } from "react";
 import { ChartNoAxesCombined, ClipboardList, ChevronRight, House, Pencil, Archive } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Level, Segment, SegmentChange } from "../db/segments";
@@ -18,7 +18,7 @@ const levels:Level[] = ["family","category","sub"];
 const labels = ["familyLevel","categoryLevel","subLevel"];
 
 export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) {
-  const {analyse,currency,list,trail:bar,organization,expectedUser,explore,classifyPending} = useContext(DeskTools);
+  const {analyse,currency,list,trail:bar,organization,expectedUser,explore,classifyPending,mappingRequest} = useContext(DeskTools);
   const [archiveRequest,requestArchive]=useState<Segment>();
   const [target,move]=useState("");
   const [tab,setTab]=useState("catalog");
@@ -31,6 +31,10 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     return roots.length===1 && nodes.some(n=>n.parent===roots[0].id&&!n.archived)?[roots[0].id]:[];
   });
   const [draft,edit] = useState<Segment>();
+  const [mappingFilter,filterMapping]=useState<{node:string}>();
+  useEffect(()=>{
+    if(mappingRequest&&!draft){filterMapping(mappingRequest);setTab("groups");}
+  },[mappingRequest]);
   const [name,type] = useState("");
   const [query,filter] = useState("");
   const [issue,fail] = useState("");
@@ -82,7 +86,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     {tab==="catalog"&&(bar?createPortal(crumbs,bar):crumbs)}
     {tabs}
     <FamilyTabs active={tab} choose={setTab} locked={busy||!!draft} count={pending}>
-    {tab==="groups"?<GroupDestinations organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>:rules?<>
+    {tab==="groups"?<GroupDestinations initial={mappingFilter} organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>:rules?<>
       <div className="pp-pending">
         <div><strong>{t("spPending")} · {pending.toLocaleString(i18n.language)}</strong>
         {pending>0&&<small>{t("spHelp")}</small>}</div>

@@ -38,6 +38,11 @@ function mock(admin){
       assert.deepEqual(values,[org,"actor"]);
       return admin?[{name:"Demo"}]:[];
     }
+    if(sql==="delete from peran.classification_rules where organization_id=? and source_profile=?"){
+      assert.deepEqual(values,[org,"spend:material:line:"]);
+      deleted.push("line-rules");
+      return;
+    }
     assert.equal(sql,"delete from peran.? where organization_id=?");
     assert.equal(values[1],org);
     deleted.push(values[0]);
@@ -56,6 +61,7 @@ test("Reset scopes preserve identity, permissions and preferences",async()=>{
   for(const scope of ["purchases","catalog"]){
     const {tx,deleted}=mock(true);
     await resetData(tx,"actor",org,"Demo",scope);
+    assert.equal(deleted.includes("line-rules"),scope==="purchases");
     for(const table of ["purchase_orders","purchase_order_lines","goods_receipts","import_runs"])assert.ok(deleted.includes(table));
     for(const table of ["suppliers","items","technical_documents","sites","import_profiles"])assert.equal(deleted.includes(table),scope==="catalog");
     for(const table of ["organizations","memberships","user_preferences","fx_delegations","fx_settings","fx_rates"])assert.ok(!deleted.includes(table));

@@ -269,7 +269,17 @@ export async function POST(request: Request) {
             if (!org) throw Error("DENIED");
             if (body.action==="procurement") return procurement(tx,org.id,body.filter);
             if (body.demo===true) return null;
-            if (body.action==="purchasing") return purchasing(tx,{organization:org.id},body.slice,body.currency);
+            if (body.action==="purchasing"){
+              const scope={organization:org.id};
+              const report=await purchasing(tx,scope,body.slice,body.currency);
+              const slice=body.slice;
+              if(slice?.autoDirect===true&&slice.treeParent&&!slice.regroup&&!slice.focus&&!slice.drill&&!slice.quantity&&
+                (report.kind==="category"||report.kind==="sub")&&report.rows.length&&report.rows.every(r=>r.id===slice.treeParent)){
+                const suppliers=await purchasing(tx,scope,{...slice,regroup:"supplier"},body.currency);
+                return {...suppliers,directOnly:true};
+              }
+              return report;
+            }
             return orderBook(tx,{organization:org.id},body.filter,body.focus);
           });
           // Separate transaction with fixed demo identifiers only, as in /demo-db.

@@ -1,9 +1,9 @@
 import {branchScope} from "./branch-scope.ts";
-import {spendRules} from "./spend-rules.ts";
+import {spendRules,classificationId} from "./spend-rules.ts";
 import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
-export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
+export type Drill={search?:string;sort?:string;desc?:boolean;field:string;page:number;iso:string;value?:string;source?:string};
 export type Slice = {regroup?:"supplier"|"item"|"plants";year?:number;timeline?:boolean;timelineBy?:"total"|"family"|"category"|"plants";scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;treeParent?:string;rank?:"family"|"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {gaps?:string|null;sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
@@ -47,6 +47,9 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   if(!["materialGroup","buyerGroup","costCenter","docType","company","purchOrg","account","storage","vendor","item","description"].includes(field) ||
     drill && (!Number.isSafeInteger(drill.page)||drill.page<0||drill.page>1000000||typeof drill.iso!=="string"||
       [drill.value,drill.source].some(x=>x!==undefined&&typeof x!=="string")))throw Error("INVALID_ORDER");
+  if(drill?.search!==undefined&&(typeof drill.search!=="string"||drill.search.length>160))throw Error("INVALID_ORDER");
+  const sort=drill?.sort==="amount"?tx`cost`:drill?.sort==="vendor"?tx`lower(vendor)`:
+    drill?.sort==="description"?tx`lower(description)`:tx`order_number`;
   const dim=field==="vendor"?tx`s.code||' · '||s.name`:field==="item"?tx`i.code||' · '||i.name`:
     field==="description"?tx`l.description`:tx`l.erp_fields->>${field}::text`;
   const timelineBy=slice.timelineBy??"category";
@@ -56,7 +59,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     with base as (
       select ${node},l.site_id,${siteSeries?tx`p.code site_code,`:tx``}s.id vendor_id,i.id material_id,f.id family_id,coalesce(c.id,f.id) spend_category,
         ${drill?tx`${dim} dimension,l.source_key src,s.code vendor_code,s.archived vendor_archived,l.id line_id,l.line_no,o.order_number,s.name vendor,
-          l.description,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
+          l.description,l.erp_fields->>'materialGroup' as mg,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
         ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
         o.id as po,o.ordered_on,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
       from peran.purchase_orders o
@@ -65,7 +68,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
-      left join peran.classification_targets b on b.organization_id=l.organization_id and b.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)
+      left join peran.classification_targets b on b.organization_id=l.organization_id and b.id=${classificationId(tx)}
       ${tree?tx`join (${branchScope(tx,org,tree)}) scope on scope.id=b.id
         join peran.classification_targets branch on branch.organization_id=b.organization_id and branch.id=scope.bucket`:tx``}
       left join peran.categories c on c.organization_id=b.organization_id and c.id=b.category_id
@@ -103,7 +106,8 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       select *,not ${quantity} and not erp and missing as fallback,
         case when ${quantity} then order_unit when erp then 'EUR' when missing then currency else ${target} end as iso,
         case when ${quantity} then quantity when erp then export_amount when missing then amount else converted end as cost from measured
-      ${slice.withoutItem===true?tx`where material_id is null`:tx``}
+      where true ${slice.withoutItem===true?tx`and material_id is null`:tx``}
+      ${drill?.search?tx`and strpos(lower(concat_ws(' ',order_number,line_no,vendor,vendor_code,description,material,src,mg,group_name)),lower(${drill.search}::text))>0`:tx``}
     )`;
   const rows=await tx<Row[]>`${cte}
     select count(distinct site_id)::int sites,count(distinct vendor_id)::int vendors,count(distinct material_id)::int items,count(distinct spend_category)::int families,
@@ -156,13 +160,13 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       count(*)::int lines,count(*) filter(where material_id is null)::int as "withoutItem",
       round(sum(cost),6)::text amount from priced where iso=${drill.iso}
     group by 1,2 order by sum(cost) desc,1,2`:[];
-  const details=drill?await tx<{line_id:string;order_number:string;line_no:number;description:string;vendor:string;
+  const details=drill?await tx<{line_id:string;src:string;mg:string|null;order_number:string;line_no:number;description:string;vendor:string;
     material:string|null;source_item:string|null;amount:string}[]>`${cte}
-    select line_id,order_number,line_no,description,vendor,material,source_item,round(cost,6)::text amount
+    select line_id,src,mg,order_number,line_no,description,vendor,material,source_item,round(cost,6)::text amount
     from priced where iso=${drill.iso}
       ${drill.value===undefined?tx``:tx`and coalesce(dimension,'')=${drill.value}`}
       ${drill.source?tx`and src=${drill.source}`:tx``}
-    order by order_number,line_no,line_id limit 25 offset ${drill.page*25}`:[];
+    order by ${sort} ${drill.desc===true?tx`desc`:tx`asc`} nulls last,order_number,line_no,line_id limit 25 offset ${drill.page*25}`:[];
   const locations=kind==="plants"?await tx<{id:string;latitude:number;longitude:number}[]>`
     select id,latitude,longitude from peran.sites where organization_id=${org} and latitude is not null and longitude is not null`:[];
   return {locations,history,timelineBy,categoryHistory,suppliers,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
