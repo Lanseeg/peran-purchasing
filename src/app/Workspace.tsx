@@ -1,3 +1,4 @@
+import dynamic from "next/dynamic";
 import {LoadingShape} from "./Loading";
 import {FamilySpend} from "./FamilySpend";
 import {BlankTemplates} from "./BlankTemplates";
@@ -14,6 +15,8 @@ import type { Overview } from "../db/workspace";
 import { NewSupplier, type Creation } from "./NewSupplier";
 import { SupplierDirectory, type DirectoryActions } from "./SupplierDirectory";
 import type { Module } from "./registry";
+
+const Procurement=dynamic(()=>import("./Procurement"),{ssr:false});
 
 export function Workspace({ lineContext,orderContext,data, panel, open, creation, actions, classify, articles }: {
   lineContext:{id?:string;launch:number};
@@ -33,6 +36,7 @@ export function Workspace({ lineContext,orderContext,data, panel, open, creation
         <FamilySpend key={lineContext.launch+tools.currency} node={node} nodes={data.families} expanded/>}
     </section>;
   }
+  if(panel==="procurement")return <Procurement key={JSON.stringify([data.id,tools.plant,tools.period])}/>;
   if(panel==="orders")return <OrderBook key={JSON.stringify(orderContext)} context={{...orderContext,plant:tools.plant,year:tools.period}}
     organization={data.id} expectedUser={actions.expectedUser} warn={tools.warn} initial={false}/>;
   if (panel === "technical") return <TechnicalLibrary key={data.id} writable={!!actions.edit}/>;

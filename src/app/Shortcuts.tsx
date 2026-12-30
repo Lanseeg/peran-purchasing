@@ -88,10 +88,10 @@ export function Shortcuts({workspace,storage,floating,opened,open,reset,favorite
       e.preventDefault();
       show({x:Math.max(0,Math.min(e.clientX,window.innerWidth-246)),y:Math.max(0,Math.min(e.clientY,window.innerHeight-126))});
     }}>
-    {keys.filter(k=>workspace||(k!=="orders"&&k!=="reviews"&&k!=="technical")).map(key=>{
+    {keys.filter(k=>workspace||(k!=="procurement"&&k!=="orders"&&k!=="reviews"&&k!=="technical")).map(key=>{
       const Icon=modules[key].Icon;
       const p=ghost?.key===key?ghost:layout[key]!;
-      return <button key={key} data-app={key} aria-pressed={opened.includes(key)}
+      return <button key={key} aria-label={t(key)} data-app={key} aria-pressed={opened.includes(key)}
         className={ghost?.key===key?"moving":""}
         style={floating?{left:p.x*width,top:p.y*height}:undefined}
         title={floating?t("moveShortcut"):t(key)}
@@ -119,7 +119,7 @@ export function Shortcuts({workspace,storage,floating,opened,open,reset,favorite
           drag.current=null;
           if(!moved)open(key);
         }}>
-        <Icon/>{t(key)}
+        <Icon/>{t(key==="procurement"?"pcShort":key)}
       </button>;
     })}
     {menu && <div className="desk-menu" style={{left:menu.x,top:menu.y}}>

@@ -38,7 +38,7 @@ export function Administration({organization,actor,busy,refresh}:Props){
       if(c.signal.aborted)return;
       if(!response.ok){
         if(response.status===403)set(undefined);
-        fail(["ADMIN_STALE","ADMIN_ACCOUNT","ADMIN_INVALID"].includes(data.issue)?data.issue:"orgUnavailable");
+        fail(["ADMIN_STALE","ADMIN_ACCOUNT","ADMIN_INVALID","ADMIN_SITE_CODE"].includes(data.issue)?data.issue:"orgUnavailable");
         return;
       }
       if(data.members)set(data);
@@ -100,10 +100,12 @@ export function Administration({organization,actor,busy,refresh}:Props){
           e.preventDefault();
           const f=new FormData(e.currentTarget);
           const read=(k:string)=>String(f.get(k)??"").trim();
-          void load({kind:"plant",plant:{latitude:read("latitude")?Number(read("latitude")):null,longitude:read("longitude")?Number(read("longitude")):null,id:site,revision:record?.revision??0,code:read("code"),name:read("name"),
+          const code=read("code").toUpperCase();
+          if(record&&code!==record.code&&!window.confirm(record.code+" → "+code+"\n"+t("siteRenameHint")))return;
+          void load({kind:"plant",plant:{previousCode:record?.code,latitude:read("latitude")?Number(read("latitude")):null,longitude:read("longitude")?Number(read("longitude")):null,id:site,revision:record?.revision??0,code:read("code"),name:read("name"),
             details:{...Object.fromEntries(siteFields.map(k=>[k,read(k)])),buyers:f.getAll("buyers").map(String)}}});
         }}>
-          <label>{t("erpSite")}<input name="code" required readOnly={!!record} maxLength={60} defaultValue={record?.code} placeholder="C64"/></label>
+          <label>{t("erpSite")}<input name="code" required maxLength={60} defaultValue={record?.code} placeholder="C64"/></label>
           <label>{t("plantName")}<input name="name" required maxLength={120} defaultValue={record?.name} placeholder="La Turballe"/></label>
           <small>{t("noPlantPoint")}</small>
           <AddressLookup/><input type="hidden" name="latitude" defaultValue={record?.latitude??""}/><input type="hidden" name="longitude" defaultValue={record?.longitude??""}/>

@@ -3,7 +3,7 @@ import "leaflet/dist/leaflet.css";
 import {useEffect,useRef} from "react";
 import {useTranslation} from "react-i18next";
 
-type Point={name:string;label:string;amount:number;latitude?:number;longitude?:number;index:number};
+type Point={tone?:string;name:string;label:string;amount:number;latitude?:number;longitude?:number;index:number};
 export default function PlantMap({sites,visit}:{sites:Point[];visit:(i:number)=>void}){
   const host=useRef<HTMLDivElement>(null);
   const {t}=useTranslation();
@@ -27,7 +27,7 @@ export default function PlantMap({sites,visit}:{sites:Point[];visit:(i:number)=>
       const text=document.createElement("span");
       text.textContent=p.name+" · "+p.label;
       L.circleMarker(pos,{radius:Math.max(5,38*Math.sqrt(Math.abs(p.amount)/max)),weight:2,
-        color:p.amount<0?"#166c91":"#b84708",fillColor:p.amount<0?"#56badc":"#ff8b38",fillOpacity:.65})
+        color:p.tone??(p.amount<0?"#166c91":"#b84708"),fillColor:p.tone??(p.amount<0?"#56badc":"#ff8b38"),fillOpacity:.65})
         .bindTooltip(text,{permanent:true,direction:"top"}).on("click",()=>click.current(p.index)).addTo(map);
     }
     const resize=new ResizeObserver(()=>{

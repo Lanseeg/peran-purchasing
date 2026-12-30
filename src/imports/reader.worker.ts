@@ -8,12 +8,13 @@ import type {Mapping} from "./models.ts";
 let records:unknown[][]=[];
 let sampled=0,examples:string[][]=[];
 export type Preview = {header:number;encoding:string;sheets:string[];count:number;rows:string[][];width:number};
-self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile}|{header:number;map:Mapping[];token:string;swap:boolean}})=>{
+self.onmessage=async ({data}:{data:{file:File;sheet:number}|{profile:Profile;newSite?:import("./site").ImportSite}|{header:number;map:Mapping[];token:string;swap:boolean}})=>{
   try {
     if("profile" in data){
       const rows=extract(records,data.profile);
-      const {issues,duplicates}=prepare(rows,data.profile);
-      self.postMessage({draft:{profile:data.profile,rows,issues,duplicates}});
+      const {issues,duplicates,entries}=prepare(rows,data.profile);
+      const orderExamples=rows[0]?.primaSeries?[...new Map(entries.map(({v})=>[v.order?.split("/").slice(0,2).join("/"),v.order])).values()].filter(Boolean).slice(0,3):undefined;
+      self.postMessage({draft:{orderExamples,newSite:data.newSite,profile:data.profile,rows,issues,duplicates}});
       return;
     }
     if("token" in data){

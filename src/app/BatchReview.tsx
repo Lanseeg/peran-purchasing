@@ -8,7 +8,7 @@ import type {Batch,Simulation} from "../db/batches";
 import type {InputRow,Issue} from "../imports/batch";
 import type {Profile} from "../imports/models";
 
-export type Draft={profile:Profile;rows:InputRow[];duplicates:number[];issues:Issue[]};
+export type Draft={orderExamples?:string[];newSite?:import("../imports/site").ImportSite;profile:Profile;rows:InputRow[];duplicates:number[];issues:Issue[]};
 export type Access={organization:string;user:string;refresh:()=>void};
 type Run={id:string;name:string;site:string;source_key:string;revision:number;created_at:string;
   reversed_at:string|null;summary:Simulation["summary"]};
@@ -134,7 +134,7 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
     try{
       // Let the button paint before serializing a large workbook.
       if(confirm!==undefined)await new Promise<void>(resolve=>setTimeout(resolve,32));
-      const data=await call(a,{batch:{profile:id,bootstrap,autoClassify,stamp:new Date(stamp).toISOString(),rows:d.rows,choices,confirm}});
+      const data=await call(a,{batch:{profile:id,newSite:d.newSite,bootstrap,autoClassify,stamp:new Date(stamp).toISOString(),rows:d.rows,choices,confirm}});
       if(data.applied){done(true);a.refresh();}
       else if(data.preview){set(data.preview);dirty(false);accept(false);show(0);}
       else throw Error();
@@ -144,6 +144,8 @@ export function BatchReview({draft:d,id,back,...a}:Access & {back:()=>void;draft
   const issues=result?.issues??d.issues;
   return <ImportStep stage={saved?"done":"review"}>{saved?<p className="lot-success" role="status">✓ {t("batch_success")}</p>:<section className="batch-review">
     <strong>{d.profile.site} · {d.profile.source} · {d.profile.variant} · {d.rows.length} {t("batch_rows")}</strong>
+    {!!d.orderExamples?.length&&<small>{t("field_order")} · {d.orderExamples.join(" · ")}</small>}
+    {d.newSite&&<small>{[d.newSite.name,d.newSite.address,d.newSite.postcode,d.newSite.city,d.newSite.country].filter(Boolean).join(" · ")} {d.newSite.latitude!=null&&" · "+t("plantMap")}</small>}
     <button disabled={busy} onClick={back}>← {t("batch_remap")}</button>
     <small>{t(id?"batch_registered":"erpLocal")}</small>
     {!!d.duplicates.length && <details><summary>{t("batch_duplicates")} · {d.duplicates.length}</summary>{d.duplicates.join(", ")}</details>}

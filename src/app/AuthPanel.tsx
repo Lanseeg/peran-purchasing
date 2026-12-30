@@ -2,7 +2,7 @@
 import {MegaTabs} from "./MegaTabs";
 import dynamic from "next/dynamic";
 const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
-import {Building2,SlidersHorizontal,Coins,ShieldCheck} from "lucide-react";
+import {Building2,SlidersHorizontal,Coins,ShieldCheck,CircleCheck} from "lucide-react";
 import {ResetData} from "./ResetData";
 import {Loading} from "./Loading";
 import {Administration} from "./Administration";
@@ -138,6 +138,9 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
   const [tab,selectTab]=useState("personalSettings");
   const [access,expand]=useState(false);
   const admin=selected?.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701";
+  const confirmation=session.saved && <small className="settings-saved" role="status">
+    <CircleCheck size={17} strokeWidth={2.5} aria-hidden="true"/>{t("savedPersonal")}
+  </small>;
   const tabs=[
     ["personalSettings",SlidersHorizontal,"personalSettings","navPersonal"],
     ["teamTitle",Building2,"teamTitle","navCompanies"],
@@ -173,9 +176,14 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
             {arrange}
             <PersonalPanel key={JSON.stringify([account.id,selected.id,selected.preferences])}
               personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
-            {session.saved && <small role="status">{t("savedPersonal")}</small>}
+            {confirmation}
           </div></div>
-          {tab==="moneyTab" && (children||<small>{t("openWorkspace")}</small>)}
+          {tab==="moneyTab" && <div className="pp-preferences">
+            <PersonalPanel money key={JSON.stringify([account.id,selected.id,selected.preferences])}
+              personal={selected} busy={busy} save={change => request("personal",undefined,change)} />
+            {confirmation}
+            {children||<small>{t("openWorkspace")}</small>}
+          </div>}
           {tab==="dataSecurity" && (admin && session.workspace?.id===selected.id?
             <ResetData key={account.id+selected.id} actor={account.id} org={selected} busy={busy}/>:
             <small>{t(admin?"openWorkspace":"resetRestricted")}</small>)}

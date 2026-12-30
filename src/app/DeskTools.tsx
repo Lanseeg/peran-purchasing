@@ -237,9 +237,10 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const enough=report?.rows.filter(r=>r.currency===selected?.currency&&Number(r.amount)>0).length??0;
   const showABC=abc&&enough>1;
   const home=!focus&&!steps.length;
+  const blocked=!qty&&basis!=="native"&&selected?.fallback;
   const warning=selected&&basis!=="native"&&(selected.fallback||(basis==="erp"&&!selected.erp));
   const note=selected&&!background?t(basis==="native"?"spSplit":selected.erp?"spValued":
-    selected.fallback?"rateGap":basis==="erp"?"spIncomplete":"rateBasis"):null;
+    selected.fallback?"fxBlocked":basis==="erp"?"spIncomplete":"rateBasis"):null;
   const activePeriod=portfolio&&!background?timeline:null;
   const timeStyle=(timeline==="annual"||splitTime)&&timeChart==="combined"?"bars":timeChart;
   function analysis(next:typeof tab|"abc",period:typeof timeline=null){
@@ -356,7 +357,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {note&&!warning&&<button type="button" className="pp-explain" aria-label={note} title={note}
         aria-expanded={explain} onClick={()=>setExplain(!explain)}><Info size={16}/></button>}
       {plots}
-      {note&&(warning||explain)&&<small role={warning?"status":undefined}>{note}</small>}
+      {note&&!blocked&&(warning||explain)&&<small role={warning?"status":undefined}>{note}</small>}
     </div>}
     {axes}
   </div>:<div className="sp-inline">{rail()}{!background&&axes}</div>;
@@ -376,9 +377,13 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     {details&&branch&&<small>{branch.name}</small>}
     {steps.length>0&&(trail?createPortal(crumbs,trail):crumbs)}
     {failed ? <button onClick={()=>reload(n=>n+1)}>{t("orgUnavailable")} · {t("refreshData")}</button> :
-    !report ? focus?<ChartLoading/>:<><Loading shape="chart"/><Loading shape="review"/></> : <>
+    blocked&&report ? <>
+      {controls()}
+      <div className="sp-warning" role="status">{t("fxBlocked")} <b>{[...new Set(report.totals.flatMap(r=>r.gaps?.split(", ")??[]))].sort().join(", ")}</b></div>
+      <button onClick={()=>changeBasis("native")}>{t("spRaw")}</button>
+    </> : !report ? focus?<ChartLoading/>:<><Loading shape="chart"/><Loading shape="review"/></> : <>
       {(period || chosen || focus || branch || steps.length>0) && !report.totals.length && <p>{t(slice.category==="none"?"spDone":"noLinkedOrders")}</p>}
-      {report.totals.length>1 && <div className="source-tabs">
+      {(qty||basis==="native")&&report.totals.length>1 && <div className="source-tabs">
         {report.totals.map(r=><button key={r.currency} aria-pressed={selected===r} onClick={()=>{if(selected!==r)chooseUnit(r.currency);}}>{r.currency}</button>)}
       </div>}
       {report.totals.filter(r=>r===selected).map(total=>{

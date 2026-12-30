@@ -773,6 +773,28 @@ dialog::backdrop {
 }
 .login .account-role { margin: -14px 0 18px; }
 .login .pair button { font-size: clamp(13px, 3.6vw, 17px); }
+.shell .pp-preferences .settings-saved {
+  display:flex;
+  align-items:center;
+  gap:6px;
+  color:#8ae8b9;
+  font-weight:650;
+  svg {flex:none;color:inherit;}
+}
+.shell.light .pp-preferences .settings-saved {color:#08684d;}
+.personal fieldset.money-choice {
+  grid-template-columns:minmax(0,1fr) 36px;
+  align-items:center;
+  gap:8px;
+  label {min-width:0;}
+  button.primary {display:grid;place-items:center;padding:0;width:36px;height:36px;min-height:36px;}
+}
+.pp-preferences .fx-gaps {
+  display:flex;flex-wrap:wrap;gap:6px;align-items:center;
+  strong {flex-basis:100%;font-size:.9rem;}
+  button {padding:6px 10px;border:1px solid var(--orange);border-radius:8px;background:var(--bg);}
+  button:enabled:hover {background:color-mix(in srgb,var(--orange) 15%,var(--bg));}
+}
 .personal {
   fieldset {
     border: 1px solid var(--border);
@@ -2274,4 +2296,54 @@ main.floating .workspace .segments .branch-board:not(:fullscreen) .branch-stage[
     .compact-head {flex-wrap:wrap;justify-content:end;}
     .compact-head strong {margin-right:auto;}
   }
+}
+
+.import-desk .import-site {display:grid;min-width:0;gap:10px;padding:12px;border:1px solid var(--border);border-radius:12px;legend{color:var(--orange);padding:0 6px;} input {min-width:0;}}
+
+.map-row .field-priority, dialog.field-picker .field-choice .field-priority {
+  display:block;
+  color:var(--orange);
+  font-size:.78rem;
+  font-weight:600;
+  margin-top:2px;
+}
+.mapping-guide {
+  display:block;
+  border-inline-start:3px solid var(--orange);
+  padding:6px 10px;
+  line-height:1.45;
+}
+
+.shell .workspace.pc-beta {
+  display:flex;flex-direction:column;gap:12px;min-width:0;container-type:inline-size;
+  > * {flex-shrink:0;}
+  .pc-nav,.pc-pages,.pc-disabled {display:flex;align-items:center;gap:5px;flex-wrap:wrap;}
+  button,select {background:var(--bg);color:inherit;border:1px solid var(--border);border-radius:9px;padding:8px;min-width:0;}
+  button {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px;}
+  button:enabled:hover,button[aria-pressed=true] {border-color:var(--orange);color:var(--orange);}
+  button:disabled {opacity:.55;cursor:not-allowed;}
+  .pc-nav button:last-child:nth-child(4) {margin-inline-start:auto;}
+  .pc-pages b {margin:0 auto 0 0;}
+  .pc-filters,.pc-kpis,.pc-sites {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:7px;}
+  .pc-filters label,.pc-line>div:not(.pc-disabled) {display:grid;gap:4px;min-width:0;overflow-wrap:anywhere;}
+  select {width:100%;text-overflow:ellipsis;}
+  .pc-kpis {grid-template-columns:repeat(auto-fit,minmax(min(122px,100%),1fr));}
+  .pc-kpis>* ,.pc-sites button {display:flex;flex-direction:column;align-items:flex-start;justify-content:space-between;gap:6px;background:var(--card);border-radius:11px;padding:10px;font-size:12px;text-align:left;overflow-wrap:anywhere;}
+  .pc-kpis b {font-size:17px;color:var(--orange);}
+  .pc-sites {grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr));}
+  .pc-sites b {font-size:15px;}
+  .pc-sites strong,.pc-line strong,.pc-sync strong,small[data-late=true] {color:var(--orange);}
+  .pc-group,.pc-sync {padding:12px;background:var(--card);border-radius:12px;}
+  summary {cursor:pointer;font-weight:650;}
+  .pc-line,.pc-sync>div {display:grid;align-items:center;grid-template-columns:1.35fr .8fr 1.4fr auto;gap:10px;padding-block:12px;border-top:1px solid var(--border);font-size:13px;}
+  .pc-line:first-of-type {margin-top:10px;}
+  .pc-line small,.pc-sync small {display:block;font-size:12px;}
+  .pc-sync>div {grid-template-columns:auto 1fr auto;}
+  .pc-sync fieldset {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr));gap:10px;align-items:end;min-width:0;border:1px solid var(--border);border-radius:10px;margin-top:12px;}
+  .pc-sync label {display:grid;gap:6px;min-width:0;font-size:12px;}
+  .pc-sync input {padding:8px;min-width:0;border-radius:8px;background:var(--bg);color:var(--muted);}
+  .pc-sync svg,small svg {vertical-align:middle;}
+  .pc-disabled button {padding:6px;}
+  @container (max-width:760px) {.pc-line {grid-template-columns:1fr .65fr;}.pc-disabled {justify-content:flex-end;}}
+  @container (max-width:430px) {.pc-line,.pc-sync>div {grid-template-columns:1fr;}.pc-disabled {justify-content:flex-start;}}
 }

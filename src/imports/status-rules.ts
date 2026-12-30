@@ -5,7 +5,7 @@ export function statusChoices(values:string[],saved:StatusRule[]=[]){
     const value=raw.trim().toUpperCase();
     if(!value||rules.has(value))continue;
     const token=value.normalize("NFD").replace(/[\u0300-\u036f]/g,"");
-    rules.set(value,{value,deleted:["X","L","ANNULEE","ANNULE","CANCELLED","CANCELED"].includes(token)});
+    rules.set(value,{value,deleted:["X","L","ANNULEE","ANNULE","CANCELLED","CANCELED","ANULADO","ANULADA"].includes(token)});
   }
   return [...rules.values()];
 }

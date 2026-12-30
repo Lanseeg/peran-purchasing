@@ -32,9 +32,9 @@ export async function matrix(tx:TransactionSql,org:string,level:Level,year:numbe
       where o.organization_id=${org} and not l.is_deleted
         ${plant?tx`and l.site_id::text=${plant}`:tx``}
         ${year===null?tx``:tx`and o.ordered_on>=make_date(${year},1,1) and o.ordered_on<make_date(${year+1},1,1)`}
-      group by 1,2,3,4,6
+      group by 1,2,3,4,6,(l.erp_fields->>'eur' is null)
     ), valued as (
-      select a.*,case when ${erp} then export_amount when currency=${currency} then amount else amount /
+      select a.*,case when ${erp} and export_amount is not null then export_amount when currency=${currency} then amount else amount /
         (case when currency='EUR' then 1 else r.rate end) *
         (case when ${currency}::text='EUR' then 1 else d.rate end) end cost
       from amounts a left join rates r on r.period_start=a.yr and r.quote_currency=a.currency

@@ -113,4 +113,17 @@ export async function testCards(tx:TransactionSql,admin:string){
   for(const filter of [{family},{category},{sub}])
     assert.equal((await orderBook(tx,{organization:org},filter)).lines,1);
   assert.equal((await orderBook(tx,{organization:org},{family:"missing"})).lines,0);
+  // Only February lacks an exported EUR amount. Keep January at 90 EUR.
+  const consolidated=()=>purchasing(tx,{organization:org},{basis:"erp",timeline:true,year:2026});
+  assert.equal((await consolidated()).totals[0].gaps,"USD · 2026");
+  await tx`insert into peran.fx_settings(organization_id,base_currency) values (${org},'EUR') on conflict do nothing`;
+  await tx`insert into peran.fx_rates(organization_id,base_currency,quote_currency,kind,period_start,units_per_base)
+    values (${org},'EUR','USD','budget','2026-01-01',1.25)`;
+  const mixed=await consolidated();
+  assert.deepEqual(mixed.history.map(r=>+r.amount),[90,160]);
+  assert.equal(+mixed.totals[0].amount,250);
+  assert.equal(mixed.totals[0].fallback,false);
+  const book=await orderBook(tx,{organization:org},{valuation:"erp"});
+  assert.equal(Number(book.values.find(v=>v.converted)?.amount),250);
+  assert.equal(Number((await purchasing(tx,{organization:org},{basis:"budget"})).totals[0].amount),240);
 }

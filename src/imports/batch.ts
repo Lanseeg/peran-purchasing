@@ -1,11 +1,12 @@
 import {normalizeYear,dateText,numberText} from "./formats.ts";
-import {splitReference,reconcile,type Field,type Profile} from "./models.ts";
+import {primaveraColumns,splitReference,reconcile,type Field,type Profile} from "./models.ts";
 
-export type InputRow={n:number;values:Partial<Record<Field,string|number>>};
+export type InputRow={n:number;primaSeries?:[string,string];values:Partial<Record<Field,string|number>>};
 export function extract(rows:unknown[][],p:Profile) {
   const headers=Array.from(rows[p.header-1]??[],x=>String(x??""));
   const {map,exact}=reconcile(headers,p);
   if(!exact) throw Error("layout");
+  const pt=p.kind==="orders"?primaveraColumns(headers):undefined;
   const out:InputRow[]=[];
   for(let i=p.header;i<rows.length;i++){
     const row=rows[i];
@@ -18,7 +19,10 @@ export function extract(rows:unknown[][],p:Profile) {
         ?normalizeYear(row[j],p.formats.yearDayFirst):row[j];
       values[field]=v instanceof Date?v.toISOString().slice(0,10):typeof v==="number"?v:String(v??"").trim();
     });
-    out.push({n:i+1,values});
+    // Keep series even when it has no standalone destination field.
+    if(pt&&map[pt.number]==="order"){
+      out.push({n:i+1,values,primaSeries:[String(row[pt.type]??"").trim(),String(row[pt.series]??"").trim()]});
+    }else out.push({n:i+1,values});
   }
   return out;
 }
@@ -33,7 +37,8 @@ export function prepare(input:InputRow[],p:Profile){
   if(!Array.isArray(input)||!input.length||input.length>60000) throw Error("size");
   const issues:Issue[]=[],duplicates:number[]=[],groups=new Map<string,Entry[]>();
   let last=p.header;
-  for(const {n,values} of input){
+  const pt=p.kind==="orders"&&p.headers&&primaveraColumns(p.headers);
+  for(const {n,values,primaSeries} of input){
     if(!Number.isInteger(n)||n<=last||n>60030||!values) throw Error("layout");
     last=n;
     const v:Clean={};
@@ -86,6 +91,12 @@ export function prepare(input:InputRow[],p:Profile){
     if(v.siret&&v.siren&&!v.siret.startsWith(v.siren))issues.push({n,reason:"invalid",field:"siren"});
     if(v.siret)v.siren=v.siret.slice(0,9);
     if(p.kind==="orders"&&!p.map.includes("currency")&&p.formats.currency&&/^[A-Z]{3}$/.test(p.formats.currency))v.currency=p.formats.currency;
+    // Identical canonical key in the browser preview and server simulation.
+    if(pt&&v.order){
+      if(p.map[pt.number]!=="order"||!Array.isArray(primaSeries)||primaSeries.length!==2||
+         !primaSeries.every(s=>typeof s==="string"&&s.trim()&&s.length<=80&&!/[\x00-\x1f]/.test(s)))delete v.order;
+      else v.order=[...primaSeries,v.order].map(encodeURIComponent).join("/");
+    }
     for(const field of needed[p.kind]) if(!v[field]) issues.push({n,reason:"missing",field});
     if(p.kind==="orders"){
       if(p.site==="*" && (!v.site||v.site==="*"||v.site.length>60))issues.push({n,reason:"missing",field:"site"});

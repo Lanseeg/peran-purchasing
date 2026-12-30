@@ -173,11 +173,11 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
           l.net_amount*least(net.received,l.quantity)/nullif(l.quantity,0) end fulfilled
       ${where}
     ), rates as (${rates}), measured as (
-      select f.*,bool_and(export_amount is not null) over () as erp,
+      select f.*,export_amount is not null as erp,
         case when currency=${base} then 1 else r.rate end divisor
       from filtered f left join rates r on r.period_start=f.yr and r.quote_currency=f.currency
     ), valued as (
-      -- Match Spend across the entire filtered selection, never mix ERP and budget on different pages.
+      -- Use the same per-line priority as Spend on every page.
       select *,case when erp then export_amount else amount/divisor end as cost,
         case when not erp then impact/divisor when currency='EUR' then impact
           when amount<>0 then impact*export_amount/amount when impact=0 then 0 end as converted_impact
@@ -211,7 +211,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
   const totals = overall.filter(g=>g.currency).map(({currency,amount,orders,lines})=>({currency,amount,orders,lines}));
   const quantities = overall.filter(g=>g.unit).map(({unit,ordered,received,remaining,excess,review})=>
     ({unit,ordered,received,remaining,excess,review}));
-  const erp=overall.some(g=>g.erp);
+  const erp=overall.some(g=>g.converted && g.erp);
   const canConvert = overall.some(g=>g.converted);
   function values(rows:Group[]) {
     return rows.filter(g=>g.currency || (g.converted && canConvert)).map(g=>({
@@ -233,10 +233,10 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
   const pages = Math.max(1,Math.ceil(lines/20));
   const page = Math.max(1,Math.min(pages,Number.isSafeInteger(input?.page) ? input!.page! : 1));
   // Keep the original movements grouped by unit for the expanded line.
-  const convertedAmount = !canConvert ? tx`null::numeric` : erp ? exported : tx`
-    case when o.currency=${base} then l.net_amount else l.net_amount/(
+  const convertedAmount = !canConvert ? tx`null::numeric` : tx`
+    coalesce(${exported},case when o.currency=${base} then l.net_amount else l.net_amount/(
       select rate from (${rates}) fx where fx.period_start=date_trunc('year',o.ordered_on)::date
-        and fx.quote_currency=o.currency) end`;
+        and fx.quote_currency=o.currency) end)`;
   const rows = await tx<Line[]>`
     select a.*,case when a.simulated is null then coalesce((select json_agg(r order by r.unit) from (
       select sum(g.quantity)::text qty,g.unit from peran.goods_receipts g

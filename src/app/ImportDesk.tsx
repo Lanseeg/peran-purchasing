@@ -5,11 +5,13 @@ import {statusChoices} from "../imports/status-rules";
 import {FieldPicker} from "./FieldPicker";
 import {ImportStep} from "./ImportStep";
 import {ChevronDown,List,Info,Coins,Package,Users} from "lucide-react";
+import {AddressLookup} from "./AddressLookup";
+import type {ImportSite} from "../imports/site";
 import {Loading} from "./Loading";
 import type {Draft} from "./BatchReview";
 import {useEffect,useState,useRef} from "react";
 import {useTranslation} from "react-i18next";
-import {suggestMapping,mapped,splitReference,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
+import {sageOrders,primaveraColumns,suggestMapping,mapped,splitReference,required,identify,reconcile,duplicates,type Kind,type Profile,type Mapping} from "../imports/models.ts";
 import {interpretation,type Scan,type Layout} from "../imports/formats";
 import type {Preview} from "../imports/reader.worker";
 
@@ -31,7 +33,14 @@ export function ImportDesk(props:Props) {
     reader.current=worker;
     worker.onmessage=({data})=>{
       if(typeof data.percent==="number"){progress(data.percent);return;}
-      if(data.draft){void props.save(data.draft);return;}
+      if(data.draft){
+        const {profile,rows}:Draft=data.draft;
+        const pt=profile.kind==="orders"&&primaveraColumns(profile.headers);
+        if(pt&&(profile.map[pt.number]!=="order"||rows.some(r=>!r.primaSeries))){
+          fail("primaveraReload");return;
+        }
+        void props.save(data.draft);return;
+      }
       if(data.error) fail(data.error);
       else if(data.token) show(data);
       else {row(data.header);set(data);}
@@ -84,9 +93,15 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
   const [initial]=useState(()=>suggestMapping(headers,data.rows.slice(header)));
   const [map,assign]=useState<Mapping[]>(initial);
   const [model,select]=useState(-1);
-  const sap=initial.includes("docType") && initial.includes("order") && initial.includes("amount");
+  const primavera=primaveraColumns(headers);
+  const sage=sageOrders(headers);
+  const suggestedSource=sage?"SAGE100:US":primavera?"PRIMAVERA:PT":"";
+  const sap=!primavera&&initial.includes("docType") && initial.includes("order") && initial.includes("amount");
+  const defaultVariant=sage?"Sage 100 PO":primavera?"Primavera ECF":sap?"ME80FN":"";
   const autoSite=identify(headers)==="orders"&&initial.includes("site")?"*":"";
-  const [source,erp]=useState(""),[site,plant]=useState(autoSite),[variant,name]=useState(sap?"ME80FN":"");
+  const [source,erp]=useState(""),[site,plant]=useState(autoSite),[variant,name]=useState(defaultVariant);
+  const [newSite,setNewSite]=useState<ImportSite>({name:"",address:"",postcode:"",city:"",country:"",latitude:null,longitude:null});
+  const newDestination=remote&&clean(site)!=="*"&&!sites.some(s=>s.code===clean(site));
   const [creating,createSource]=useState(false);
   const sources=[...new Set([...(knownSources??[]),...profiles.map(p=>p.source),...archived.map(p=>p.source)].map(clean).filter(Boolean))].sort();
   const [kind,report]=useState<Kind|"">(()=>identify(headers));
@@ -118,6 +133,11 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
   const current=profiles[model];
   const diff=reconcile(headers,current);
   const must:Mapping[]=kind==="orders"?["order","line","qty","unit","amount","date","vendor","currency",...(site.trim()==="*"?["site" as const]:[])]:kind?required[kind]:[];
+  if(kind==="orders"){
+    if(map.includes("price"))must.push("per");
+    if(map.includes("per"))must.push("price");
+    for(const flag of ["deleted","returned"] as const)if(initial.includes(flag))must.push(flag);
+  }
   const fixed=kind==="orders"&&!map.includes("currency");
   const currency=fixed?formats.currency??"":"";
   const missing=must.filter(k=>!mapped(map,k)&&!(k==="currency"&&/^[A-Z]{3}$/.test(currency)));
@@ -134,16 +154,22 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
   const counts=result?.siteCounts??[];
   const plants=counts.map(([code])=>code);
   const mismatch=site.trim()==="*"?kind!=="orders":plants.some(code=>code!==clean(site));
-  const suggestedSite=plants.length===1?plants[0]:kind==="orders"?"*":"";
-  const valid=!mismatch && sourceReady && !invalidFlags && result && !checks.some(c=>c.blocked) && !missing.length && !duplicates(map) && !count && !scopeMissing;
+  const suggestedSite=plants.length===1?plants[0]:plants.length>1&&kind==="orders"?"*":"";
+  const noSite=kind==="orders"&&!map.includes("site");
+  const exampleSite=sage?"US-01":primavera?"PT-01":"SITE-01";
+  const canSuggest=![...sites,...profiles.map(p=>({code:p.site})),...archived.map(p=>({code:p.site}))].some(s=>clean(s.code)===exampleSite);
+  const wrongNumber=kind==="orders"&&primavera&&map[primavera.number]!=="order";
+  const valid=!wrongNumber&&!mismatch && sourceReady && !invalidFlags && result && !checks.some(c=>c.blocked) && !missing.length && !duplicates(map) && !count && !scopeMissing;
   function choose(i:number) {
     const p=profiles[i];
     setFormats(p?.formats??{decimal:"",calendar:""});
     filter(false);select(i);assign(p?reconcile(headers,p).map:initial);
-    createSource(false);erp(p?.source??"");plant(p?.site??autoSite);name(p?.variant??(sap?"ME80FN":""));report(p?.kind??identify(headers));
+    createSource(false);erp(p?.source??"");plant(p?.site??autoSite);name(p?.variant??defaultVariant);report(p?.kind??identify(headers));
     item(p?.itemScope??"");vendor(p?.vendorScope??"");
   }
   const siteHelp=<>
+    {wrongNumber&&<strong role="alert">{t("primaveraMapping")}</strong>}
+    {primavera&&kind==="orders"&&map[primavera.number]==="order"&&<small>{t("primaveraOrder")}</small>}
     {!!plants.length&&<small>{t("plantFound")} · {counts.slice(0,20).map(([code,n])=>code+" ("+n.toLocaleString(locale)+")").join(", ")}{plants.length>20?" …":""}</small>}
     {kind==="orders"&&site==="*"&&<small>{t("plantHint")}</small>}
     {mismatch&&site.trim()&&<aside role="alert">
@@ -178,13 +204,29 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
         <option value="">{t("plantNew")}</option>
         {kind==="orders"&&<option value="*">{t("plantAuto")}</option>}
         {sites.map(s=><option key={s.code} value={s.code}>{s.code} · {s.name}</option>)}
-      </select>{site!=="*"&&<small>{t("plantHint")}</small>}</label>}
-      {(!remote||site!=="*")&&<label>{t("erpSite")}<input disabled={!!current} value={site} placeholder={suggestedSite||"B2"} maxLength={60} onChange={e=>plant(e.target.value)}/></label>}
+      </select>{site!=="*"&&<small>{t(noSite?"noSiteColumn":"plantHint")}</small>}</label>}
+      {(!remote||site!=="*")&&<label>{t(noSite?"internalSite":"erpSite")}<input name="destinationSite" disabled={!!current} value={site} placeholder={noSite?exampleSite:plants[0]||"B2"} maxLength={60} onChange={e=>plant(e.target.value)}/>
+        {noSite&&!current&&!site&&canSuggest&&<button type="button" onClick={()=>plant(exampleSite)}>{t("usePlant")} {exampleSite}</button>}
+      </label>}
     </div>
+    {newDestination&&<fieldset className="import-site">
+      <legend>{t("plantNew")} · {clean(site)}</legend>
+      <label>{t("plantName")}<input name="importSiteName" maxLength={120} placeholder={clean(site)}
+        value={newSite.name} onChange={e=>setNewSite({...newSite,name:e.target.value})}/></label>
+      <small>{t("importMapHint")}</small>
+      <AddressLookup onSelect={location=>setNewSite(previous=>({...previous,...location}))}/>
+      <div className="model-grid">
+        {(["address","postcode","city","country"] as const).map(field=><label key={field}>{t("plant_"+field)}
+          <input name={"importSite_"+field} maxLength={180} value={newSite[field]}
+            onChange={e=>setNewSite({...newSite,[field]:e.target.value,latitude:null,longitude:null})}/>
+        </label>)}
+      </div>
+      {newSite.latitude!==null&&<small role="status">✓ {t("plantMap")}</small>}
+    </fieldset>}
     <div className="model-grid import-identity">
       <label>{t("erpSource")}
         {creating||!sources.length?<span className="erp-source-entry">
-          <input autoFocus={creating} disabled={!!current} value={source} placeholder="SAP:100 / SAGE:01" maxLength={80} onChange={e=>erp(e.target.value)}/>
+          <input autoFocus={creating} disabled={!!current} value={source} placeholder={suggestedSource||"SAP:100 / SAGE:01"} maxLength={80} onChange={e=>erp(e.target.value)}/>
           {!!sources.length&&<button type="button" title={t("chooseSource")} aria-label={t("chooseSource")}
             onClick={()=>{createSource(false);erp("");}}><List size={17}/></button>}
         </span>:<select disabled={!!current} value={source} onChange={e=>{
@@ -196,12 +238,13 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
           {sources.map(code=><option key={code} value={code}>{code}</option>)}
         </select>}
       </label>
-      <label>{t("erpVariant")}<input disabled={!!current} placeholder={sap?"ME80FN":t("erpVariant")} value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
+      <label>{t("erpVariant")}<input disabled={!!current} placeholder={defaultVariant||t("erpVariant")} value={variant} maxLength={80} onChange={e=>name(e.target.value)}/></label>
     </div>
+    {suggestedSource&&!current&&!source&&<button type="button" onClick={()=>{createSource(!sources.includes(suggestedSource));erp(suggestedSource);}}>{t("erpSource")} · {suggestedSource}</button>}
     <small>{t("sourceFamilyHint")}</small>
     {siteHelp}
     {kind==="suppliers"&&<aside>{t("masterGuide")}</aside>}
-    {kind==="orders" && <aside>{t("sapMulti")}</aside>}
+    {kind==="orders"&&!noSite && <aside>{t("sapMulti")}</aside>}
     {kind==="book" && <aside>{t("bookHint")}</aside>}
     {diff.ambiguous && <small role="alert">{t("erpAmbiguous")}</small>}
     {clash && <small role="alert">{t("erpClash")}</small>}
@@ -212,6 +255,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
       <button className="legacy" onClick={legacy}>{t("erpLegacy")}</button></details>}
     </>}
     {step===1 && <>
+    {kind==="orders"&&<small className="mapping-guide">{t("mappingGuide")}</small>}
     <div className="review-status"><b>{count} {t("revPending")} / {headers.length}</b>
       <button className="review-alt" aria-pressed={only} onClick={()=>filter(!only)}>{t(only?"revAll":"revOnly")}</button>
     </div>
@@ -274,7 +318,7 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
       })}
     </section>}
     {only && count===0 && <small role="status">{t("revResolved")}</small>}
-    {picking!==undefined&&<FieldPicker index={picking} headers={headers} map={map} initial={initial[picking]}
+    {picking!==undefined&&<FieldPicker requiredFields={must.filter(k=>k!=="currency"||!currency)} index={picking} headers={headers} map={map} initial={initial[picking]}
       orders={kind==="orders"} statusMode={flags} statusRules={map[picking]==="deleted"?formats.statuses:undefined}
       examples={map[picking]==="deleted"?result?.statuses??[]:result?.examples[picking]??[]} choose={(value,rules)=>{
         if(value!==undefined){
@@ -285,16 +329,16 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
       }}/>}
     <div className="map-list"><AnimatePresence initial={false}>
       {headers.map((h,i)=>only&&!needs[i]?null:<motion.div className="map-row" data-issue={needs[i]} key={i} layout={animate?"position":false} initial={animate?{opacity:0,height:0}:false} animate={{opacity:1,height:"auto"}} exit={{opacity:0,height:0}} transition={{duration:animate ? .18 : 0}}>
-        <div><b>{i+1}. {h||"—"}</b>{current&&diff.added.includes(h)&&<em> · {t("revNew")}</em>}<details className="column-examples">
+        <div><b>{i+1}. {h||"—"}</b>{must.includes(map[i])&&<small className="field-priority">{t("mappingRequired")}</small>}{current&&diff.added.includes(h)&&<em> · {t("revNew")}</em>}<details className="column-examples">
           <summary>{result?.examples[i]?.slice(0,3).map(v=>v.slice(0,60)).join(" · ")||"—"}</summary>
           <small>{t("sampleHint")}</small>
           {result?.examples[i]?.map(value=><div key={value}>{value}</div>)}
         </details></div>
         <div className="pick-map">
         <button type="button" className="field-trigger" aria-haspopup="dialog" aria-expanded={picking===i}
-          aria-label={(h||String(i+1))+" · "+t(!map[i]?"erpReview":map[i]==="ignore"?"erpIgnore":"field_"+map[i])}
+          aria-label={(h||String(i+1))+" · "+t(!map[i]?"erpReview":map[i]==="ignore"?(kind==="orders"&&primavera?.series===i&&!wrongNumber?"primaveraSeries":"erpIgnore"):"field_"+map[i])}
           onClick={()=>pickField(i)}>
-          {t(!map[i]?"erpReview":map[i]==="ignore"?"erpIgnore":"field_"+map[i])}<ChevronDown size={16}/>
+          {t(!map[i]?"erpReview":map[i]==="ignore"?(kind==="orders"&&primavera?.series===i&&!wrongNumber?"primaveraSeries":"erpIgnore"):"field_"+map[i])}<ChevronDown size={16}/>
         </button>
         {map[i]==="deleted"&&kind==="orders"&&!!statuses.length&&<button type="button" className="status-choice review-alt" onClick={()=>{editFlags(true);pickField(i);}}>
           {t("flagExclude")} · {statuses.filter(r=>r.deleted).map(r=>r.value).join(", ")||"—"} <ChevronDown size={14}/>
@@ -336,7 +380,8 @@ function MappingForm({legacy,intro,knownSources,sites,profiles,save,header,data,
     {!valid && <strong role="alert">{t("sapMissing")}</strong>}
     {writable && <button className="primary" disabled={busy||!valid} onClick={async()=>{
       if (!valid || !kind) return;
-      worker.postMessage({profile:{formats:{...(swap?{yearDayFirst:true}:{}),...(statuses.length?{statuses}:{}),...(currency?{currency}:{}),decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
+      const filled=newDestination&&[newSite.name,newSite.address,newSite.postcode,newSite.city,newSite.country].some(s=>s.trim());
+      worker.postMessage({newSite:filled?newSite:undefined,profile:{formats:{...(swap?{yearDayFirst:true}:{}),...(statuses.length?{statuses}:{}),...(currency?{currency}:{}),decimal:checks[0].value as Layout["decimal"],calendar:checks[1].value as Layout["calendar"]},site:clean(site),source:clean(source),variant:variant.trim(),kind,headers,map,header,
         itemScope,vendorScope,version:(current?.version??0)+1}});
     }}>{t(remote?"batch_prepare":"batch_local")}</button>}</div>
     </>}

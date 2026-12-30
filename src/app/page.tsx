@@ -439,7 +439,7 @@ function App() {
                 const periodKey=periodScope+id;
                 const plant=windowSite(sites,windowSites,periodKey);
                 const siteName=(p:typeof sites[number])=>[p.code,p.name!==p.code?p.name:""].filter(Boolean).join(" · ");
-                const calendar=["spend","families","lineAnalysis","supplier","item","orders"].includes(k);
+                const calendar=["spend","families","lineAnalysis","supplier","item","orders","procurement"].includes(k);
                 const period=windowYear(periods,periodKey,currentYear);
                 const toggleLabel = t(win.maximized ? "restore" : "maximize");
                 return (
@@ -623,7 +623,7 @@ function App() {
           <>
             {identity && <AuthPanel session={session} arrange={active && arrangeButton}>
               {workspace && <><small>{t("moneyHelp")}</small>
-                <Budget key={workspace.id} organization={workspace.id} expectedUser={identity.id}
+                <Budget target={prefs?.currency??"EUR"} key={workspace.id} organization={workspace.id} expectedUser={identity.id}
                   refresh={()=>void session.request("workspace")}/></>}
             </AuthPanel>}
             {!identity && active && arrangeButton}

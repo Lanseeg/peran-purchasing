@@ -1,7 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {groupRouting} from "../src/imports/group-routing.ts";
-import {directLeaves,dropAction} from "../src/app/tree-actions.ts";
+import {archiveLinks,directLeaves,dropAction} from "../src/app/tree-actions.ts";
+
+test("empty catalog cards can still require an archive transfer",()=>{
+  const empty={items:0,lines:0};
+  const blocked=(node,children=0)=>Object.values(archiveLinks(node,children)).some(Boolean);
+  assert.equal(blocked(empty),false);
+  for(const key of ["items","lines","rules","mappings","archivedItems"])assert.equal(blocked({...empty,[key]:1}),true);
+  assert.equal(blocked(empty,1),true);
+});
 import {destinations} from "../src/app/spend-classification.ts";
 
 const tree=[

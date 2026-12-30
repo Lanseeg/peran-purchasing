@@ -12,8 +12,8 @@ const icons=[ClipboardList,Euro,Package,Users,Layers,Truck];
 const groups=Object.entries(fieldGroups);
 const normalize=(s:string)=>s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g,"");
 
-type Props={index:number;headers:string[];map:Mapping[];examples:string[];initial:Mapping;statusMode?:boolean;statusRules?:StatusRule[];orders?:boolean;choose:(value?:Mapping,rules?:StatusRule[])=>void};
-export function FieldPicker({index,headers,map,examples,initial,choose,statusMode,statusRules,orders}:Props){
+type Props={requiredFields:Mapping[];index:number;headers:string[];map:Mapping[];examples:string[];initial:Mapping;statusMode?:boolean;statusRules?:StatusRule[];orders?:boolean;choose:(value?:Mapping,rules?:StatusRule[])=>void};
+export function FieldPicker({requiredFields,index,headers,map,examples,initial,choose,statusMode,statusRules,orders}:Props){
   const {t}=useTranslation();
   const id=useId();
   const dialog=useRef<HTMLDialogElement>(null);
@@ -36,9 +36,9 @@ export function FieldPicker({index,headers,map,examples,initial,choose,statusMod
   const [hover,preview]=useState<Field>();
   const label=(k:Field)=>t("field_"+k);
   const term=normalize(search);
-  const matches=(k:Field)=>!term||[k,label(k),...fields[k]].some(v=>normalize(v).includes(term));
+  const matches=(k:Field)=>!term||[k,label(k),...fields[k],...(k===initial?[headers[index]]:[])].some(v=>normalize(v).includes(term));
   const visible:Field[]=groups.flatMap(([key,keys])=>term||key===tab?(keys as Field[]).filter(matches):[]);
-  const hint=visible.find(k=>k===hover)??visible.find(k=>k===current)??visible[0];
+  const hint=visible.find(k=>k===hover)??visible.find(k=>k===current)??visible.find(k=>k===initial)??visible[0];
   const other=(k:Field)=>map.findIndex((v,i)=>i!==index&&duplicates([v,k]));
   useLayoutEffect(()=>{
     const el=dialog.current!;
@@ -106,11 +106,16 @@ export function FieldPicker({index,headers,map,examples,initial,choose,statusMod
         {!visible.length&&<small>{t("noField")}</small>}
         {visible.map((k,i)=>{
           const used=other(k);
+          const required=requiredFields.includes(k);
+          const priority=required?"mappingRequired":orders&&k==="materialGroup"?"mappingClassification":"";
+          const suggested=k===initial;
           return <motion.div key={k} initial={animate&&!term?{opacity:0,y:5}:false} animate={{opacity:1,y:0}}
             transition={{duration:animate ? .16 : 0,delay:animate&&!term?(i%3)*.035+Math.min(3,Math.floor(i/3))*.014:0}} className="field-choice" data-active={current===k} onMouseEnter={()=>preview(k)} onFocus={()=>preview(k)}>
             <button type="button" aria-pressed={current===k} aria-describedby={hint===k?id+"help":undefined}
               title={t("help_"+k)} onClick={()=>finish(k)}>
-              <span>{label(k)}{used>=0&&<small>{t("fieldUsed")} · {headers[used]}</small>}</span>
+              <span>{label(k)}
+                {(priority||suggested)&&<small className="field-priority">{[priority&&t(priority),suggested&&t("mappingSuggested")].filter(Boolean).join(" · ")}</small>}
+                {used>=0&&<small>{t("fieldUsed")} · {headers[used]}</small>}</span>
               {current===k&&<Check size={15}/>}
             </button>
             <button type="button" title={t("help_"+k)} aria-label={t("help_"+k)} onClick={()=>preview(k)}><Info size={14}/></button>

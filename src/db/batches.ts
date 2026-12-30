@@ -1,3 +1,4 @@
+import {normalizeSite,type ImportSite} from "../imports/site.ts";
 import {mapped} from "../imports/models.ts";
 import {groupRouting} from "../imports/group-routing.ts";
 import {createHash,randomUUID} from "node:crypto";
@@ -10,9 +11,9 @@ type Tx=TransactionSql;
 type Table="group_destinations"|"classification_rules"|"families"|"categories"|"subcategories"|"supplier_erp"|"sites"|"items"|"suppliers"|"erp_links"|"purchase_orders"|"purchase_order_lines"|"goods_receipts"|"open_positions";
 type Values=Record<string,string|number|boolean|null|Record<string,string>>;
 type Mutation={table:Table;id:string;before:string|null;values:Values};
-type Event={id:string;table:Table;before:string|null;after:string};
+type Event={addressHash?:string;id:string;table:Table;before:string|null;after:string};
 type Choice=Record<string,string>;
-export type Batch={autoClassify?:boolean;bootstrap?:boolean;profile:string;rows:InputRow[];stamp:string;choices:Choice;confirm?:string};
+export type Batch={newSite?:ImportSite;autoClassify?:boolean;bootstrap?:boolean;profile:string;rows:InputRow[];stamp:string;choices:Choice;confirm?:string};
 type Note={details?:{field:string;before:string|null;after:string|null}[];n:number;kind:string;label:string;before?:string;after?:string};
 const hash=(value:unknown)=>createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const key=(...v:unknown[])=>JSON.stringify(v);
@@ -88,8 +89,15 @@ async function undo(tx:Tx,org:string,user:string,id:string){
         and ${tx(table==="items"?"item_id":"supplier_id")}=any(${all.map(e=>e.id)}::uuid[]) limit 1`).length) invalid("linked");
     }
     // Compare old journal entries using the defaults introduced by 12B.
-    if(table==="sites"&&(await tx`select 1 from peran.site_details where organization_id=${org}
-      and site_id=any(${all.map(e=>e.id)}::uuid[]) limit 1`).length)invalid("linked");
+    if(table==="sites"){
+      const details=await tx`select site_id,revision,details::text as snapshot from peran.site_details
+        where organization_id=${org} and site_id=any(${all.map(e=>e.id)}::uuid[]) for update`;
+      const saved=new Map(details.map(d=>[d.site_id,d]));
+      for(const event of all){
+        const d=saved.get(event.id);
+        if(d?d.revision!==1||hash(d.snapshot)!==event.addressHash:!!event.addressHash)invalid("linked");
+      }
+    }
     const extra=table==="sites"?tx`'{"archived":false,"latitude":null,"longitude":null}'::jsonb`:table==="items"?tx`'{"archived":false}'::jsonb`:
       table==="supplier_erp"?tx`\'{"siren":null,"siret":null}\'::jsonb`:
       table==="purchase_order_lines"?tx`'{"erp_fields":{}}'::jsonb`:tx`'{}'::jsonb`;
@@ -142,8 +150,10 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const sites=new Map(plants.map(s=>[s.code,s.id]));
   const retired=new Set(plants.filter(s=>s.archived).map(s=>s.code));
   for(const {n,v} of entries)if(retired.has(multi?v.site:p.site))issue(n,"plantArchived");
+  if(input.newSite&&(multi||sites.has(p.site)))invalid("stale");
+  const fresh=input.newSite?normalizeSite(input.newSite,p.site):undefined;
   function ensureSite(code:string){
-    if(!sites.has(code))sites.set(code,create("sites",{code,name:code}));
+    if(!sites.has(code))sites.set(code,create("sites",fresh?{code,name:fresh.name,latitude:fresh.latitude,longitude:fresh.longitude}:{code,name:code}));
     return sites.get(code)!;
   }
   const site=sites.has(p.site);
@@ -420,7 +430,7 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
   const generated=new Map(changes.filter(c=>!c.before).map((c,i)=>[c.id,i]));
   const plan=changes.map(c=>[c.table,c.before,Object.entries(c.values).map(([field,x])=>
     [field,field.endsWith("_id")&&typeof x==="string"&&generated.has(x)?{created:generated.get(x)}:x])]);
-  const signature=hash([model.id,input.rows,input.choices,input.stamp,notes,totals,classification,[...routes],plan]);
+  const signature=hash([model.id,fresh,input.rows,input.choices,input.stamp,notes,totals,classification,[...routes],plan]);
   const ready=!issues.length && altersData;
   if(!input.confirm) return {preview:{summary,duplicates,issues,notes:notes.slice(0,5000),truncated:notes.length>5000,suggestions,signature,ready}};
   if(!ready||signature!==input.confirm) invalid("stale");
@@ -428,6 +438,13 @@ export async function runBatch(tx:Tx,org:string,user:string,request:{undo?:strin
     source_as_of,created_by,row_count,status,applied_at,applied_by)
     values(${org},${source},${model.id},${fingerprint},${stamp.toISOString()},${user},${input.rows.length},'applied',now(),${user}) returning id`;
   const events=await execute(tx,org,changes);
+  if(fresh&&Object.values(fresh.details).some(Boolean)){
+    const [saved]=await tx`insert into peran.site_details(organization_id,site_id,details)
+      values(${org},${siteId},${JSON.stringify(fresh.details)}::text::jsonb) returning details::text as snapshot`;
+    const event=events.find(e=>e.table==="sites"&&e.id===siteId);
+    if(!event)invalid("stale");
+    event!.addressHash=hash(saved.snapshot);
+  }
   await tx`insert into peran.import_journal(organization_id,run_id,summary,changes)
     values (${org},${run.id},${JSON.stringify(summary)}::text::jsonb,${JSON.stringify(events)}::text::jsonb)`;
   return {applied:run.id};

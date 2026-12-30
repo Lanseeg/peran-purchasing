@@ -15,19 +15,28 @@ export function groupRouting(source:string,nodes:Branch[],bindings:{group_code:s
     let leaf=destinations.get(group);
     if(!leaf){
       // Unknown groups remain separate until the buyer explicitly consolidates them.
-      const roots=nodes.filter(r=>r.kind==="families"&&r.name==="À organiser");
-      if(roots.length>1||roots[0]?.archived){issue(n,"catalog");return null;}
+      // Archived families still reserve their names. Only unbound ERP groups
+      // may use a fresh staging family. Never revive or redirect an old link.
+      const families=nodes.filter(r=>r.kind==="families");
+      let rootName="À organiser";
+      let rootNode=families.find(r=>r.name===rootName);
+      if(rootNode?.archived){
+        const base=rootName+" · "+source;
+        rootName=base;
+        for(let i=2;families.some(r=>r.name===rootName&&r.archived);i++)rootName=base+" ("+i+")";
+        rootNode=families.find(r=>r.name===rootName);
+      }
       function add(kind:"families"|"categories"|"subcategories",name:string,parent:string|null){
         const id=create(kind,{name,...(kind==="categories"?{family_id:parent}:kind==="subcategories"?{category_id:parent}:{})});
         const node={id,kind,name,parent,archived:false};
         nodes.push(node);catalogNodes.set(id,node);
         return id;
       }
-      const root=roots[0]?.id??add("families","À organiser",null);
+      const root=rootNode?.id??add("families",rootName,null);
       let label=group+(v.groupName?" · "+v.groupName:"");
       if(nodes.some(r=>r.parent===root&&r.name.toLowerCase()===label.toLowerCase()))label+=" ("+source+")";
       if(label.length>200||nodes.some(r=>r.parent===root&&r.name.toLowerCase()===label.toLowerCase())){
-        issue(n,"catalog");return null;
+        issue(n,"groupLabel");return null;
       }
       leaf=add("categories",label,root);
       destinations.set(group,leaf);
@@ -40,7 +49,7 @@ export function groupRouting(source:string,nodes:Branch[],bindings:{group_code:s
       cursor=catalogNodes.get(cursor.parent??"");
     }
     if(cursor||!path.length||path[0].kind!=="families"||path[0].parent!=null||(path.length>1&&path[1].kind!=="categories")||
-      path.slice(2).some(n=>n.kind!=="subcategories")){issue(n,"catalog");return null;}
+      path.slice(2).some(n=>n.kind!=="subcategories")){issue(n,"groupDestination");return null;}
     if(path.length===3&&repeatsCategory(path[1].name,path[2].name))repeatedGroups.add(group);
     const names=path.map(n=>n.name);
     routes.set(group,names.join(" › "));

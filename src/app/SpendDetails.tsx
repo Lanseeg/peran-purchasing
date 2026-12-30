@@ -1,3 +1,4 @@
+import {missingRates} from "./missing-rates";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
 import {Loading} from "./Loading";
 import {More} from "./Progressive";
@@ -31,7 +32,9 @@ function useSettings({organization,expectedUser}:Access,section:"rules"|"rates",
   return {data,load,busy,failed};
 }
 
-export function Budget(props:Access){
+export function Budget(props:Access & {target:string}){
+  const panel=useRef<HTMLDetailsElement>(null);
+  const field=useRef<HTMLInputElement>(null);
   const {t}=useTranslation();
   const {data,load,busy,failed}=useSettings(props,"rates");
   const [year,pick]=useState(new Date().getFullYear());
@@ -41,9 +44,26 @@ export function Budget(props:Access){
   const rate=input.trim().replace(",",".");
   const row=data?.rates?.find(r=>r.year===year&&r.currency===currency);
   const reset=()=>{edit("");notify("");};
-  return <details className="pp-budget"><summary>{t("fxAnnual")}</summary>
-    <p>{t("fxHint")}</p>
+  const gaps=missingRates(data?.usage??[],data?.rates??[],props.target);
+  function list(title:string,rows:typeof gaps.eur){
+    return rows.length>0&&<div className="fx-gaps" role="status">
+      <strong>{title}</strong>
+      {rows.map(g=>data?.editable?<button type="button" key={g.year+g.currency} disabled={busy}
+        onClick={()=>{
+          pick(g.year);select(g.currency);reset();
+          if(panel.current)panel.current.open=true;
+          requestAnimationFrame(()=>field.current?.focus());
+        }}>{g.currency} · {g.year}</button>:<span key={g.year+g.currency}>{g.currency} · {g.year}</span>)}
+    </div>;
+  }
+  return <>
+    {list(t("fxNeeds"),gaps.eur)}
+    {list(t("fxBudgetNeeds")+" · "+props.target,gaps.budget)}
+    {busy&&<Loading compact/>}
+    {saved&&<p role="status">{saved}</p>}
     {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
+    <details ref={panel} className="pp-budget"><summary>{t("fxAnnual")}</summary>
+    <p>{t("fxHint")}</p>
     {data?.editable&&<form onSubmit={async e=>{
       e.preventDefault();
       if(!window.confirm(t("fxConfirm")+" · "+year+" · 1 EUR = "+rate+" "+currency+" ?"))return;
@@ -55,14 +75,12 @@ export function Budget(props:Access){
       <label>{t("field_currency")}<select name="rate-currency" value={currency} onChange={e=>{select(e.target.value);reset();}}>
         {[...new Set(["USD","GBP","JPY","CNY","CHF",...data.currencies])].map(c=><option key={c}>{c}</option>)}
       </select></label>
-      <label>1 EUR = … {currency}<input name="rate-value" inputMode="decimal" required placeholder={row?.rate??"—"} value={input} onChange={e=>{edit(e.target.value);notify("");}}/></label>
+      <label>1 EUR = … {currency}<input ref={field} name="rate-value" inputMode="decimal" required placeholder={row?.rate??"—"} value={input} onChange={e=>{edit(e.target.value);notify("");}}/></label>
       <button className="primary" disabled={busy||!/^\d{1,16}([.]\d{1,12})?$/.test(rate)||+rate<=0}>{t("saveEntry")}</button>
     </form>}
-    {saved&&<p role="status">{saved}</p>}
-    {busy&&<Loading compact/>}
     {data&&!data.editable&&<p>{t("fxRestricted")}</p>}
     {data?.rates?.map(r=><p key={r.id}>{r.year} · 1 EUR = {r.rate} {r.currency}</p>)}
-  </details>;
+  </details></>;
 }
 
 export function ClassificationRules(props:Access & {nodes:Segment[]}){

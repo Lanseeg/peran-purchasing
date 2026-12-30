@@ -39,8 +39,24 @@ test("A retired destination blocks a silent recreation",()=>{
   const errors=[];
   const {groupFor}=groupRouting("SAP:100",nodes,[{group_code:"IC",subcategory_id:"s"}],assert.fail,(...e)=>errors.push(e));
   assert.equal(groupFor({materialGroup:"IC"},7),null);
-  assert.deepEqual(errors,[[7,"catalog"]]);
+  assert.deepEqual(errors,[[7,"groupDestination"]]);
 });
 test("Viewers cannot reassign groups",async()=>{
   await assert.rejects(spendSettings(null,{id:"org",role:"viewer"},"destinations",{kind:"assign"}),/DENIED/);
+});
+
+test("An archived staging family does not block new Primavera groups or change known mappings",()=>{
+  const retired={id:"old",kind:"families",name:"À organiser",archived:true,parent:null};
+  const nodes=[...tree(),retired],created=[];
+  const create=(table,row)=>{created.push({table,row});return "new"+created.length};
+  const bindings=[{group_code:"IC",subcategory_id:"s"}];
+  const route=()=>groupRouting("PRIMAVERA:PT",nodes,bindings,create,assert.fail);
+  const first=route();
+  assert.equal(first.groupFor({materialGroup:"IC"},1),"s");
+  first.groupFor({materialGroup:"NUCLEO"},2);
+  route().groupFor({materialGroup:"EPI"},3);
+  assert.equal(first.routes.get("NUCLEO"),"À organiser · PRIMAVERA:PT › NUCLEO");
+  assert.equal(created.filter(c=>c.table==="families").length,1);
+  assert.equal(retired.archived,true);
+  assert.equal(retired.name,"À organiser");
 });

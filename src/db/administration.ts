@@ -1,10 +1,11 @@
+import {renameSiteProfiles} from "./profile-library.ts";
 import type {TransactionSql} from "postgres";
 
 export const roles=["viewer","buyer","admin"] as const;
 type Role=typeof roles[number];
 export type Member={id:string;email:string|null;role:Role;active:boolean};
 export const siteFields=["address","postcode","city","country","siret","vat","account"] as const;
-export type Plant={archived?:boolean;latitude?:number|null;longitude?:number|null;id:string;code:string;name:string;revision:number;details:Partial<Record<typeof siteFields[number],string>>&{buyers?:string[]}};
+export type Plant={previousCode?:string;archived?:boolean;latitude?:number|null;longitude?:number|null;id:string;code:string;name:string;revision:number;details:Partial<Record<typeof siteFields[number],string>>&{buyers?:string[]}};
 export type AdminChange=
   | {kind:"scope";family:string|null;buyers:string[];previous:string}
   | {kind:"plantArchive";id:string;archived:boolean}
@@ -69,7 +70,15 @@ export async function administer(tx:TransactionSql,org:string,actor:string,chang
       const details=JSON.stringify({...Object.fromEntries(siteFields.map(k=>[k,clean(p.details[k]??"")])),buyers});
       const lat=p.latitude??null,lon=p.longitude??null;
       if((lat===null)!==(lon===null)||lat!==null&&(!Number.isFinite(lat)||Math.abs(lat)>90||!Number.isFinite(lon)||Math.abs(lon!)>180))throw Error("ADMIN_INVALID");
-      const [row]=p.id?await tx`update peran.sites set name=${label},latitude=${lat},longitude=${lon} where not archived and organization_id=${org} and id=${p.id} and code=${code} returning id`:
+      const previous=p.id?clean(p.previousCode??p.code,60):code;
+      if(p.id&&previous!==code){
+        const [site]=await tx`select code from peran.sites where organization_id=${org} and id=${p.id} and not archived for update`;
+        if(site?.code!==previous)throw Error("ADMIN_STALE");
+        if((await tx`select 1 from peran.sites where organization_id=${org} and id<>${p.id} and upper(code)=${code}`).length)
+          throw Error("ADMIN_SITE_CODE");
+        await renameSiteProfiles(tx,org,actor,previous,code);
+      }
+      const [row]=p.id?await tx`update peran.sites set code=${code},name=${label},latitude=${lat},longitude=${lon} where not archived and organization_id=${org} and id=${p.id} and code=${previous} returning id`:
         await tx`insert into peran.sites(organization_id,code,name,latitude,longitude) values(${org},${code},${label},${lat},${lon}) on conflict do nothing returning id`;
       if(!row)throw Error("ADMIN_STALE");
       const [saved]=await tx`insert into peran.site_details(organization_id,site_id,details)

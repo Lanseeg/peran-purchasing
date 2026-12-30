@@ -75,7 +75,31 @@ export function suggest(label:string):Mapping {
   const clean=key(label).normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
   return (Object.keys(fields) as Field[]).find(k=>(fields[k] as readonly string[]).includes(clean)) ?? "";
 }
+const primaveraFields:Record<string,Mapping>={
+  tipodoc:"docType",serie:"ignore",numdoc:"order",datadoc:"date",fornecedor:"vendor",nome:"name",
+  numlinha:"line",artigo:"item",descricao:"label",familia:"materialGroup",unidade:"unit",
+  quantidade:"qty",precunit:"unitPrice",desconto1:"discount",totalliquido:"amount",taxaiva:"ignore",
+  moeda:"currency",condpag:"terms",dataentrega:"due",quantsatisfeita:"receivedQty",estado:"deleted"
+};
+export function primaveraColumns(headers:string[]){
+  const names=headers.map(h=>key(h).normalize("NFD").replace(/[\u0300-\u036f]/g,""));
+  if(!["tipodoc","serie","numdoc","numlinha","datadoc","fornecedor","totalliquido"].every(h=>names.includes(h)))return;
+  return {names,type:names.indexOf("tipodoc"),series:names.indexOf("serie"),number:names.indexOf("numdoc")};
+}
+const sageFields:Record<string,Mapping>={
+  purchaseorderno:"order",lineno:"line",purchaseorderdate:"date",vendorno:"vendor",vendorname:"name",
+  itemcode:"item",itemcodedesc:"label",productline:"materialGroup",unitofmeasure:"unit",quantityordered:"qty",
+  unitcost:"unitPrice",extensionamt:"amount",quantityreceived:"receivedQty",requireddate:"due",
+  lastreceiptdate:"deliveredOn",orderstatus:"deleted",warehousecode:"storage",termscode:"terms",currencycode:"currency"
+};
+export function sageOrders(headers:string[]){
+  const names=headers.map(key);
+  return ["purchaseorderno","lineno","vendorno","quantityordered","extensionamt"].every(h=>names.includes(h));
+}
 function contextMap(headers:string[]) {
+  if(sageOrders(headers))return headers.map(h=>Object.hasOwn(sageFields,key(h))?sageFields[key(h)]:suggest(h));
+  const pt=primaveraColumns(headers);
+  if(pt)return pt.names.map((n,i)=>Object.hasOwn(primaveraFields,n)?primaveraFields[n]:suggest(headers[i]));
   const basic=headers.map(suggest);
   const orders=basic.includes("order")&&basic.includes("line");
   return basic.map((field,i)=>field || (orders&&key(headers[i])==="famille"?"materialGroup":"") || (basic.includes("order") && key(headers[i])==="item" ? "line" : ""));

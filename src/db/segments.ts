@@ -2,7 +2,7 @@ import {spendRules} from "./spend-rules.ts";
 import type { TransactionSql } from "postgres";
 
 export type Level = "family" | "category" | "sub";
-export type Segment = {directItems?:number;directLines?:number;treeParent?:string|null;sources?:string[];archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
+export type Segment = {archivedItems?:number;rules?:number;mappings?:number;directItems?:number;directLines?:number;treeParent?:string|null;sources?:string[];archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
 export type PromotionBranch={id:string;revision:number};
 export type SegmentChange = {operation:"moveItems";target:string;targetRevision:number;items:{id:string;revision:number}[]} | {operation:"undo";token:string} | {operation:"renameItem";target?:string;id:string;name:string;revision:number} | Pick<Segment,"level"|"parent"|"name"> & (
   {operation:"create";nestUnder?:string} | {operation:"nest";id:string;revision:number;target:string;targetRevision:number} | {operation:"split";id:string;revision:number;children:string[]} | {operation:"merge";target:string;targetRevision:number;id:string;revision:number} | {operation:"promote";absorb?:boolean;id:string;revision:number;parentRevision:number;branches:PromotionBranch[]} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
@@ -22,10 +22,17 @@ export async function segments(tx:TransactionSql, org:string) {
       union all select 'category',id,family_id,name,revision,archived,null::uuid from peran.categories where organization_id=${org}
       union all select 'sub',id,category_id,name,revision,archived,parent_sub_id from peran.subcategories where organization_id=${org}
     ), counts as (
-      select subcategory_id id,count(*)::int items from peran.items where organization_id=${org} and not archived group by 1
+      select subcategory_id id,count(*) filter(where not archived)::int items,
+        count(*) filter(where archived)::int archived_items from peran.items where organization_id=${org} group by 1
+    ), rules as (
+      select subcategory_id id,count(*)::int n from peran.classification_rules where organization_id=${org} group by 1
+    ), mappings as (
+      select subcategory_id id,count(*)::int n from peran.group_destinations where organization_id=${org} group by 1
     )
-    select c.*,coalesce(i.items,0) items,coalesce(sp.lines,0) as lines,sp.sources
-    from catalog c left join counts i on i.id=c.id left join spend sp on sp.id=c.id order by c.name`;
+    select c.*,coalesce(i.items,0) items,coalesce(sp.lines,0) as lines,sp.sources,
+      coalesce(i.archived_items,0) "archivedItems",coalesce(r.n,0) rules,coalesce(m.n,0) mappings
+    from catalog c left join counts i on i.id=c.id left join spend sp on sp.id=c.id
+    left join rules r on r.id=c.id left join mappings m on m.id=c.id order by c.name`;
   const index=new Map(nodes.map(n=>[n.id,n]));
   for(const n of nodes){n.directItems=n.items;n.directLines=n.lines;}
   for(const n of nodes){

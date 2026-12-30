@@ -5,7 +5,7 @@ import type { TransactionSql } from "postgres";
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
 export type Slice = {regroup?:"supplier"|"item"|"plants";year?:number;timeline?:boolean;timelineBy?:"total"|"family"|"category"|"plants";scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;treeParent?:string;rank?:"family"|"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
-type Row = {sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
+type Row = {gaps?:string|null;sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
 
@@ -90,9 +90,10 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       from peran.fx_rates where organization_id=${org} and kind='budget' and base_currency='EUR'
       order by period_start,quote_currency,recorded_at desc
     ), valued as (
-      select a.*,case when currency=${target} then amount
+      select a.*,case when export_amount is not null then export_amount when currency=${target} then amount
         else amount / (case when currency='EUR' then 1 else r.rate end)
-          * (case when ${target}::text='EUR' then 1 else d.rate end) end as converted
+          * (case when ${target}::text='EUR' then 1 else d.rate end) end as converted,
+        case when currency<>'EUR' and r.rate is null then currency else ${target}::text end as missing_iso
       from base a left join rates r on r.period_start=a.yr and r.quote_currency=a.currency
       left join rates d on d.period_start=a.yr and d.quote_currency=${target}
     ), measured as (
@@ -109,7 +110,9 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       ${slice.summaryOnly===true?tx`'total'::text as id,''::text as name,''::text as code`:tx`
       case when grouping(id)=1 then 'total' else coalesce(id::text,'none') end as id,
       coalesce(name,'') as name,coalesce(code,'') as code`},iso as currency,
-      round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback,erp
+      round(sum(cost),6)::text as amount,count(distinct po)::int as orders,count(*)::int as lines,fallback,erp,
+      string_agg(distinct missing_iso||' · '||extract(year from yr)::int, ', ')
+        filter(where converted is null and fallback and not ${native}) as gaps
     from priced group by grouping sets ((iso,fallback,erp)${slice.summaryOnly===true?tx``:tx`,(iso,fallback,erp,id,name,code)`})
     order by iso,sum(cost) desc,name`;
   // Match the exact currency fallback, returns and filters used by the supplier breakdown.

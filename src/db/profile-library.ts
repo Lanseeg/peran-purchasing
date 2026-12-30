@@ -35,6 +35,31 @@ function validate(p:Profile):Profile {
     itemScope:scope("item",p.itemScope),vendorScope:scope("vendor",p.vendorScope)};
 }
 
+// Keep completed runs linked to their original immutable profile revisions.
+export async function renameSiteProfiles(tx:TransactionSql,org:string,actor:string,previous:string,code:string){
+  const heads=await tx`select distinct on(source_key,report,variant) source_key,report,variant,revision,column_map
+    from peran.import_profiles where organization_id=${org} and locale='und'
+    order by source_key,report,variant,revision desc`;
+  for(const row of heads){
+    const data=row.column_map;
+    if(data.schema!==schema||data.deleted||data.profile.site!==previous)continue;
+    const variant=JSON.stringify([code,data.profile.variant.toUpperCase()]);
+    const target=heads.find(h=>h.variant===variant&&h.source_key===row.source_key&&h.report===row.report);
+    if(target&&!target.column_map.deleted)throw Error("ADMIN_SITE_CODE");
+    for(const deleted of [false,true]){
+      const version=deleted?row.revision+1:(target?.revision??0)+1;
+      const profile={...data.profile,site:deleted?previous:code,version};
+      const payload={...data,profile,deleted,archived:deleted||!!data.archived};
+      const inserted=await tx`insert into peran.import_profiles
+        (organization_id,source_key,report,variant,revision,locale,header_row,column_map,created_by)
+        values (${org},${row.source_key},${row.report},${deleted?row.variant:variant},${version},'und',
+          ${profile.header},${JSON.stringify(payload)}::text::jsonb,${actor})
+        on conflict do nothing returning id`;
+      if(!inserted.length)throw Error("ADMIN_STALE");
+    }
+  }
+}
+
 export async function profileLibrary(tx:TransactionSql,org:Member,change?:Change){
   const writable=["admin","buyer"].includes(org.role) && org.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701";
   if(change?.action==="bulk"){

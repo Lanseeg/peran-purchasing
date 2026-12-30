@@ -26,8 +26,8 @@ export async function compareSuppliers(tx:TransactionSql, org:string, year:numbe
         and period_start=make_date(${selected},1,1) order by quote_currency,recorded_at desc
     ), totals as (
       select o.supplier_id,o.currency,count(distinct o.id) orders,sum(l.net_amount) amount,
-        case when count(*) filter(where o.currency<>'EUR' and l.erp_fields->>'eur' is null)=0
-          then sum(case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end) end exported
+        sum(case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end) exported,
+        sum(l.net_amount) filter(where o.currency<>'EUR' and l.erp_fields->>'eur' is null) uncovered
       from peran.purchase_orders o join peran.purchase_order_lines l
         on l.organization_id=o.organization_id and l.order_id=o.id
       where o.organization_id=${org} and not l.is_deleted
@@ -36,13 +36,14 @@ export async function compareSuppliers(tx:TransactionSql, org:string, year:numbe
       group by o.supplier_id,o.currency
     ), valued as (
       select a.supplier_id,a.orders,
-        case when ${erp} then a.exported when a.currency=${currency} then a.amount else
+        case when ${erp} then fx.consolidated when a.currency=${currency} then a.amount else
           a.amount/(case when a.currency='EUR' then 1 else r.rate end)*
           (case when ${currency}::text='EUR' then 1 else d.rate end) end cost,
         case when a.currency=v.currency then a.amount else
-          coalesce(a.exported,a.amount/(case when a.currency='EUR' then 1 else r.rate end))*
+          fx.consolidated*
           (case when v.currency='EUR' then 1 else b.rate end) end reviewed
       from totals a left join rates r on r.quote_currency=a.currency
+      cross join lateral (select coalesce(a.exported,0)+case when a.uncovered is null then 0 else a.uncovered/r.rate end consolidated) fx
       left join rates d on d.quote_currency=${currency}
       left join peran.supplier_reviews v on v.organization_id=${org} and v.supplier_id=a.supplier_id
         and v.fiscal_year=${selected}

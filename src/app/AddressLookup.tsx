@@ -6,7 +6,8 @@ import {motion} from "framer-motion";
 
 type Match={properties:Record<string,string>;geometry:{coordinates:[number,number]}};
 
-export function AddressLookup(){
+type Address=Omit<import("../imports/site").ImportSite,"name">;
+export function AddressLookup({onSelect}:{onSelect?:(value:Address)=>void}={}){
   const {t,i18n}=useTranslation();
   const [query,type]=useState("");
   const [matches,set]=useState<Match[]>([]);
@@ -43,9 +44,11 @@ export function AddressLookup(){
       labels.add(label);
       return <motion.button type="button" key={i} initial={{opacity:0}} animate={{opacity:1}}
         onClick={e=>{
-          const form=e.currentTarget.form!;
           const [longitude,latitude]=g.coordinates;
-          for(const [key,val] of Object.entries({address,city,postcode:p.postcode,country:p.country,longitude,latitude})){
+          const values={address,city:city||"",postcode:p.postcode||"",country:p.country||"",longitude,latitude};
+          if(onSelect)onSelect(values);
+          else for(const [key,val] of Object.entries(values)){
+            const form=e.currentTarget.form!;
             (form.elements.namedItem(key) as HTMLInputElement).value=String(val??"");
           }
           set([]);type("");tell("addressDone");

@@ -1,3 +1,4 @@
+import { Save } from "lucide-react";
 import { createContext, useContext, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -11,7 +12,8 @@ export type Change = ({kind:"preferences"} & Preferences) |
   {kind:"items";codes:string[]} | {kind: Favorite["kind"]; code:string; star:boolean};
 export const Display = createContext({ light:false, animations:true, chart:"percent" });
 
-export function PersonalPanel({ personal, busy, save }: {
+export function PersonalPanel({ personal, busy, save, money=false }: {
+  money?:boolean;
   personal: Personal; busy: boolean; save: (change: Change) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -22,8 +24,9 @@ export function PersonalPanel({ personal, busy, save }: {
     animations: true, chart: "percent",
   });
   return <div className="personal">
-    <fieldset disabled={busy}>
-      <legend>{t("personalSettings")}</legend>
+    <fieldset className={money?"money-choice":undefined} disabled={busy}>
+      <legend>{t(money?"moneyTab":"personalSettings")}</legend>
+      {!money&&<>
       <label>{t("theme")}
         <select value={draft.theme} onChange={e => setDraft({...draft,theme:e.target.value as Preferences["theme"]})}>
           <option value="dark">{t("dark")}</option><option value="light">{t("light")}</option>
@@ -39,14 +42,16 @@ export function PersonalPanel({ personal, busy, save }: {
           <option value="percent">%</option><option value="amount">{draft.currency ?? "EUR"}</option>
         </select>
       </label>
-      <label>{t("displayMoney")}
-        <select value={draft.currency ?? "EUR"} onChange={e=>setDraft({...draft,currency:e.target.value as Preferences["currency"]})}>
+      </>}
+      {money?<label>{t("displayMoney")}
+        <select name="display-currency" value={draft.currency ?? "EUR"} onChange={e=>setDraft({...draft,currency:e.target.value as Preferences["currency"]})}>
           {["EUR","USD","GBP","CNY","JPY","CHF"].map(c=><option key={c}>{c}</option>)}
         </select>
-      </label>
+      </label>:
       <label>{t("numberMotion")}<input type="checkbox" checked={draft.animations}
-        onChange={e => setDraft({...draft,animations:e.target.checked})} /></label>
-      <button className="primary" type="button" onClick={() => save({kind:"preferences",...draft})}>{t("savePersonal")}</button>
+        onChange={e => setDraft({...draft,animations:e.target.checked})} /></label>}
+      <button className="primary" type="button" title={t("savePersonal")} aria-label={t("savePersonal")}
+        onClick={() => save({kind:"preferences",...draft})}>{money?<Save size={18} aria-hidden/>:t("savePersonal")}</button>
     </fieldset>
   </div>;
 }

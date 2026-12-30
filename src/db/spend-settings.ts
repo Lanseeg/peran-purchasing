@@ -38,7 +38,14 @@ export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"r
       id,quote_currency currency,extract(year from period_start)::int as "year",trim_scale(units_per_base)::text rate
       from peran.fx_rates where organization_id=${id} and kind='budget' and base_currency='EUR'
       order by period_start desc,quote_currency,recorded_at desc`;
-    return {rates,currencies:currencies.map(r=>String(r.currency)),editable:base?base.base_currency==="EUR"&&(admin||delegated):admin};
+    const usage=await tx<{currency:string;year:number;needsEur:boolean}[]>`
+      select o.currency,extract(year from o.ordered_on)::int as year,
+        bool_or(o.currency<>'EUR' and l.erp_fields->>'eur' is null) as "needsEur"
+      from peran.purchase_orders o join peran.purchase_order_lines l
+        on l.order_id=o.id and l.organization_id=o.organization_id
+      where o.organization_id=${id} and not l.is_deleted
+      group by 1,2 order by 2 desc,1`;
+    return {rates,usage,currencies:currencies.map(r=>String(r.currency)),editable:base?base.base_currency==="EUR"&&(admin||delegated):admin};
   }
   if(section!=="rules")throw Error("INVALID_ENTRY");
   if(change){

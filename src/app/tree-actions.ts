@@ -1,4 +1,11 @@
 import type {Segment} from "../db/segments";
+// Archive checks span all sites and periods, even if the displayed totals are filtered.
+export function archiveLinks(n:Segment,children:number){
+  return {
+    archiveActive:n.items, archiveHidden:n.archivedItems??0, orderLines:n.lines??0,
+    archiveChildren:children, archiveMappings:n.mappings??0, archiveRules:n.rules??0
+  };
+}
 export function directLeaves(nodes:Segment[]){
   const parents=new Map(nodes.map(n=>[n.id,n]));
   const children=new Map<string,Segment[]>();

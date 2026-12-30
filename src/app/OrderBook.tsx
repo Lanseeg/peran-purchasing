@@ -152,7 +152,7 @@ export function OrderBook({context,warn,initial,organization,expectedUser}:Props
             </button>
           </div>
           {balances(book.values)}
-          <small>{t(converted?book.erp?"poExport":"poAnnual":book.canConvert?"poScope":book.filter.valuation==="erp"?"poErpMissing":"poNoFx")} {t("poValuation")}</small>
+          <small>{t(converted?book.erp?"poExport":book.filter.valuation==="erp"?"spIncomplete":"poAnnual":book.canConvert?"poScope":book.filter.valuation==="erp"?"poErpMissing":"poNoFx")} {t("poValuation")}</small>
         </details>}
       </div>
       {!!book.lines && <details className="ppv-panel">
