@@ -51,8 +51,8 @@ export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"r
       const {source,group,leaf}=change;
       if(typeof source!=="string"||typeof group!=="string"||!group.trim())throw Error("INVALID_ENTRY");
       const rows=await tx`insert into peran.classification_rules(organization_id,source_profile,source_label,subcategory_id)
-        select ${id},${manualPrefix+source},${group},b.id from peran.subcategories b join peran.categories c on c.id=b.category_id
-        join peran.families f on f.id=c.family_id where b.id=${leaf} and b.organization_id=${id} and not (b.archived or c.archived or f.archived)
+        select ${id},${manualPrefix+source},${group},b.id from peran.classification_targets b
+        where b.id=${leaf} and b.organization_id=${id} and not b.archived
         and exists(select from peran.purchase_order_lines l left join peran.items i on i.id=l.item_id
           where l.organization_id=${id} and l.source_key=${source} and l.erp_fields->>'materialGroup'=${group}
           and not l.is_deleted and i.subcategory_id is null) returning id`;

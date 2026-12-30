@@ -44,7 +44,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
   const activeRows=rows.filter(n=>n.archived===archived);
   const paths=new Map(destinations(nodes).map(d=>[d.id,d.name]));
   const visible = activeRows.filter(n=> n.name.toLowerCase().includes(query.trim().toLowerCase()));
-  const count = activeRows.reduce((sum,n)=>sum+n.items,0);
+  const count = !archived&&depth ? trail.at(-1)?.items??0 : activeRows.reduce((sum,n)=>sum+n.items,0);
 
   function navigate(ids:string[]) {
     archive(false);go(ids); edit(undefined); filter(""); fail(""); notify("");
@@ -99,6 +99,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
       <span>{t("linkedItems")} <b>{count}</b></span>
       {!depth && !archived && <span>{t("spItems")} <b>{total-rows.reduce((sum,n)=>sum+n.items,0)}</b></span>}
       {!archived && <FamilySpend key={currency+parent} node={current} nodes={nodes}/>}
+      {current&&!!current.directItems&&<button className="segment-edit" disabled={busy||!!draft} onClick={()=>list(current.id)}>{t("directItems")} · {current.directItems}</button>}
       {current && <button className="segment-edit" disabled={busy||!!draft} title={t("poBook")} aria-label={t("poBook")} onClick={()=>orders(current)}>
         <ClipboardList size={16}/>
       </button>}

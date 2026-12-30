@@ -28,10 +28,10 @@ export async function assignGroups(tx:TransactionSql,org:string,change:Assignmen
     typeof target!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(target))
     throw Error("INVALID_ENTRY");
   await tx`select pg_advisory_xact_lock(hashtextextended('segments:' || ${org}::text,0))`;
-  const [destination]=await tx`select s.id,s.revision leaf,c.revision branch,f.revision root from peran.subcategories s
-    join peran.categories c on c.organization_id=s.organization_id and c.id=s.category_id
-    join peran.families f on f.organization_id=c.organization_id and f.id=c.family_id
-    where s.organization_id=${org} and s.id=${target} and not (s.archived or c.archived or f.archived)`;
+  const [destination]=await tx`select s.id,s.revision leaf,c.revision branch,f.revision root from peran.classification_targets s
+    left join peran.categories c on c.organization_id=s.organization_id and c.id=s.category_id
+    join peran.families f on f.organization_id=c.organization_id and f.id=s.family_id
+    where s.organization_id=${org} and s.id=${target} and not s.archived`;
   if(!destination)throw Error("INVALID_ENTRY");
   const rows=await listGroups(tx,org);
   const key=(g:GroupKey)=>JSON.stringify([g.source,g.code]);

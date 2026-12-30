@@ -9,7 +9,7 @@ export function directLeaves(nodes:Segment[]){
   const direct=new Map<string,string>();
   for(const [id,rows] of children){
     const c=parents.get(id),leaf=rows[0];
-    if(c?.level!=="category"||rows.length!==1||leaf.level!=="sub"||children.has(leaf.id))continue;
+    if(c?.directItems||c?.directLines||c?.level!=="category"||rows.length!==1||leaf.level!=="sub"||children.has(leaf.id))continue;
     const label=leaf.name.trim().toLowerCase();
     if(["général","general",c.name.toLowerCase(),c.name.split(" · ")[0].trim().toLowerCase()].includes(label))direct.set(id,leaf.id);
   }

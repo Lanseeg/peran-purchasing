@@ -29,7 +29,7 @@ export function groupRouting(source:string,nodes:Branch[],bindings:{group_code:s
       if(label.length>200||nodes.some(r=>r.parent===root&&r.name.toLowerCase()===label.toLowerCase())){
         issue(n,"catalog");return null;
       }
-      leaf=add("subcategories",group,add("categories",label,root));
+      leaf=add("categories",label,root);
       destinations.set(group,leaf);
       create("group_destinations",{source_key:source,group_code:group,subcategory_id:leaf});
     }
@@ -39,7 +39,7 @@ export function groupRouting(source:string,nodes:Branch[],bindings:{group_code:s
       path.unshift(cursor);
       cursor=catalogNodes.get(cursor.parent??"");
     }
-    if(cursor||path.length<3||path[0].kind!=="families"||path[1].kind!=="categories"||
+    if(cursor||!path.length||path[0].kind!=="families"||path[0].parent!=null||(path.length>1&&path[1].kind!=="categories")||
       path.slice(2).some(n=>n.kind!=="subcategories")){issue(n,"catalog");return null;}
     if(path.length===3&&repeatsCategory(path[1].name,path[2].name))repeatedGroups.add(group);
     const names=path.map(n=>n.name);

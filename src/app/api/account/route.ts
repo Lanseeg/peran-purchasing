@@ -300,9 +300,10 @@ export async function POST(request: Request) {
         const editing = body.action === "editSupplier";
         const classifying = body.action === "segment";
         const savingItem = body.action === "item";
+        const editingItem=savingItem&&body.change?.operation==="edit";
         const write = savingItem || classifying || body.action === "personal" || creating || editing;
         let workspace: Overview | undefined;
-        const organizations = await db.$client.begin(classifying?"isolation level serializable":write ? "read write" : "isolation level repeatable read read only", async tx => {
+        const organizations = await db.$client.begin(classifying||editingItem?"isolation level serializable":write ? "read write" : "isolation level repeatable read read only", async tx => {
           const visible = await myOrganizations(tx, user.id);
           if (body.action === "workspace") {
             if (body.expectedUser !== user.id || !visible.some(row => row.id === body.organization))
@@ -315,7 +316,8 @@ export async function POST(request: Request) {
           if (creating || editing || classifying || savingItem) {
             if (!["admin","buyer"].includes(org.role) || org.id === "dd08d32b-78fb-4666-a68d-5b63a633c701")
               throw Error("DENIED");
-            if (savingItem) await saveItem(tx,org.id,body.change);
+            if(editingItem)await editTree(tx,org.id,user.id,{operation:"itemEdit",change:body.change});
+            else if (savingItem) await saveItem(tx,org.id,body.change);
             else if (classifying) await editTree(tx,org.id,user.id,body.change);
             else if (editing) await editSupplier(tx, org.id, body.change);
             else await createSupplier(tx, org.id, body.change);

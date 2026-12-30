@@ -2,13 +2,13 @@ import {spendRules} from "./spend-rules.ts";
 import type { TransactionSql } from "postgres";
 
 export type Level = "family" | "category" | "sub";
-export type Segment = {treeParent?:string|null;sources?:string[];archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
-export type PromotionBranch={id:string;revision:number;category:string;leaf:string};
-export type SegmentChange = {operation:"undo";token:string} | {operation:"renameItem";id:string;name:string;revision:number} | Pick<Segment,"level"|"parent"|"name"> & (
-  {operation:"create";nestUnder?:string} | {operation:"nest";id:string;revision:number;target:string;targetRevision:number} | {operation:"split";id:string;revision:number;children:string[]} | {operation:"merge";target:string;targetRevision:number;id:string;revision:number} | {operation:"promote";id:string;revision:number;parentRevision:number;branches:PromotionBranch[]} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
+export type Segment = {directItems?:number;directLines?:number;treeParent?:string|null;sources?:string[];archived:boolean;level:Level;id:string;parent:string|null;name:string;revision:number;items:number;lines?:number};
+export type PromotionBranch={id:string;revision:number};
+export type SegmentChange = {operation:"moveItems";target:string;targetRevision:number;items:{id:string;revision:number}[]} | {operation:"undo";token:string} | {operation:"renameItem";target?:string;id:string;name:string;revision:number} | Pick<Segment,"level"|"parent"|"name"> & (
+  {operation:"create";nestUnder?:string} | {operation:"nest";id:string;revision:number;target:string;targetRevision:number} | {operation:"split";id:string;revision:number;children:string[]} | {operation:"merge";target:string;targetRevision:number;id:string;revision:number} | {operation:"promote";absorb?:boolean;id:string;revision:number;parentRevision:number;branches:PromotionBranch[]} | {operation:"rename"|"move"|"archive"|"restore";id:string;revision:number}
 );
 
-// One row per node, even when the branch is empty. Count items once at the leaf.
+// Count each direct attachment once, then roll it up through the recursive path.
 export async function segments(tx:TransactionSql, org:string) {
   const nodes=await tx<Segment[]>`
     with spend as (
@@ -17,29 +17,27 @@ export async function segments(tx:TransactionSql, org:string) {
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
       where l.organization_id=${org} and not l.is_deleted group by 1
-    ), leaves as (
-      select s.id,s.category_id,s.parent_sub_id,s.name,s.revision,s.archived,count(i.id)::int as items,coalesce(max(sp.lines),0)::int as lines,sp.sources
-      from peran.subcategories s left join peran.items i
-        on i.organization_id=s.organization_id and i.subcategory_id=s.id and not i.archived
-      left join spend sp on sp.id=s.id
-      where s.organization_id=${org} group by s.id,sp.sources
-    ), branches as (
-      select c.id,c.family_id,c.name,c.revision,c.archived,coalesce(sum(l.items),0)::int as items,coalesce(sum(l.lines),0)::int as lines
-      from peran.categories c left join leaves l on l.category_id=c.id
-      where c.organization_id=${org} group by c.id
+    ), catalog as (
+      select 'family' as level,id,null::uuid as parent,name,revision,archived,null::uuid as "treeParent" from peran.families where organization_id=${org}
+      union all select 'category',id,family_id,name,revision,archived,null::uuid from peran.categories where organization_id=${org}
+      union all select 'sub',id,category_id,name,revision,archived,parent_sub_id from peran.subcategories where organization_id=${org}
+    ), counts as (
+      select subcategory_id id,count(*)::int items from peran.items where organization_id=${org} and not archived group by 1
     )
-    select 'family' as level,f.id,null::uuid as parent,f.name,f.revision,f.archived,
-      coalesce(sum(b.items),0)::int as items,coalesce(sum(b.lines),0)::int as lines,null::text[] sources,null::uuid as "treeParent"
-    from peran.families f left join branches b on b.family_id=f.id
-    where f.organization_id=${org} group by f.id
-    union all select 'category',id,family_id,name,revision,archived,items,lines,null::text[],null::uuid from branches
-    union all select 'sub',id,category_id,name,revision,archived,items,lines,sources,parent_sub_id from leaves
-    order by name,id`;
+    select c.*,coalesce(i.items,0) items,coalesce(sp.lines,0) as lines,sp.sources
+    from catalog c left join counts i on i.id=c.id left join spend sp on sp.id=c.id order by c.name`;
   const index=new Map(nodes.map(n=>[n.id,n]));
-  for(const level of ["sub","category"])for(const n of nodes){
-    if(n.level!==level||!n.parent||!n.sources?.length)continue;
-    const parent=index.get(n.parent);
-    if(parent)parent.sources=[...new Set([...(parent.sources??[]),...n.sources])].sort();
+  for(const n of nodes){n.directItems=n.items;n.directLines=n.lines;}
+  for(const n of nodes){
+    let next=n.treeParent??n.parent;
+    for(let depth=0;next&&depth<nodes.length;depth++){
+      const ancestor=index.get(next);
+      if(!ancestor)break;
+      ancestor.items+=n.directItems??0;
+      ancestor.lines=(ancestor.lines??0)+(n.directLines??0);
+      if(n.sources?.length)ancestor.sources=[...new Set([...(ancestor.sources??[]),...n.sources])].sort();
+      next=ancestor.treeParent??ancestor.parent;
+    }
   }
   for(const node of nodes)if(!node.treeParent)delete node.treeParent;
   return nodes;
@@ -49,11 +47,33 @@ const uuid = (id:unknown) => typeof id==="string" &&
   /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id);
 
 export async function saveSegment(tx:TransactionSql, org:string, input:SegmentChange) {
+  if(input?.operation==="moveItems"){
+    const {items,target,targetRevision}=input;
+    if(!uuid(target)||!Number.isSafeInteger(targetRevision)||!Array.isArray(items)||!items.length||
+      items.some(r=>!uuid(r?.id)||!Number.isSafeInteger(r.revision))||
+      new Set(items.map(r=>r.id.toLowerCase())).size!==items.length)throw Error("INVALID_SEGMENT");
+    const [branch]=await tx`select id from peran.classification_targets where organization_id=${org}
+      and id=${target} and revision=${targetRevision} and not archived`;
+    if(!branch)throw Error("STALE_SEGMENT");
+    // editTree runs this in a serializable transaction. Any mismatch rolls back the entire batch.
+    const changed=await tx`update peran.items i set subcategory_id=${target}
+      from jsonb_to_recordset(${JSON.stringify(items.map(({id,revision})=>({id,revision})))}::jsonb) as r(id uuid,revision integer)
+      where i.organization_id=${org} and i.id=r.id and i.revision=r.revision and not i.archived
+        and i.subcategory_id is distinct from ${target}::uuid returning i.id`;
+    if(changed.length!==items.length)throw Error("STALE_SEGMENT");
+    return;
+  }
   if (!input || input.operation==="undo" || typeof input.name!=="string") throw Error("INVALID_SEGMENT");
   if(input.operation==="renameItem"){
     const label=input.name.trim();
     if(!uuid(input.id)||!Number.isSafeInteger(input.revision)||!label||label.length>200||/\p{Cc}/u.test(label))throw Error("INVALID_ITEM");
-    const [row]=await tx`update peran.items set name=${label} where organization_id=${org} and id=${input.id}
+    if(input.target!==undefined){
+      if(!uuid(input.target))throw Error("INVALID_ITEM");
+      const [active]=await tx`select id from peran.classification_targets where organization_id=${org} and id=${input.target} and not archived`;
+      if(!active)throw Error("STALE_SEGMENT");
+    }
+    const [row]=await tx`update peran.items set name=${label}
+      ${input.target?tx`,subcategory_id=${input.target}`:tx``} where organization_id=${org} and id=${input.id}
       and revision=${input.revision} and not archived returning id`;
     if(!row)throw Error("STALE_ITEM");
     return;
@@ -86,6 +106,22 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
       parent_sub_id=case when id=${root} or (${merge} and parent_sub_id=${root}) then ${parentSub}::uuid else parent_sub_id end
       where organization_id=${org} and id=any(${ids}::uuid[]) and (not ${merge} or id<>${root})`;
   }
+  async function linked(node:string){
+    const rows=await tx`select 1 from peran.items where organization_id=${org} and subcategory_id=${node}
+      union all select 1 from peran.classification_rules where organization_id=${org} and subcategory_id=${node}
+      union all select 1 from peran.group_destinations where organization_id=${org} and subcategory_id=${node} limit 1`;
+    return !!rows.length;
+  }
+  async function transfer(from:string,target:string){
+    await tx`update peran.items set subcategory_id=${target} where organization_id=${org} and subcategory_id=${from}`;
+    await tx`update peran.classification_rules set subcategory_id=${target} where organization_id=${org} and subcategory_id=${from}`;
+    await tx`update peran.group_destinations set subcategory_id=${target},curated=true where organization_id=${org} and subcategory_id=${from}`;
+  }
+  async function flatten(root:string,target:string){
+    await relocate(root,target,null,true);
+    await transfer(root,target);
+    await tx`update peran.subcategories set archived=true where organization_id=${org} and id=${root}`;
+  }
   if(operation==="nest"||operation==="create"&&input.nestUnder!==undefined){
     const destination=operation==="nest"?input.target:input.nestUnder;
     if(level!=="sub"||!uuid(destination))throw Error("INVALID_SEGMENT");
@@ -101,6 +137,7 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
     }
     return;
   }
+  if((operation==="split"||operation==="archive")&&await linked(id!))throw Error("TREE_TARGET");
   if(operation==="split"){
     if(level!=="family"||!Array.isArray(input.children))throw Error("INVALID_SEGMENT");
     const [root]=await tx`select id from peran.families where organization_id=${org} and id=${id} and not archived and revision=${input.revision} for update`;
@@ -134,52 +171,56 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
     const [source]=await tx`select id from ${table} where ${scope} and id=${id} and not archived and revision=${input.revision} for update`;
     if(!source)throw Error("STALE_SEGMENT");
     if(operation==="promote"){
-      if(level==="family"||!Array.isArray(input.branches))throw Error("INVALID_SEGMENT");
-      // Every live leaf keeps its id. Items, rules and ERP bindings all reference this id.
-      const leaves=level==="sub"?[{id,revision:input.revision}]:
-        await tx`select id,revision from peran.subcategories where organization_id=${org} and category_id=${id} and parent_sub_id is null
-          and not archived order by id for update`;
-      const expected=new Map(leaves.map(l=>[l.id,l.revision]));
-      const names=new Set<string>();
-      const plan=input.branches.map(b=>{
-        if(!b||typeof b.category!=="string"||typeof b.leaf!=="string")throw Error("INVALID_SEGMENT");
-        if(!expected.has(b.id)||expected.get(b.id)!==b.revision)throw Error("STALE_SEGMENT");
-        expected.delete(b.id);
-        const category=b.category.trim().replace(/ +/g," "),leaf=b.leaf.trim().replace(/ +/g," ");
-        if([category,leaf].some(v=>!v||v.length>200||/\p{Cc}/u.test(v))||level==="sub"&&category!==name)
-          throw Error("INVALID_SEGMENT");
-        const key=category.toLowerCase();
-        if(names.has(key)||key===leaf.toLowerCase()||level==="category"&&key===name.toLowerCase())
-          throw Error("DUPLICATE_SEGMENT");
-        names.add(key);
-        return {id:b.id,category,leaf};
-      });
-      if(expected.size)throw Error("STALE_SEGMENT");
+      if(level==="family"||input.absorb!==undefined&&typeof input.absorb!=="boolean")throw Error("INVALID_SEGMENT");
       if(level==="sub"){
+        const [node]=await tx`select parent_sub_id from peran.subcategories where organization_id=${org} and id=${id}`;
+        if(node.parent_sub_id){
+          const [above]=await tx`select parent_sub_id,revision from peran.subcategories where organization_id=${org} and id=${node.parent_sub_id} and not archived for update`;
+          if(!above||above.revision!==input.parentRevision)throw Error("STALE_SEGMENT");
+          if(input.absorb){
+            await relocate(input.id,parent!,node.parent_sub_id,true);
+            await transfer(input.id,node.parent_sub_id);
+            await tx`update peran.subcategories set archived=true where organization_id=${org} and id=${id}`;
+          }else{
+            await tx`update peran.subcategories set parent_sub_id=${above.parent_sub_id},name=${name} where organization_id=${org} and id=${id}`;
+          }
+          return;
+        }
         const [current]=await tx`select c.family_id,c.revision from peran.categories c
           join peran.families f on f.organization_id=c.organization_id and f.id=c.family_id
           where c.organization_id=${org} and c.id=${parent} and not c.archived and not f.archived for update of c,f`;
         if(!current||current.revision!==input.parentRevision)throw Error("STALE_SEGMENT");
-        const [same]=await tx`select id from peran.categories where organization_id=${org} and family_id=${current.family_id}
-          and lower(regexp_replace(name,' +',' ','g'))=lower(${name})`;
-        if(same&&same.id!==parent)throw Error("DUPLICATE_SEGMENT");
-        if(same&&(await tx`select id from peran.subcategories where organization_id=${org} and category_id=${parent}
-          and id<>${id} and lower(regexp_replace(name,' +',' ','g'))=lower(${plan[0].leaf})`).length)throw Error("DUPLICATE_SEGMENT");
-        const category=same??(await tx`insert into peran.categories(organization_id,family_id,name)
-          values(${org},${current.family_id},${name}) returning id`)[0];
-        await relocate(input.id,category.id,null);
-        await tx`update peran.subcategories set name=${plan[0].leaf} where organization_id=${org} and id=${id}`;
+        const siblings=await tx`select id from peran.subcategories where organization_id=${org} and category_id=${parent}
+          and id<>${id} and parent_sub_id is null and not archived limit 1`;
+        let destination=parent!;
+        if(!input.absorb){
+          const [same]=await tx`select id from peran.categories where organization_id=${org} and family_id=${current.family_id}
+            and lower(regexp_replace(name,' +',' ','g'))=lower(${name})`;
+          if(same&&same.id!==parent)throw Error("DUPLICATE_SEGMENT");
+          if(!same){
+            if(!siblings.length&&!await linked(parent!)){
+              await tx`update peran.categories set name=${name} where organization_id=${org} and id=${parent}`;
+            }else{
+              const [created]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${current.family_id},${name}) returning id`;
+              destination=created.id;
+            }
+          }
+        }
+        await flatten(input.id,destination);
         return;
       }
       const [old]=await tx`select revision from peran.families where organization_id=${org} and id=${parent} and not archived for update`;
       if(!old||old.revision!==input.parentRevision)throw Error("STALE_SEGMENT");
-      if((await tx`select id from peran.families where organization_id=${org} and lower(regexp_replace(name,' +',' ','g'))=lower(${name})`).length)throw Error("DUPLICATE_SEGMENT");
+      const children=await tx`select id,name,revision from peran.subcategories where organization_id=${org} and category_id=${id}
+        and parent_sub_id is null and not archived order by id for update`;
+      if(!Array.isArray(input.branches)||children.length!==input.branches.length||
+        children.some(c=>!input.branches.some(b=>b.id===c.id&&b.revision===c.revision)))throw Error("STALE_SEGMENT");
       const [family]=await tx`insert into peran.families(organization_id,name) values(${org},${name}) returning id`;
-      for(const row of plan){
-        const [category]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${family.id},${row.category}) returning id`;
-        await relocate(row.id,category.id,null);
-        await tx`update peran.subcategories set name=${row.leaf} where organization_id=${org} and id=${row.id}`;
+      for(const row of children){
+        const [category]=await tx`insert into peran.categories(organization_id,family_id,name) values(${org},${family.id},${row.name}) returning id`;
+        await flatten(row.id,category.id);
       }
+      await transfer(input.id,family.id);
       await tx`update peran.categories set archived=true where organization_id=${org} and id=${id}`;
       await tx`set local role none`;
       await tx`insert into peran.buyer_scopes(organization_id,family_id,user_id)
@@ -194,9 +235,6 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
     if(level==="sub"){
       const [anchor]=await tx`select id,category_id from peran.subcategories where organization_id=${org} and id=${target}`;
       if(anchor?.category_id)await relocate(input.id,anchor.category_id,target,true);
-      await tx`update peran.items set subcategory_id=${target} where organization_id=${org} and subcategory_id=${id}`;
-      await tx`update peran.classification_rules set subcategory_id=${target} where organization_id=${org} and subcategory_id=${id}`;
-      await tx`update peran.group_destinations set subcategory_id=${target},curated=true where organization_id=${org} and subcategory_id=${id}`;
     }else{
       const children=level==="family"?tx`peran.categories`:tx`peran.subcategories`;
       const fk=level==="family"?tx`family_id`:tx`category_id`;
@@ -218,6 +256,7 @@ export async function saveSegment(tx:TransactionSql, org:string, input:SegmentCh
         await tx`set local role authenticated`;
       }
     }
+    await transfer(input.id,target);
     await tx`update ${table} set archived=true,name=case when name='À organiser' then ${"Fusion "+id} else name end where organization_id=${org} and id=${id}`;
     return;
   }

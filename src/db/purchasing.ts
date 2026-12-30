@@ -33,7 +33,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     slice.rank==="plants"||slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
   const node = kind==="plants"?tx`p.id,p.name,p.code`:kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
     kind==="sub" ? tx`b.id,b.name,''::text as code` :
-    tx`c.id,c.name,f.name as code`;
+    tx`coalesce(c.id,f.id) id,coalesce(c.name,f.name) name,f.name as code`;
   // Just after a bulk load, row estimates can still describe an empty catalogue.
   // Keep the planner preference local to this reporting transaction.
   if (!demo) await tx`set local enable_nestloop = off`;
@@ -46,7 +46,7 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     field==="description"?tx`l.description`:tx`l.erp_fields->>${field}::text`;
   const cte=tx`
     with base as (
-      select ${node},l.site_id,s.id vendor_id,i.id material_id,f.id family_id,c.id spend_category,
+      select ${node},l.site_id,s.id vendor_id,i.id material_id,f.id family_id,coalesce(c.id,f.id) spend_category,
         ${drill?tx`${dim} dimension,l.source_key src,s.code vendor_code,s.archived vendor_archived,l.id line_id,l.line_no,o.order_number,s.name vendor,
           l.description,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
         ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
@@ -57,19 +57,19 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
-      left join peran.subcategories b on b.organization_id=l.organization_id and b.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)
+      left join peran.classification_targets b on b.organization_id=l.organization_id and b.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)
       left join peran.categories c on c.organization_id=b.organization_id and c.id=b.category_id
-      left join peran.families f on f.organization_id=c.organization_id and f.id=c.family_id
+      left join peran.families f on f.organization_id=b.organization_id and f.id=b.family_id
       where o.organization_id=${org} and not l.is_deleted
       ${demo ? tx`and o.source_key='DEMO:100' and exists (select from peran.organizations
         where id=${org} and name='Hermin Co. · Démo Peran')` : tx``}
       ${year ? tx`and o.ordered_on >= make_date(${year},1,1) and o.ordered_on < make_date(${year+1},1,1)` : tx``}
-      ${slice.treeSummary===true?tx`and not b.archived and not c.archived and not f.archived`:tx``}
+      ${slice.treeSummary===true?tx`and not b.archived`:tx``}
       ${slice.treeSource?tx`and l.source_key=${slice.treeSource}`:tx``}
-      ${slice.scopeCategory ? tx`and c.id::text=${slice.scopeCategory}` : tx``}
+      ${slice.scopeCategory ? tx`and coalesce(c.id,f.id)::text=${slice.scopeCategory}` : tx``}
       ${slice.plant?tx`and l.site_id::text=${slice.plant}`:tx``}
       ${family ? tx`and f.id::text=${family}` : tx``}
-      ${category ? tx`and coalesce(c.id::text,'none')=${category}` : tx``}
+      ${category ? tx`and coalesce(coalesce(c.id,f.id)::text,'none')=${category}` : tx``}
       ${sub && sub!=="none" && slice.treeSummary?tx`and b.id in (with recursive tree as (
         select id from peran.subcategories where organization_id=${org} and id::text=${sub}
         union all select s.id from peran.subcategories s join tree t on s.parent_sub_id=t.id where s.organization_id=${org}

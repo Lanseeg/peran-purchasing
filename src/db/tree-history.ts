@@ -1,10 +1,11 @@
 import type {TransactionSql} from "postgres";
 import {createHash} from "node:crypto";
+import {saveItem,type ItemChange} from "./items.ts";
 import {saveSegment,type SegmentChange} from "./segments.ts";
 
 const fields={
  families:["name","archived"],categories:["name","archived","family_id"],
- subcategories:["name","archived","category_id","parent_sub_id"],items:["name","subcategory_id"],
+ subcategories:["name","archived","category_id","parent_sub_id"],items:["name","subcategory_id","notes"],
  group_destinations:["subcategory_id","curated"],classification_rules:["subcategory_id"]
 } as const;
 type Table=keyof typeof fields;
@@ -21,7 +22,8 @@ async function snapshot(tx:TransactionSql,org:string){
   for(const row of rows.subcategories)if(row.parent_sub_id===null)delete row.parent_sub_id;
   const scopes=await tx`select family_id,user_id from peran.buyer_scopes where organization_id=${org} and family_id is not null order by family_id,user_id`;
   const runs=await tx`select id,xmin::text from peran.import_runs where organization_id=${org} order by id`;
-  const stamp=createHash("sha256").update(JSON.stringify([rows,scopes,runs])).digest("hex");
+  // xmin already detects note edits. Preserve the digest of earlier undo records.
+  const stamp=createHash("sha256").update(JSON.stringify([rows,scopes,runs],(key,value)=>key==="notes"?undefined:value)).digest("hex");
   return {rows,scopes,stamp};
 }
 type Changes={updates:Partial<Record<Table,Row[]>>;created:Partial<Record<Table,string[]>>;scopes?:{family_id:string;user_id:string}[]};
@@ -29,8 +31,9 @@ async function restore(tx:TransactionSql,org:string,changes:Changes){
   for(const key of tables){
     const previous=changes.updates[key];
     if(!previous?.length)continue;
-    const columns=fields[key].map(c=>'"'+c+'"').join(",");
-    await tx`update peran.${tx(key)} t set (${tx.unsafe(columns)})=row(${tx.unsafe(fields[key].map(c=>'p."'+c+'"').join(","))})
+    const keys=fields[key].filter(c=>Object.hasOwn(previous[0],c)||c==="parent_sub_id");
+    const columns=keys.map(c=>'"'+c+'"').join(",");
+    await tx`update peran.${tx(key)} t set (${tx.unsafe(columns)})=row(${tx.unsafe(keys.map(c=>'p."'+c+'"').join(","))})
       from jsonb_populate_recordset(null::peran.${tx(key)},${JSON.stringify(previous)}::jsonb) p
       where t.organization_id=${org} and t.id=p.id`;
   }
@@ -47,7 +50,7 @@ async function restore(tx:TransactionSql,org:string,changes:Changes){
 
 // Called only after the account route verifies the authenticated buyer/admin and excludes demo.
 // Keep private snapshots out of the authenticated role and run ordinary changes under RLS.
-export async function editTree(tx:TransactionSql,org:string,actor:string,input:SegmentChange){
+export async function editTree(tx:TransactionSql,org:string,actor:string,input:SegmentChange|{operation:"itemEdit";change:ItemChange}){
   await tx`select pg_advisory_xact_lock(hashtextextended('segments:' || ${org}::text,0))`;
   await tx`set local role none`;
   const before=await snapshot(tx,org);
@@ -58,7 +61,8 @@ export async function editTree(tx:TransactionSql,org:string,actor:string,input:S
     await tx`delete from peran.tree_undo where organization_id=${org}`;
   }else{
     await tx`set local role authenticated`;
-    await saveSegment(tx,org,input);
+    if(input.operation==="itemEdit")await saveItem(tx,org,input.change);
+    else await saveSegment(tx,org,input);
     await tx`set local role none`;
     const after=await snapshot(tx,org);
     const changes:Changes={updates:{},created:{}};

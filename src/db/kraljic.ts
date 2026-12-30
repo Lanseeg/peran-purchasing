@@ -40,14 +40,14 @@ export async function matrix(tx:TransactionSql,org:string,level:Level,year:numbe
       from amounts a left join rates r on r.period_start=a.yr and r.quote_currency=a.currency
       left join rates d on d.period_start=a.yr and d.quote_currency=${currency}
     )
-    select ${item},c.id::text category,concat_ws(' · ',f.name,c.name) label,s.code supplier,s.name vendor,s.archived,
+    select ${item},coalesce(c.id,f.id)::text category,concat_ws(' · ',f.name,c.name) label,s.code supplier,s.name vendor,s.archived,
       round(sum(a.cost),6)::text amount,count(*) filter(where cost is null)::int missing
     from valued a join peran.suppliers s on s.organization_id=${org} and s.id=a.supplier_id
     left join peran.items i on i.organization_id=${org} and i.id=a.item_id
-    left join peran.subcategories b on b.organization_id=${org} and b.id=a.sub_id
+    left join peran.classification_targets b on b.organization_id=${org} and b.id=a.sub_id
     left join peran.categories c on c.organization_id=${org} and c.id=b.category_id
-    left join peran.families f on f.organization_id=${org} and f.id=c.family_id
-    ${category===null?tx``:tx`where c.id::text=${category}`}
+    left join peran.families f on f.organization_id=${org} and f.id=b.family_id
+    ${category===null?tx``:tx`where coalesce(c.id,f.id)::text=${category}`}
     group by 1,2,3,4,5,6,7`;
   const gap=rows.some(r=>r.missing>0);
   const portfolio=aggregate(gap?[]:rows.map(r=>({item:r.code,name:r.name,category:r.category,label:r.label,

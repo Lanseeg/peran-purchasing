@@ -1,5 +1,6 @@
 import {useContext,useMemo,type CSSProperties} from "react";
 import dynamic from "next/dynamic";
+import {destinations} from "./spend-classification";
 import {directLeaves,descends,dropAction} from "./tree-actions";
 const FlowBoard=dynamic(()=>import("./FlowBoard"),{ssr:false,loading:()=> <LoaderCircle className="tree-spinner"/>});
 import {capturePositions} from "./FreeBoard";
@@ -39,7 +40,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   }
   const [editing,edit]=useState<Segment>();
   const [label,type]=useState("");
-  const [pending,confirm]=useState<{from:Segment;archive?:boolean;split?:boolean;to?:Segment;action?:"move"|"merge"|"choose"|"nest";root?:string}>();
+  const [pending,confirm]=useState<{from:Segment;archive?:boolean;split?:boolean;to?:Segment;action?:"move"|"merge"|"choose"|"nest";root?:string;absorb?:boolean}>();
   const [itemEdit,rename]=useState("");
   const [subset,choose]=useState<string[]>([]);
   useEffect(()=>{choose([]);select("");},[plant,period]);
@@ -68,6 +69,11 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   const [simplified,simplify]=useState(true);
   const direct=useMemo(()=>directLeaves(nodes),[nodes]);
   const articleLeaf=simplified&&selected?direct.get(selected.id)??selected.id:selected?.id;
+  const [picked,pickItems]=useState<string[]>([]);
+  type Move={items:Footprint[];source:string;target?:Segment};
+  const itemDrag=useRef<Move|null>(null);
+  const [itemMove,reviewItems]=useState<Move>();
+  useEffect(()=>{pickItems([]);itemDrag.current=null;},[articleLeaf,body,nodes]);
   const sources=useMemo(()=>[...new Set(rows.map(r=>r.source).filter(Boolean))].sort(),[rows]);
   const erp=sources.includes(source)?source:"";
   const {stats,articles,common,itemCounts}=useMemo(()=>{
@@ -101,25 +107,14 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   const itemCount=(n:Segment)=>plant||erp||period||n.level==="sub"?(itemCounts.get(n.id)?.size??0):n.items;
   function begin(n:Segment){rename('');edit(n);type(n.name);fail("");}
   const [branches,plan]=useState<PromotionBranch[]>([]);
-  function promote(n:Segment){
-    const target=label.trim().replace(/ +/g," ");
-    const leaves=n.level==="sub"?[n]:nodes.filter(x=>x.parent===n.id&&!x.archived);
-    plan(leaves.map(l=>{
-      const category=n.level==="sub"?target:l.name.toLowerCase()===target.toLowerCase()?t("promotionContents"):l.name;
-      const leaf=category.toLowerCase()===t("promotionDefault").toLowerCase()?t("promotionContents"):t("promotionDefault");
-      return {id:l.id,revision:l.revision,category,leaf};
-    }));
-    fail("");confirm({from:n,root:target});
+  function promote(n:Segment,absorb=false){
+    const target=absorb?index.get(n.parent!)!.name:label.trim().replace(/ +/g," ");
+    plan(nodes.filter(x=>x.parent===n.id&&!x.archived).map(({id,revision})=>({id,revision})));
+    fail("");confirm({from:n,root:target,absorb});
   }
   const origin=index.get(pending?.from.parent??"");
-  const promotingSub=pending?.from.level==="sub";
-  const promotionKey=promotingSub?"raiseSub":"raiseCategory";
-  const sameParent=promotingSub&&origin?.name.trim().replace(/ +/g," ").toLowerCase()===pending?.root?.toLowerCase();
-  const invalidPlan=!!pending?.root&&(!origin||branches.some((b,i)=>{
-    const c=b.category.trim().toLowerCase(),l=b.leaf.trim().toLowerCase();
-    return !c||!l||c===l||!promotingSub&&c===pending.root?.toLowerCase()||
-      branches.slice(0,i).some(other=>other.category.trim().toLowerCase()===c);
-  }));
+  const promotionKey=pending?.absorb?"absorbNode":pending?.from.treeParent?"raiseOne":pending?.from.level==="sub"?"raiseSub":"raiseCategory";
+  const invalidPlan=!!pending?.root&&!origin;
   function propose(from:Segment,to:Segment){
     const action=dropAction(from,to,index);
     if(action==="invalid")return;
@@ -136,7 +131,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     if(pending.archive&&destination&&!to){fail("segmentConflict");return;}
     return perform(to?{...from,operation:"merge",target:to.id,targetRevision:to.revision}
       :pending.split?{...from,operation:"split",children:splitChildren.map(n=>n.id+":"+n.revision)}
-      :pending.archive?{...from,operation:"archive"}:{...from,operation:"promote",name:pending.root??from.name,branches,parentRevision:origin?.revision??-1});
+      :pending.archive?{...from,operation:"archive"}:{...from,operation:"promote",name:pending.root??from.name,absorb:pending.absorb,branches,parentRevision:origin?.revision??-1});
   }
   const [free,setFree]=useState(false);
   const positions=useRef(new Map<string,{x:number;y:number}>());
@@ -168,6 +163,12 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     el.scrollTop=(el.scrollTop+point.y)*factor-point.y;
     pivot.current=null;
   },[zoom]);
+  const selectedItems=picked.flatMap(id=>articles.get(id)??[]);
+  const itemTargets=useMemo(()=>itemMove?destinations(catalog).filter(p=>p.active&&p.id!==itemMove.source):[],[catalog,itemMove]);
+  function reviewMove(move:Move,target?:Segment){
+    if(!save||busy||working||target?.archived||target?.id===move.source)return;
+    cancel();fail("");reviewItems({...move,target});
+  }
   const visibleItems=[...articles.values()].filter(r=>(r.code+" "+r.name).toLowerCase().includes(query.toLowerCase()));
   const [drag,grab]=useState<Segment>();
   const [over,highlight]=useState("");
@@ -191,7 +192,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     const el=canvas.current;
     if(!el||free)return;
     const wheel=(e:WheelEvent)=>{
-      if((e.target as Element).closest(".branch-grip:active"))return;
+      if((e.target as Element).closest(".branch-grip:active,select,input"))return;
       if(!e.deltaY)return;
       e.preventDefault();
       magnify(e.deltaY<0?.12:-.12,e.clientX,e.clientY);
@@ -235,7 +236,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     try{
       const err=await save(change);
       if(err){fail(err);undo("");return;}
-      confirm(undefined);undo("");edit(undefined);select("");add(undefined);send("");moved();
+      reviewItems(undefined);pickItems([]);confirm(undefined);undo("");edit(undefined);select("");add(undefined);send("");moved();
     }finally{spin(false);}
   }
   const [collapsed,fold]=useState<string[]>([]);
@@ -298,7 +299,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
   }
   function card(n:Segment):React.ReactNode{
     const child=children.get(n.id)??[];
-    const showItems=selected?.id===n.id&&(n.level==="sub"||simplified&&direct.has(n.id));
+    const showItems=selected?.id===n.id&&articles.size>0;
     const closed=collapsed.includes(n.id);
     const merge=drag&&drag.id!==n.id&&drag.level===n.level;
     const accepts=grip?grip!==n.id:merge||drag&&drag.parent!==n.id&&((drag.level==="category"&&n.level==="family")||(drag.level==="sub"&&n.level==="category"));
@@ -306,9 +307,20 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       <motion.div layout={!free} layoutId={free?undefined:n.id} data-branch={n.id} transition={{duration:.26}} className="branch-card" data-level={n.level} data-pinned={pair.includes(n.id)}
         style={{"--tint":colors.inherited.get(n.id)} as CSSProperties}
         data-target={!!accepts} data-over={over===n.id} data-current={selected?.id===n.id}
-        onDragOver={e=>{if(drag||grip)e.stopPropagation();if(accepts){e.preventDefault();highlight(n.id);}}}
+        onDragOver={e=>{
+          if(itemDrag.current){
+            e.stopPropagation();e.preventDefault();
+            const valid=n.id!==itemDrag.current.source&&!n.archived;
+            e.dataTransfer.dropEffect=valid?"move":"none";
+            highlight(valid?n.id:"");return;
+          }
+          if(drag||grip)e.stopPropagation();if(accepts){e.preventDefault();highlight(n.id);}}}
         onDragLeave={()=>highlight("")}
         onDrop={e=>{
+          if(itemDrag.current){
+            e.stopPropagation();e.preventDefault();
+            reviewMove(itemDrag.current,n);itemDrag.current=null;highlight("");return;
+          }
           if(free)return;
           if(grip){e.preventDefault();e.stopPropagation();place(grip,n.id);return;}
           if(!drag)return;e.stopPropagation();e.preventDefault();highlight("");grab(undefined);
@@ -321,7 +333,9 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
           <button disabled={busy||!label.trim()} title={t("saveEntry")}><Check size={16}/></button>
           <button type="button" onClick={()=>edit(undefined)} aria-label={t("cancel")}><X size={16}/></button>
           {n.level==="family"&&nodes.some(x=>x.parent===n.id&&!x.archived)&&<button type="button" disabled={busy} onClick={()=>confirm({from:n,split:true})}>{t("splitRoot")}</button>}
-          {n.level!=="family"&&!n.treeParent&&<button type="button" disabled={busy||!label.trim()} onClick={()=>promote(n)}>{t(n.level==="sub"?"raiseSub":"raiseCategory")}</button>}
+          {n.level!=="family"&&<button type="button" disabled={busy||!label.trim()} onClick={()=>promote(n)}>{t(n.treeParent?"raiseOne":n.level==="sub"?"raiseSub":"raiseCategory")}</button>}
+          {simplified&&direct.has(n.id)&&<button type="button" disabled={busy} onClick={()=>promote(index.get(direct.get(n.id)!)!,true)}>{t("attachDirect")}</button>}
+          {n.level==="sub"&&<button type="button" disabled={busy} onClick={()=>promote(n,true)}>{t("absorbNode")}</button>}
         </form>:<>
         <button type="button" disabled={busy} title={[n.name,...(n.sources??[])].join(" · ")}
           draggable={!free&&!!save&&!busy}
@@ -329,7 +343,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
           onDragEnd={()=>{grab(undefined);highlight("");}}
           onClick={e=>{
             cancel();
-            const open=()=>{if(n.level==="sub"||simplified&&direct.has(n.id))fold(old=>old.filter(id=>id!==n.id));select(n.level==="sub"?n.id:"");more(12);search("");if(n.level!=="sub")visit(n);};
+            const open=()=>{fold(old=>old.filter(id=>id!==n.id));select(n.id);more(12);search("");if(n.level!=="sub")visit(n);};
             if(!save||!e.detail)open();else timer.current=setTimeout(open,260);
           }}
           onDoubleClick={()=>{cancel();if(save)begin(n);}}>
@@ -363,19 +377,41 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       </motion.div>
       {!closed&&showItems&&<ul>
         <li><input name="branch-search" placeholder={t("search")} aria-label={t("search")} value={query} onChange={e=>{search(e.target.value);more(12);}}/></li>
+        {save&&selectedItems.length>0&&<li className="item-batch nodrag nopan">
+          <button type="button" disabled={busy} onClick={()=>reviewMove({items:selectedItems,source:articleLeaf!})}>{t("moveArticles")} · {selectedItems.length}</button>
+          <button type="button" aria-label={t("cancel")} onClick={()=>pickItems([])}><X size={15}/></button>
+        </li>}
         {visibleItems.slice(0,limit).map(r=><li key={r.id}>
-          <div className="branch-card" data-level="item">
+          <div className="branch-card nodrag nopan" data-level="item" data-picked={picked.includes(r.id)}
+            draggable={!!save&&!busy&&!!r.revision&&!itemEdit}
+            title={save?t("dragArticles"):undefined}
+            onDragStart={e=>{
+              if(!save||busy||!articleLeaf||!r.revision||itemEdit){e.preventDefault();return;}
+              e.stopPropagation();cancel();
+              const items=picked.includes(r.id)?selectedItems:[r];
+              itemDrag.current={items,source:articleLeaf};
+              e.dataTransfer.effectAllowed="move";
+              e.dataTransfer.setData("application/x-peran-items",String(items.length));
+            }}
+            onDragEnd={()=>{itemDrag.current=null;highlight("");}}>
             {itemEdit===r.id?<form className="branch-edit" onSubmit={async e=>{
               e.preventDefault();
               if(!save||busy||!r.revision)return;
-              const err=await save({operation:"renameItem",id:r.id,name:label,revision:r.revision});
+              const target=String(new FormData(e.currentTarget).get("item-destination")||"");
+              const err=await save({operation:"renameItem",id:r.id,name:label,revision:r.revision,...(target?{target}:{})});
               if(err)fail(err);else{rename("");fail("");}
             }}>
+              <select name="item-destination" aria-label={t("classificationNode")} style={{width:"100%",minWidth:0}} defaultValue="">
+                <option value="">{t("keepClassification")}</option>
+                {destinations(catalog).filter(p=>p.active).map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+              </select>
               <input name="branch-item-name" autoFocus required maxLength={200} aria-label={r.code} value={label} onChange={e=>type(e.target.value)}/>
               <button title={t("saveEntry")} disabled={busy||!label.trim()}><Check size={16}/></button>
               <button type="button" title={t("cancel")} onClick={()=>rename("")}><X size={15}/></button>
             </form>:<>
             <button type="button" onClick={()=>jump({kind:"item",code:r.code})}><strong>{r.code}</strong><small>{r.name}</small></button>
+            {save&&r.revision&&<input type="checkbox" className="item-check" name={"pick-"+r.id} aria-label={r.code+" · "+r.name}
+              disabled={busy} checked={picked.includes(r.id)} onChange={e=>pickItems(e.target.checked?[...picked,r.id]:picked.filter(id=>id!==r.id))}/>}
             {save&&r.revision&&<button title={t("editEntry")} disabled={busy} onClick={()=>{edit(undefined);rename(r.id);type(r.name);}}><Pencil size={14}/></button>}
             <button title={t("item")} onClick={()=>jump({kind:"item",code:r.code})}><ArrowUpRight size={15}/></button></>}
           </div></li>)}
@@ -384,7 +420,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       {!free&&!closed&&child.length>0&&<ul>{child.map(card)}</ul>}
     </li>;
   }
-  const promptOpen=!!pending||!!undoing||adding!==undefined;
+  const promptOpen=!!itemMove||!!pending||!!undoing||adding!==undefined;
   useLayoutEffect(()=>{
     if(!promptOpen)return;
     const panel=board.current?.querySelector<HTMLElement>(".branch-confirm");
@@ -448,7 +484,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
 
     <div className="branch-canvas" data-layout={free?"free":layout} inert={working||promptOpen} ref={canvas} title={t("treeZoom")}
       onPointerDown={e=>{
-        if(free||e.button!==0||(e.target as Element).closest("button,input,select,label")||e.ctrlKey||e.metaKey)return;
+        if(free||e.button!==0||(e.target as Element).closest("button,input,select,label,[data-level=item]")||e.ctrlKey||e.metaKey)return;
         const el=e.currentTarget;
         pan.current={x:e.clientX,y:e.clientY,left:el.scrollLeft,top:el.scrollTop};
         el.setPointerCapture(e.pointerId);
@@ -501,8 +537,26 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
         onKeyDown={e=>{
           if(e.key!=="Escape")return;
           e.preventDefault();e.stopPropagation();
-          if(!working){confirm(undefined);undo("");add(undefined);send("");fail("");}
+          if(!working){reviewItems(undefined);confirm(undefined);undo("");add(undefined);send("");fail("");}
         }}>
+        {itemMove&&<motion.div key="move-items" {...reveal} className="branch-confirm" role="dialog" aria-label={t("moveArticles")}>
+          <strong>{t("moveArticles")} · {itemMove.items.length}</strong>
+          <small>{itemMove.items.slice(0,4).map(r=>r.code).join(" · ")}{itemMove.items.length>4?" …":""}</small>
+          <small>{index.get(itemMove.source)?.name} → {itemMove.target?.name??"…"}</small>
+          <select name="item-move-target" aria-label={t("classificationNode")} disabled={working}
+            value={itemMove.target?.id??""} onChange={e=>reviewMove(itemMove,index.get(e.target.value))}>
+            <option value="">{t("spChoose")}</option>
+            {itemTargets.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}
+          </select>
+          <small>{t("moveArticleHelp")}</small>
+          {issue&&<small role="alert">{t(issue)}</small>}
+          <button className="primary" disabled={working||busy||!itemTargets.some(p=>p.id===itemMove.target?.id)}
+            onClick={()=>itemMove.target&&perform({operation:"moveItems",target:itemMove.target.id,targetRevision:itemMove.target.revision,
+              items:itemMove.items.map(r=>({id:r.id,revision:r.revision!}))})}>
+            {working&&<LoaderCircle className="tree-spinner" size={16}/>}{t("moveArticles")}
+          </button>
+          <button disabled={working} onClick={()=>{reviewItems(undefined);fail("");}}>{t("cancel")}</button>
+        </motion.div>}
         {adding!==undefined&&<motion.form key="add" {...reveal} className="branch-confirm" onSubmit={e=>{
           e.preventDefault();
           if(adding)fold(old=>old.filter(id=>id!==adding.id));
@@ -528,20 +582,9 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
           </select>}
           {pending.split&&<small>{splitChildren.map(n=>n.name).join(" · ")}</small>}
           {pending.root&&<div className="promotion-plan">
-            <small>{t(promotingSub?sameParent?"reuseCategory":"raiseSubHelp":"raiseCategoryHelp")}</small>
-            {!!branches.length&&<small>{t("promotionLinks")}</small>}
-            {branches.map((row,i)=><div key={row.id}>
-              <strong>{[promotingSub?index.get(origin?.parent??"")?.name:pending.root,row.category.trim()||"…",row.leaf.trim()||"…"].join(" › ")}</strong>
-              <label>{t("categoryLevel")}
-                <input name={"category-"+row.id} maxLength={200} readOnly={promotingSub} disabled={working} value={row.category}
-                  onChange={e=>plan(branches.map((r,j)=>i===j?{...r,category:e.target.value}:r))}/>
-              </label>
-              <label>{t("subLevel")}
-                <input name={"leaf-"+row.id} maxLength={200} disabled={working} value={row.leaf}
-                  onChange={e=>plan(branches.map((r,j)=>i===j?{...r,leaf:e.target.value}:r))}/>
-              </label>
-            </div>)}
-            {invalidPlan&&<small role="alert">{t("promotionConflict")}</small>}
+            <strong>{pending.from.name} → {pending.root}</strong>
+            <small>{t(pending.absorb?"absorbHelp":"raiseDirect")}</small>
+            <small>{pending.from.items} {t("item")} · {pending.from.lines??0} {t("orderLines")}</small>
           </div>}
           {!pending.root&&<small>{t(pending.split?"splitHelp":pending.archive&&!destination?"treeTarget":pending.from.level==="sub"?"mergeSub":"mergeBranch")}</small>}
           {issue&&<small role="alert">{t(issue)}</small>}

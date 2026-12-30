@@ -77,7 +77,7 @@ async function undo(tx:Tx,org:string,user:string,id:string){
   for(const table of [...new Set(events.map(e=>e.table))].reverse()){
     const target=tx("peran."+table);
     const all=events.filter(e=>e.table===table);
-    if(table==="subcategories"){
+    if(table==="subcategories"||table==="categories"||table==="families"){
       const ids=all.filter(e=>!e.before).map(e=>e.id);
       if((await tx`select 1 from peran.group_destinations where organization_id=${org} and curated and subcategory_id=any(${ids}::uuid[]) limit 1`).length)invalid("linked");
       await tx`delete from peran.group_destinations where organization_id=${org} and not curated and subcategory_id=any(${ids}::uuid[])`;

@@ -130,6 +130,13 @@ export const categories = peran.table("categories", {
   }),
 ]).enableRLS();
 
+export const classificationNodes = peran.table("classification_nodes", {
+  id: uuid("id").notNull(),
+  organizationId: uuid("organization_id").notNull(),
+  parentId: uuid("parent_id"),
+  kind: text("kind").notNull(),
+},t=>[primaryKey({columns:[t.organizationId,t.id]})]).enableRLS();
+
 export const subcategories = peran.table("subcategories", {
   archived: boolean("archived").default(false).notNull(),
   revision: integer("revision").default(1).notNull(),
@@ -160,7 +167,7 @@ export const items = peran.table("items", {
   unique().on(t.organizationId, t.code),
   foreignKey({
     columns: [t.organizationId, t.subcategoryId],
-    foreignColumns: [subcategories.organizationId, subcategories.id],
+    foreignColumns: [classificationNodes.organizationId, classificationNodes.id],
   }),
 ]).enableRLS();
 
@@ -234,7 +241,7 @@ export const classificationRules = peran.table("classification_rules", {
   unique().on(t.organizationId, t.sourceProfile, t.sourceLabel),
   foreignKey({
     columns: [t.organizationId, t.subcategoryId],
-    foreignColumns: [subcategories.organizationId, subcategories.id],
+    foreignColumns: [classificationNodes.organizationId, classificationNodes.id],
   }),
 ]).enableRLS();
 

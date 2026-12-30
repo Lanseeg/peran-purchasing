@@ -65,7 +65,7 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
   for(const id of [plant,family,category,sub])if(id!==undefined&&(typeof id!=="string"||!id||id.length>40))throw Error("INVALID_ORDER");
   const classificationJoins=!order&&(family||category||sub)?tx`
     ${spendRules(tx)}
-    left join peran.subcategories sg on sg.organization_id=l.organization_id and sg.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)`:tx``;
+    left join peran.classification_targets sg on sg.organization_id=l.organization_id and sg.id=coalesce(i.subcategory_id,cr.subcategory_id,ar.subcategory_id)`:tx``;
   const join = tx`from peran.purchase_orders o
     join peran.purchase_order_lines l on l.organization_id=o.organization_id
       and l.order_id=o.id and l.source_key=o.source_key
@@ -127,8 +127,8 @@ export async function orderBook(tx:TransactionSql,scope:Scope,input?:Partial<Ord
       : tx`and receipt.state=${delivery}`}
     ${input?.withoutItem===true?tx`and i.id is null`:tx``}
     ${plant?tx`and l.site_id::text=${plant}`:tx``}
-    ${family?tx`and exists (select 1 from peran.categories cat where cat.organization_id=l.organization_id and cat.id=sg.category_id and cat.family_id::text=${family})`:tx``}
-    ${category?tx`and coalesce(sg.category_id::text,'none')=${category}`:tx``}
+    ${family?tx`and sg.family_id::text=${family}`:tx``}
+    ${category?tx`and coalesce(sg.category_id::text,sg.family_id::text,'none')=${category}`:tx``}
     ${sub?tx`and coalesce(sg.id::text,'none')=${sub}`:tx``}
     ${focus?.kind==="supplier" ? tx`and s.code=${focus.code}` : focus ? tx`and i.code=${focus.code}` : tx``}
     ${query ? tx`and strpos(lower(concat_ws(' ',o.order_number,s.code,s.name,l.description,

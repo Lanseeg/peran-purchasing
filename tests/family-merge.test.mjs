@@ -40,16 +40,19 @@ test("Merging a leaf redirects catalog, rules and future ERP imports in the same
   }
 });
 
-function promotionDB({existing=false,children=[]}={}){
+function promotionDB({existing=false,children=[],sole=false}={}){
   const writes=[];
   const sql=(parts,...args)=>{
     const text=parts.reduce((s,p,i)=>s+(i?args[i-1]:"")+p,"").trim().replace(/\s+/g," ");
     if(text.startsWith("select id from peran.subcategories")&&text.includes("revision="))return [{id:leaf.id}];
     if(text.startsWith("select id from peran.categories")&&text.includes("revision="))return [{id:leaf.id}];
     if(text.startsWith("with recursive branch"))return [{id:leaf.id}];
-    if(text.startsWith("select c.family_id"))return [{family_id:"original",revision:2}];
+    if(text.startsWith("select c.family_id"))return [{family_id:"original",revision:2,sole}];
     if(text.startsWith("select id from peran.categories"))return existing?[{id:org}]:[];
-    if(text.startsWith("select id,revision from peran.subcategories"))return children;
+    if(text.startsWith("select id,name,revision from peran.subcategories"))return children;
+    if(text.startsWith("select parent_sub_id"))return [{parent_sub_id:null}];
+    if(text.startsWith("select 1 from peran.items"))return [];
+    if(text.startsWith("select id from peran.subcategories"))return sole?[]:[{id:leaf.target}];
     if(text.startsWith("select revision from peran.families"))return [{revision:2}];
     if(text.startsWith("select id from"))return [];
     if(/^(insert|update|delete)/.test(text)){
@@ -60,22 +63,32 @@ function promotionDB({existing=false,children=[]}={}){
   };
   return {sql,writes};
 }
+test("Raising EMBALLAGE reuses the P-PK card without detaching items, orders or ERP bindings",async()=>{
+  const {sql,writes}=promotionDB({sole:true});
+  await saveSegment(sql,org,{...promote,name:"EMBALLAGE",branches:[{...promote.branches[0],category:"EMBALLAGE"}]});
+  assert.ok(writes[0].startsWith("update peran.categories set name=EMBALLAGE"));
+  assert.ok(!writes.some(q=>q.startsWith("insert")||q.includes("General")));
+  for(const t of ["items","classification_rules","group_destinations"])
+    assert.ok(writes.some(q=>q.startsWith("update peran."+t+" set subcategory_id="+org)));
+  assert.match(writes.at(-1),/archived=true/);
+});
+
 const promote={operation:"promote",level:"sub",name:"Steel",parent:org,id:leaf.id,revision:1,parentRevision:2,
   branches:[{id:leaf.id,revision:1,category:"Steel",leaf:"General"}]};
 
-test("Subcategory promotion stays in its own family, keeping the ERP leaf id",async()=>{
+test("Subcategory promotion binds ERP directly to the chosen category",async()=>{
   for(const existing of [false,true]){
     const {sql,writes}=promotionDB({existing});
     await saveSegment(sql,org,promote);
-    assert.equal(writes.length,existing?2:3);
+    const target=existing?org:"created-1";
+    assert.ok(writes.some(q=>q.startsWith("update peran.group_destinations set subcategory_id="+target)));
     if(!existing)assert.match(writes[0],/insert into peran.categories.*original,Steel/);
-    assert.ok(writes.at(-2).includes("set category_id="+(existing?org:"created-1")));
     assert.ok(writes.at(-1).endsWith("and id="+leaf.id));
   }
 });
 
 test("Promoting a category lifts its children without wrapping the old category",async()=>{
-  const children=[{id:leaf.id,revision:2},{id:leaf.target,revision:3}];
+  const children=[{id:leaf.id,revision:2,name:"A"},{id:leaf.target,revision:3,name:"B"}];
   const change={...promote,level:"category",branches:children.map((c,i)=>({...c,category:"Sheet "+i,leaf:"General"}))};
   const {sql,writes}=promotionDB({children});
   await saveSegment(sql,org,change);
@@ -92,9 +105,8 @@ test("Promoting a category lifts its children without wrapping the old category"
   }
 });
 
-test("Promotion rejects repeated levels and stale parents before writing",async()=>{
+test("Promotion rejects stale parents before writing",async()=>{
   const {sql,writes}=promotionDB();
   await assert.rejects(saveSegment(sql,org,{...promote,parentRevision:3}),/STALE_SEGMENT/);
-  await assert.rejects(saveSegment(sql,org,{...promote,branches:[{...promote.branches[0],leaf:"STEEL"}]}),/DUPLICATE_SEGMENT/);
   assert.deepEqual(writes,[]);
 });

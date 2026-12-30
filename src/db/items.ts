@@ -50,9 +50,8 @@ export async function saveItem(tx:TransactionSql, org:string, input:ItemChange) 
     return;
   }
   if (sub!==null) {
-    const [leaf] = await tx`select s.id from peran.subcategories s join peran.categories c on c.id=s.category_id
-      join peran.families f on f.id=c.family_id where s.organization_id=${org} and s.id=${sub}
-      and not (s.archived or c.archived or f.archived)`;
+    const [leaf] = await tx`select s.id from peran.classification_targets s
+      where s.organization_id=${org} and s.id=${sub} and not s.archived`;
     if (!leaf) throw Error("INVALID_ITEM");
   }
   if (operation==="create") {

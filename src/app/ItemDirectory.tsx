@@ -1,3 +1,4 @@
+import {destinations} from "./spend-classification";
 import {Loading} from "./Loading";
 import {createPortal} from "react-dom";
 import {useEffect} from "react";
@@ -63,17 +64,9 @@ function ItemPanel({data,busy,actions}:Props) {
   const [notice,notify] = useState("");
   const {panel,remember}=useListPosition(data.item,!!draft);
   const current = draft==="new" ? undefined : draft;
-  const nodes = new Map(data.families.map(n=>[n.id,n]));
-  const active=(leaf:typeof data.families[number])=>{
-    const parent=nodes.get(leaf.parent!);
-    return !leaf.archived && !parent?.archived && !nodes.get(parent?.parent??"")?.archived;
-  };
-  const paths = new Map(data.families.filter(n=>n.level==="sub").map(leaf=>{
-    const category = nodes.get(leaf.parent!);
-    const family = nodes.get(category?.parent ?? "");
-    return [leaf.id,[family?.name,category?.name,leaf.name].join(" › ")] as const;
-  }).sort((a,b)=>a[1].localeCompare(b[1])));
-  const options = Array.from(paths,([id,path])=><option disabled={!active(nodes.get(id)!)} key={id} value={id}>{path}</option>);
+  const choices=destinations(data.families);
+  const paths=new Map(choices.map(n=>[n.id,n.name]));
+  const options=choices.map(n=><option disabled={!n.active} key={n.id} value={n.id}>{n.name}</option>);
 
   function show(row?:Item|"new") { edit(false);open(row); notify(""); fail(""); }
   function find(next:Partial<ItemFilter>) {
@@ -137,7 +130,7 @@ function ItemPanel({data,busy,actions}:Props) {
         <label>{t("articleDesc")}
           <input required name="name" maxLength={200} defaultValue={current?.name}/>
         </label>
-        <label>{t("subLevel")}
+        <label>{t("classificationNode")}
           <select name="sub" defaultValue={current?.sub ?? ""}>
             <option value="">{t("unclassified")}</option>{options}
           </select>
@@ -171,7 +164,7 @@ function ItemPanel({data,busy,actions}:Props) {
         aria-label={t("articleSearch")} placeholder={t("articleSearch")}/>
       <button disabled={busy} aria-label={t("search")}><Search size={18}/></button>
     </form>
-    <select aria-label={t("subLevel")} disabled={busy} value={filter.scope}
+    <select aria-label={t("classificationNode")} disabled={busy} value={filter.scope}
       onChange={e=>find({scope:e.target.value})}>
       <option value="">{t("allArticles")}</option>
       <option value="none">{t("unclassified")}</option>{options}

@@ -10,23 +10,19 @@ export function unclassifiedLines(nodes:Segment[],activeLines:number) {
 
 export function destinations(nodes:Segment[]) {
   const index=new Map(nodes.map(n=>[n.id,n]));
-  return nodes.filter(n=>n.level==="sub").map(n=>{
-    const category=index.get(n.parent??"");
-    const family=index.get(category?.parent??"");
-    const nested=[n.name];
-    let parent=n.treeParent;
-    while(parent){
-      const ancestor=index.get(parent);
-      if(!ancestor)break;
-      nested.unshift(ancestor.name);parent=ancestor.treeParent;
+  return nodes.map(n=>{
+    const path=[n];
+    let cursor=n;
+    while(cursor.treeParent||cursor.parent){
+      const parent=index.get(cursor.treeParent||cursor.parent!);
+      if(!parent||path.length>=nodes.length)break;
+      path.unshift(parent);cursor=parent;
     }
-    const active=category?.level==="category" && family?.level==="family"
-      && !n.archived && !category.archived && !family.archived;
-    return {
-      id:n.id,name:[family?.name,category?.name,...nested].join(" › "),active,
-      family:family?.name,category:category?.name,leaf:n.name
-    };
-  });
+    const active=path[0].level==="family"&&path.every(row=>!row.archived);
+    return {id:n.id,name:path.map(row=>row.name).join(" › "),active,
+      family:path[0].name,category:path[1]?.name,leaf:n.name};
+  }).sort((a,b)=>a.name.localeCompare(b.name));
+
 }
 
 // Offer the standard ERP path only when unique. Never save a rule implicitly.
@@ -41,7 +37,7 @@ export function matchingDestination(choices:ReturnType<typeof destinations>,sour
 export function categorySlice(nodes:Segment[],category:string) {
   const branch=nodes.find(n=>n.level==="category" && n.id===category);
   const children=nodes.filter(n=>n.level==="sub" && n.parent===category);
-  if(branch && !branch.archived && children.length===1 && !children[0].archived &&
+  if(branch && !branch.directItems && !branch.directLines && !branch.archived && children.length===1 && !children[0].archived &&
     repeatsCategory(branch.name,children[0].name)) return {category,sub:children[0].id};
   return {category};
 }

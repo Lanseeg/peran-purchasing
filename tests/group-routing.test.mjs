@@ -22,7 +22,17 @@ test("Unknown groups create one stable mapping, never merge unrelated ERP codes 
   const second=groupRouting("SAGE:01",nodes,[],create,assert.fail);
   assert.notEqual(second.groupFor({materialGroup:"IC"},3),leaf);
   assert.equal(created.filter(c=>c.table==="families").length,1);
+  assert.equal(created.filter(c=>c.table==="subcategories").length,0);
   assert.deepEqual(created.filter(c=>c.table==="group_destinations").map(c=>c.row.source_key),["SAP:100","SAGE:01"]);
+});
+test("Shared groups route directly to a family or category even with children",()=>{
+  for(const [id,path] of [["f","Electronics"],["c","Electronics › ICs"]]){
+    for(const source of ["SAP:100","BRITT:01"]){
+      const route=groupRouting(source,tree(),[{group_code:"PK",subcategory_id:id}],assert.fail,assert.fail);
+      assert.equal(route.groupFor({materialGroup:"PK"},1),id);
+      assert.equal(route.routes.get("PK"),path);
+    }
+  }
 });
 test("A retired destination blocks a silent recreation",()=>{
   const nodes=tree();nodes[1].archived=true;

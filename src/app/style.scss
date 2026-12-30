@@ -2155,3 +2155,13 @@ main.floating .workspace .segments .branch-board:not(:fullscreen) .branch-stage[
     .family-track svg {display:none;}
   }
 }
+
+.shell .workspace .branch-board {
+  .branch-card[data-level=item] {
+    &[draggable=true], &[draggable=true]>button:first-child {cursor:grab;}
+    &[data-picked=true] {border-color:var(--orange);background:color-mix(in srgb,var(--orange) 12%,var(--card));}
+    .item-check {order:-1;flex:none;width:17px;height:17px;margin:0 0 0 10px;padding:0;cursor:pointer;accent-color:var(--orange);}
+  }
+  .item-batch {display:flex;align-items:center;gap:4px;}
+  .item-batch button {padding:7px;color:var(--orange);width:auto;}
+}
