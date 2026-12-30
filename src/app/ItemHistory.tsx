@@ -8,8 +8,8 @@ import {rollingSpend,periods,type Period,type HistoryRow} from "./order-history"
 export type {PlotMode} from "./distribution";
 type Distribution=Pick<ChartProps,"rows"|"format"|"visit"> & {preferred?:PlotMode;choose:(mode:PlotMode)=>void;title:string;items:boolean;single:boolean};
 export type PlotFrame=(chart:React.ReactNode,plots?:React.ReactNode,mode?:PlotMode)=>React.ReactNode;
-export function SpendFlow({categories,timeStyle,timeline,historyTitle,history,currency,distribution:d,summary,frame,transition}:{
-  categories?:ChartProps["categories"];timeStyle?:"combined"|"bars"|"line";timeline?:"monthly"|"annual"|null;historyTitle?:string;transition:(commit:()=>void)=>void;frame?:PlotFrame;history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
+export function SpendFlow({categories,splitLabel,timeStyle,timeline,historyTitle,history,currency,distribution:d,summary,frame,transition}:{
+  categories?:ChartProps["categories"];splitLabel?:string;timeStyle?:"combined"|"bars"|"line";timeline?:"monthly"|"annual"|null;historyTitle?:string;transition:(commit:()=>void)=>void;frame?:PlotFrame;history:HistoryRow[];currency:string;distribution:Distribution;summary:(plots?:React.ReactNode)=>React.ReactNode
 }){
   const [showSuppliers,toggleSuppliers]=useState(false);
   const {t,i18n}=useTranslation();
@@ -59,7 +59,7 @@ export function SpendFlow({categories,timeStyle,timeline,historyTitle,history,cu
   return <section className="pp-flow">
     {frame?frame(chart,plots,timeView||trend?undefined:selectedMode):chart}
     {timeView&&<div className="monthly-key">
-      {categories?<strong>{timeTitle} · {t("timeByCategory")}</strong>:<span className={timeStyle==="line"?"curve":undefined}>{timeTitle}</span>}{months.length>=3&&<span>{t("movingSpend")}</span>}
+      {categories?<strong>{timeTitle} · {splitLabel??t("timeByCategory")}</strong>:<span className={timeStyle==="line"?"curve":undefined}>{timeTitle}</span>}{months.length>=3&&<span>{t("movingSpend")}</span>}
       {index!==undefined&&rows[index]&&<output>{rows[index].label} · {picked&&picked.label+" · "}{format(picked?.values[index]??rows[index].value)}</output>}
     </div>}
     {summary(frame?undefined:plots)}

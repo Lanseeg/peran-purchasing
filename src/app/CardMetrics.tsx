@@ -6,6 +6,7 @@ import {motion,useReducedMotion} from "framer-motion";
 import {Display} from "./Personal";
 import {Award,ArrowUpRight,RefreshCw} from "lucide-react";
 import {DeskTools} from "./DeskTools";
+import {siteImpacts} from "./site-series";
 import {Chart} from "./Chart";
 import {More} from "./Progressive";
 import {histories,status,reference} from "./qualification-status";
@@ -145,9 +146,10 @@ export function SupplierMetrics({code}:{code?:string}){
   </motion.section>;
 }
 
-export function PriceMonitor({period,plant}:{period?:number;plant?:string}){
+export function PriceMonitor({period,plant,bySite}:{period?:number;plant?:string;bySite:boolean}){
   const {t,i18n}=useTranslation();
-  const {jump}=useContext(DeskTools);
+  const {jump,plants=[]}=useContext(DeskTools);
+  const [selectedSite,pickSite]=useState("");
   const {data:all,notice}=useCard<Awaited<ReturnType<typeof priceHistory>>>("ppv",undefined,undefined,plant);
   const data=period?all?.filter(r=>r.month.startsWith(period+"-")):all;
   const [iso,currency]=useState("");
@@ -156,6 +158,7 @@ export function PriceMonitor({period,plant}:{period?:number;plant?:string}){
   const [series,inspect]=useState("");
   const [month,choose]=useState("");
   const [limit,more]=useState(25);
+  useEffect(()=>{pickSite("");choose("");inspect("");more(25);},[bySite]);
   if(!data)return notice;
   const codes=[...new Set(data.map(r=>r.currency))].sort();
   const unit=codes.includes(iso)?iso:codes.includes("EUR")?"EUR":codes[0];
@@ -166,20 +169,23 @@ export function PriceMonitor({period,plant}:{period?:number;plant?:string}){
   const fmt=(v:number,precision=2)=>v.toLocaleString(i18n.language,{maximumFractionDigits:precision})+" "+unit;
   const key=(r:typeof rows[number])=>JSON.stringify([r.code,r.vendor,r.site,r.unit,r.currency]);
   const history=rows.filter(r=>key(r)===series);
-  const list=(history.length?history:rows).filter(r=>!month||month===r.month).reverse();
+  const sites=bySite?siteImpacts(rows,points.map(p=>p.label),plants):undefined;
+  const selected=sites?.find(c=>c.id===selectedSite);
+  const list=(history.length?history:rows).filter(r=>(!month||month===r.month)&&(!selected||selected.id===r.site)).reverse();
+  const reset=()=>{pickSite("");choose("");more(25);};
   return <section className="card18" ref={anchor}><h3>{t("ppv18")}</h3>{notice}
-    <div className="modes18"><input type="search" placeholder={t("filter18")} aria-label={t("filter18")} value={query} onChange={e=>{search(e.target.value);choose("");inspect("");more(25);}}/>
-      <select aria-label={t("field_currency")} value={unit??""} onChange={e=>{currency(e.target.value);choose("");inspect("");more(25);}}>
+    <div className="modes18"><input type="search" placeholder={t("filter18")} aria-label={t("filter18")} value={query} onChange={e=>{search(e.target.value);reset();inspect("");}}/>
+      <select aria-label={t("field_currency")} value={unit??""} onChange={e=>{currency(e.target.value);reset();inspect("");}}>
         {codes.map(c=><option key={c}>{c}</option>)}</select></div>
-    <small>{t("ppvGuide18")}</small>
+    <small>{t(bySite?"ppvSiteGuide":"ppvGuide18")}</small>
     {history.length?<><button onClick={()=>{inspect("");choose("");}}>{t("techBack")} · PPV</button>
       <strong>{history[0].code} · {history[0].name} · {history[0].vendor} · {history[0].site}</strong>
       <Chart mode="trend" rows={history.map((r,index)=>({index,value:r.price,label:r.month}))}
         title={t("priceTrend18")} format={v=>fmt(v,6)+" / "+history[0].unit} visit={i=>choose(history[i].month)}/>
-      <small>{t("priceTrend18")} · {unit} / {history[0].unit}</small></>:points.length?<><Chart mode="bars" title={t("ppv18")} format={fmt} rows={points} visit={i=>{choose(points[i].label);more(25);}}/>
-      <b>PPV · {month||t("all")} · {fmt(month?sums.get(month)??0:points.reduce((s,p)=>s+p.value,0))}</b></>:<p>{t("noPpv18")}</p>}
-    {month&&<button onClick={()=>choose("")}>{t("qReset")}</button>}
-    {list.slice(0,limit).map((r,i)=><div className="priceRow18" key={i}><button className="ppv18" title={t("priceTrend18")} onClick={()=>{inspect(key(r));choose("");more(25);anchor.current?.closest(".content")?.scrollTo(0,0);}}>
+      <small>{t("priceTrend18")} · {unit} / {history[0].unit}</small></>:points.length?<><Chart mode="bars" title={t("ppv18")} format={fmt} rows={points} categories={sites} visit={(i,c)=>{choose(points[i].label);pickSite(c?.id??"");more(25);}}/>
+      <b>PPV · {selected&&selected.label+" · "}{month||t("all")} · {fmt(selected?selected.values[points.findIndex(p=>p.label===month)]:month?sums.get(month)??0:points.reduce((s,p)=>s+p.value,0))}</b></>:<p>{t("noPpv18")}</p>}
+    {month&&<button onClick={reset}>{t("qReset")}</button>}
+    {list.slice(0,limit).map((r,i)=><div className="priceRow18" key={i}><button className="ppv18" title={t("priceTrend18")} onClick={()=>{inspect(key(r));reset();anchor.current?.closest(".content")?.scrollTo(0,0);}}>
 
       <span>{r.month} · {r.code} · {r.name}<small>{r.vendor} · {r.site} · {r.qty} {r.unit} · {r.baseline===null?"—":fmt(r.baseline,6)} → {fmt(r.price,6)} / {r.unit}</small></span>
       <b>{r.impact===null?"—":fmt(r.impact)}</b></button><button title={r.code} aria-label={r.code} onClick={()=>jump({kind:"item",code:r.code},r.archived)}><ArrowUpRight size={16}/></button></div>)}

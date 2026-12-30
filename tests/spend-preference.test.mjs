@@ -26,7 +26,7 @@ test("Spend restores only known analyses, isolated by user and organisation",()=
   }
 });
 
-test("The four spend axes restore independently of analysis, user and organization",()=>{
+test("Spend axes restore independently of analysis, user and organization",()=>{
   const data=new Map(),old=Object.getOwnPropertyDescriptor(globalThis,"localStorage");
   try{
     Object.defineProperty(globalThis,"localStorage",{configurable:true,value:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}});
@@ -37,7 +37,7 @@ test("The four spend axes restore independently of analysis, user and organizati
       assert.equal(readAxis("u1.org2"),"family");
       assert.equal(readAxis("u2.org1"),"family");
     }
-    data.set("u1.org1","plants");
+    data.set("u1.org1","invalid");
     assert.equal(readAxis("u1.org1"),"family");
   }finally{if(old)Object.defineProperty(globalThis,"localStorage",old);else delete globalThis.localStorage;}
 });

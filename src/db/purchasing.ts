@@ -4,7 +4,7 @@ import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
-export type Slice = {year?:number;timeline?:boolean;scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;treeParent?:string;rank?:"family"|"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+export type Slice = {year?:number;timeline?:boolean;timelineBy?:"total"|"family"|"category"|"plants";scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;treeParent?:string;rank?:"family"|"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -48,16 +48,19 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
       [drill.value,drill.source].some(x=>x!==undefined&&typeof x!=="string")))throw Error("INVALID_ORDER");
   const dim=field==="vendor"?tx`s.code||' · '||s.name`:field==="item"?tx`i.code||' · '||i.name`:
     field==="description"?tx`l.description`:tx`l.erp_fields->>${field}::text`;
+  const timelineBy=slice.timelineBy??"category";
+  const siteSeries=slice.timeline===true&&timelineBy==="plants";
+  const dimension=siteSeries?tx`site_code`:timelineBy==="family"?tx`family_id`:tx`spend_category`;
   const cte=tx`
     with base as (
-      select ${node},l.site_id,s.id vendor_id,i.id material_id,f.id family_id,coalesce(c.id,f.id) spend_category,
+      select ${node},l.site_id,${siteSeries?tx`p.code site_code,`:tx``}s.id vendor_id,i.id material_id,f.id family_id,coalesce(c.id,f.id) spend_category,
         ${drill?tx`${dim} dimension,l.source_key src,s.code vendor_code,s.archived vendor_archived,l.id line_id,l.line_no,o.order_number,s.name vendor,
           l.description,i.code material,l.source_item,l.erp_fields->>'groupName' group_name,`:tx`` }
         ${erp?tx`case when o.currency='EUR' then l.net_amount else (l.erp_fields->>'eur')::numeric end`:tx`null::numeric`} as export_amount,
         o.id as po,o.ordered_on,o.currency,l.order_unit,l.net_amount as amount,l.quantity,date_trunc('year',o.ordered_on::timestamp)::date as yr
       from peran.purchase_orders o
       join peran.purchase_order_lines l on l.organization_id=o.organization_id and l.order_id=o.id
-      ${kind==="plants"?tx`join peran.sites p on p.organization_id=l.organization_id and p.id=l.site_id`:tx``}
+      ${kind==="plants"||siteSeries?tx`join peran.sites p on p.organization_id=l.organization_id and p.id=l.site_id`:tx``}
       join peran.suppliers s on s.organization_id=o.organization_id and s.id=o.supplier_id
       left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
       ${spendRules(tx)}
@@ -118,15 +121,15 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     from priced ${selectedText}
     group by vendor_id,vendor_code,vendor,vendor_archived order by sum(cost) desc,vendor_code`:[];
   // Keep distinct order counts at portfolio level, even for multi-category orders.
-  const breakdown=slice.timeline===true&&!focus&&!drill;
+  const breakdown=slice.timeline===true&&!focus&&!drill&&timelineBy!=="total";
   const monthly=(description||(focus?.kind==="item"||slice.timeline===true)&&!drill)&&!quantity?await tx<{
     category?:string|null;month:string;currency:string;amount:string;orders:number;lines:number
   }[]>`${cte}
     select to_char(ordered_on,'YYYY-MM') as month,iso as currency,round(sum(cost),6)::text as amount,
       count(distinct po)::int as orders,count(*)::int as lines
-      ${breakdown?tx`,case when grouping(spend_category)=0 then coalesce(spend_category::text,'none') end as category`:tx``}
+      ${breakdown?tx`,case when grouping(${dimension})=0 then coalesce(${dimension}::text,'none') end as category`:tx``}
     from priced ${selectedText}
-    ${breakdown?tx`group by grouping sets ((1,2),(1,2,spend_category))`:tx`group by 1,2`}
+    ${breakdown?tx`group by grouping sets ((1,2),(1,2,${dimension}))`:tx`group by 1,2`}
     order by 1,2`:[];
   const history=monthly.filter(r=>!r.category).map(({month,currency,amount,orders,lines})=>({month,currency,amount,orders,lines}));
   const categoryHistory=monthly.flatMap(r=>r.category?[{category:r.category,month:r.month,currency:r.currency,amount:r.amount}]:[]);
@@ -158,5 +161,5 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
     order by order_number,line_no,line_id limit 25 offset ${drill.page*25}`:[];
   const locations=kind==="plants"?await tx<{id:string;latitude:number;longitude:number}[]>`
     select id,latitude,longitude from peran.sites where organization_id=${org} and latitude is not null and longitude is not null`:[];
-  return {locations,history,categoryHistory,suppliers,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
+  return {locations,history,timelineBy,categoryHistory,suppliers,groups,details,kind,linked,totals:rows.filter(r=>r.id==="total"),rows:rows.filter(r=>r.id!=="total")};
 }

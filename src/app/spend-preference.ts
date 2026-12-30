@@ -12,7 +12,7 @@ export function rememberAnalysis(key:string,analysis:SpendAnalysis){
   try {localStorage.setItem(key,analysis);} catch { /* Storage may be disabled. */ }
 }
 
-export const spendAxes=["family","category","supplier","item"] as const;
+export const spendAxes=["family","category","supplier","item","plants"] as const;
 export type SpendAxis=typeof spendAxes[number];
 export function readAxis(key:string):SpendAxis{
   try {

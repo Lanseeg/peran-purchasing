@@ -1,12 +1,13 @@
 import {WindowTrail} from "./WindowTrail";
 import {useBranchColors} from "./useBranchColors";
 import {useMemo} from "react";
+import {siteColor,siteLabel} from "./site-series";
 import {categorySeries} from "./order-history";
 import {readAnalysis,rememberAnalysis,readAxis,rememberAxis,spendAxes} from "./spend-preference";
 import {Loading} from "./Loading";
 import {branchSlice} from "./spend-classification";
 import {SpendMenu} from "./SpendMenu";
-import {MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
+import {Sigma,FolderTree,Tags,Users,Package,MapPin,MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {createPortal} from "react-dom";
 import {PriceMonitor} from "./CardMetrics";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
@@ -75,7 +76,10 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const amountPosition=useRef(0),ordersPosition=useRef(0),linesPosition=useRef(0);
   const vendorPosition=useRef(0),itemPosition=useRef(0),familyPosition=useRef(0),sitePosition=useRef(0);
   const [steps,navigate] = useState<Step[]>(()=>pending?[{label:t("unclassified"),slice:{category:"none"}}]:[]);
-  const [splitTime,splitCategories]=useState(false);
+  const [ppvSites,setPpvSites]=useState(false);
+  const [timeBy,splitBy]=useState<NonNullable<Slice["timelineBy"]>>("total");
+  const splitTime=timeBy!=="total";
+  const timeLabels={total:"timeTotal",family:"timeByFamily",category:"timeByCategory",plants:"timeBySite"} as const;
   const [timeChart,setTimeChart]=useState<"combined"|"bars"|"line">("combined");
   const [timeline,setTimeline]=useState<"monthly"|"annual"|null>(initial==="monthly"||initial==="annual"?initial:null);
   const [scope,chooseScope]=useState("");
@@ -108,7 +112,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     if(steps[0]?.slice.plant&&steps[0].slice.plant!==siteFilter)navigateTo([]);
   },[siteFilter]);
   const chosen=plants.find(p=>p.id===siteFilter);
-  const plant=(bySite?steps[0]?.slice.plant:undefined)??chosen?.id;
+  const plant=steps[0]?.slice.plant??chosen?.id;
   const siteRoot=bySite&&!steps.length;
   const last=steps.at(-1)?.slice;
   const scopedRoot=branch&&(axis==="family"||axis==="category"&&scopeCategory)
@@ -118,7 +122,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const target = slice.focus ?? focus;
   const background=tab!=="home"&&!bySite;
   const portfolio=!bySite&&!focus&&!details&&!abc&&!target&&!slice.category&&(!steps.length||!slice.sub&&!slice.treeParent);
-  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,family,scopeCategory,timeline:portfolio,basis,focus:target,quantity:abc&&byQty}});
+  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,family,scopeCategory,timeline:portfolio&&!!timeline,timelineBy:timeline?timeBy:"total",basis,focus:target,quantity:abc&&byQty}});
   // Bring the next plot into view on navigation.
   useLayoutEffect(()=>{
     if(focus)return;
@@ -186,20 +190,21 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const selected=report?.totals.find(r=>r.currency===unit)??report?.totals[0];
   const missing=t("unclassified");
   const categoryPlots=useMemo(()=>{
-    if(!splitTime||!timeline||!loaded?.portfolio||!selected)return;
+    if(!splitTime||!timeline||!loaded?.portfolio||!selected||loaded.book.timelineBy!==timeBy)return;
     const index=new Map(nodes.map(n=>[n.id,n]));
     const names=new Set<string>(),duplicates=new Set<string>();
-    for(const n of nodes)if(n.level==="category"){
+    for(const n of nodes)if(n.level===timeBy){
       if(names.has(n.name))duplicates.add(n.name);
       names.add(n.name);
     }
     const series=categorySeries(loaded.book.categoryHistory,loaded.book.history,selected.currency,timeline==="annual"?"year":"month");
     return series.map(({id,values},i)=>{
+      if(timeBy==="plants")return {id,label:siteLabel(id,plants),color:siteColor(id),values};
       const node=index.get(id),parent=index.get(node?.parent??"");
       const label=node&&duplicates.has(node.name)&&parent?parent.name+" · "+node.name:node?.name??missing;
       return {id,label,values,color:branchColors.get(id)??colors[i]??"hsl("+Math.round(i*137.508%360)+",62%,61%)"};
     });
-  },[splitTime,timeline,loaded,selected,nodes,missing,branchColors]);
+  },[splitTime,timeBy,plants,timeline,loaded,selected,nodes,missing,branchColors]);
   if ((!period||!plants.length) && !chosen && tab==="home" && !focus && !branch && !steps.length && !loading && !failed && report && !report.totals.length)
     return <section className="empty-spend">
       <UploadCloud size={30}/><strong role="status">{t("emptySpend")}</strong>
@@ -228,7 +233,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const activePeriod=portfolio&&!background?timeline:null;
   const timeStyle=(timeline==="annual"||splitTime)&&timeChart==="combined"?"bars":timeChart;
   function analysis(next:typeof tab|"abc",period:typeof timeline=null){
-    if(next==="sites"){setTimeline(null);map(true);}
+    if(next!=="home")setTimeline(null);
+    if(next==="sites")map(true);
     if(!focus&&expectedUser)rememberAnalysis(preference,next==="home"?period??"home":next);
     if(next==="home"&&!focus){
       setTimeline(period);
@@ -268,23 +274,30 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <button aria-pressed={!byQty} onClick={()=>{set(undefined);setQty(false);reload(n=>n+1);}}>{t("abcSpend")}</button>
       <button aria-pressed={byQty} onClick={()=>{set(undefined);setQty(true);reload(n=>n+1);}}>{t("qtyOrdered")} &middot; {t("field_qty")}</button>
     </div>}
-    {!focus && !details && <div className="source-tabs sp-ranks">
-      {spendAxes.map(rank=><button key={rank}
-        aria-pressed={!siteRoot&&axis===rank}
-        onClick={()=>{
-          setAxis(rank);
-          if(expectedUser)rememberAxis(axisKey,rank);
-          if(timeline&&!bySite&&!abc){
-            setTimeline(null);
-            if(expectedUser)rememberAnalysis(preference,"home");
-          }
-          const prefix=bySite&&steps[0]?.slice.plant?steps.slice(0,1):[];
-          if(bySite&&!prefix.length){map(false);go([{label:t(rank==="family"?"families":rank==="category"?"categories23":rank),slice:{rank}}]);}
-          else go(prefix);
-        }}>
-        {t(rank==="family"?"families":rank==="category"?"categories23":rank)}</button>)}
-    </div>}
   </>;
+  const icons={total:Sigma,family:FolderTree,category:Tags,supplier:Users,item:Package,plants:MapPin};
+  const groupingButton=(key:keyof typeof icons,label:string,pressed:boolean,click:()=>void)=>{
+    const Icon=icons[key];
+    return <button type="button" key={key} title={label} aria-label={label} aria-pressed={pressed} onClick={click}>
+      <Icon size={17} aria-hidden="true"/>
+    </button>;
+  };
+  const currentAxis=siteRoot?"plants":steps[0]?.slice.plant?steps[0].slice.rank:axis;
+  const groupButtons=tab==="ppv"?
+    (["total","plants"] as const).map(key=>groupingButton(key,t(timeLabels[key]),ppvSites===(key==="plants"),()=>setPpvSites(key==="plants"))):
+    activePeriod?(["total","family","category","plants"] as const).map(key=>
+      groupingButton(key,t(timeLabels[key]),timeBy===key,()=>splitBy(key))):
+    !background&&!details&&!focus?spendAxes.map(rank=>{
+      const label=t(rank==="family"?"families":rank==="category"?"categories23":rank);
+      return groupingButton(rank,label,currentAxis===rank,()=>{
+        setAxis(rank);
+        if(expectedUser)rememberAxis(axisKey,rank);
+        const prefix=steps[0]?.slice.plant?[{...steps[0],slice:{plant:steps[0].slice.plant,rank}}]:[];
+        if(rank==="plants"){go([]);return;}
+        if(bySite&&!prefix.length){map(false);go([{label,slice:{rank}}]);}
+        else go(prefix);
+      });
+    }):null;
   const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
   const families=nodes.filter(n=>n.level==="family"&&(!n.archived||n.lines));
   const rail=(plots?:React.ReactNode,mode?:PlotMode)=><div className="sp-rail">
@@ -311,10 +324,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         {nodes.filter(n=>n.level==="category"&&n.parent===f.id&&n.lines).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
       </optgroup>)}
     </select>}
-    {activePeriod&&<div className="time-scope">
-      <button aria-pressed={!splitTime} onClick={()=>splitCategories(false)}>{t("timeTotal")}</button>
-      <button aria-pressed={splitTime} onClick={()=>splitCategories(true)}>{t("timeByCategory")}</button>
-    </div>}
+    {groupButtons&&<div className="sp-grouping" role="group" aria-label={t("spGroup")}>{groupButtons}</div>}
     {!qty&&tab!=="erp"&&tab!=="ppv"&&<SpendMenu icon={EllipsisVertical} label={t("spBasis")+" "+basisName}>
       {(["erp","budget","native"] as const).map(key=><button key={key} aria-pressed={basis===key}
         onClick={()=>changeBasis(key)}>
@@ -351,7 +361,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       {rail()}
     </div>}
     <div key={tab+siteFilter} className="pp-stage">
-    {tab==="ppv"?<PriceMonitor plant={plant} key={String(period)+plant} period={period}/>:tab==="erp"?<ErpReport plant={plant} period={period} inline organization={organization} expectedUser={expectedUser} update={update}/>:
+    {tab==="ppv"?<PriceMonitor bySite={ppvSites} plant={plant} key={String(period)+plant} period={period}/>:tab==="erp"?<ErpReport plant={plant} period={period} inline organization={organization} expectedUser={expectedUser} update={update}/>:
      (tab==="compare"||tab==="kr")&&basis==="native"?<p>{t("krNative")}</p>:
      tab==="compare"?<SupplierComparison plant={plant} period={period} organization={organization} expectedUser={expectedUser} busy={busy} jump={jump}
        erp={basis==="erp"} currency={basis==="erp"?"EUR":currency} update={update}/>:
@@ -379,7 +389,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         function visit(index:number){
           if(busy||loading||!report)return;
           const row=parts[index],label=rowLabel(row),group=report.kind+":"+row.id;
-          if(report.kind==="plants")go([{label,group,slice:{plant:row.id}}]);
+          if(report.kind==="plants")go([{label,group,slice:{plant:row.id,rank:axis==="plants"?"family":axis}}]);
           else if(report.kind==="family"||report.kind==="category"||report.kind==="sub")
             go([...steps,{label,group,slice:branchSlice(nodes,row.id,slice.treeParent)}]);
           else if(report.kind==="item"&&row.id==="none")go([...steps,{label,group,slice:{...slice,withoutItem:true}}]);
@@ -391,7 +401,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           if(!report||demo||!row.code||row.id==="none"||(report.kind!=="item"&&report.kind!=="supplier"))return null;
           return shortcut({kind:report.kind,code:row.code},report.linked.find(l=>l.code===row.code)?.archived);
         }
-        const plotted=parts.map((r,index)=>({index,color:report.kind==="family"||report.kind==="category"||report.kind==="sub"?branchColors.get(r.id):undefined,
+        const plotted=parts.map((r,index)=>({index,color:report.kind==="plants"?siteColor(r.code):report.kind==="family"||report.kind==="category"||report.kind==="sub"?branchColors.get(r.id):undefined,
           groupId:focus?undefined:loaded.group,childGroupId:focus?undefined:report.kind+":"+r.id,value:Number(r.amount),label:rowLabel(r),
           share:denom>0&&Number(r.amount)>=0?ratio(r.amount):undefined}));
         const format=(v:number)=>amount(String(v),total.currency);
@@ -414,7 +424,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <span>{t("plants")} <b><AnimatedNumber position={sitePosition} value={total.sites} format={n=>String(Math.round(n))}/></b></span>
           </div>
           </div></div>
-          {focus?controls(plots):<div className="sp-axes">{axes}</div>}
+          {focus?controls(plots):abc&&<div className="sp-axes">{axes}</div>}
           </div>
           {!focus&&warning&&<small className="sp-warning" role="status">{note}</small>}
         </>;
@@ -426,7 +436,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <Pareto loading={loading&&!focus} shortcut={rowShortcut} frame={frame} quantity={byQty} key={loaded.body} split={!showABC} parts={plotted} format={format} visit={visit}>
               {summary()}
             </Pareto>:
-            <SpendFlow categories={categoryPlots} key={total.currency+(loaded.target?.kind==="item"?loaded.body:timeline)} timeStyle={timeStyle} timeline={loaded.portfolio?timeline:undefined} transition={commit=>commit()} frame={frame} summary={summary} history={loaded.portfolio||loaded.target?.kind==="item"?report.history:[]} currency={total.currency}
+            <SpendFlow splitLabel={t(timeLabels[timeBy])} categories={categoryPlots} key={total.currency+(loaded.target?.kind==="item"?loaded.body:timeline+":"+timeBy)} timeStyle={timeStyle} timeline={loaded.portfolio?timeline:undefined} transition={commit=>commit()} frame={frame} summary={summary} history={loaded.portfolio||loaded.target?.kind==="item"?report.history:[]} currency={total.currency}
             distribution={{rows:plotted,format,visit,preferred:views[viewKey]??(inCategory?"bars":undefined),
               choose:mode=>setViews(v=>({...v,[viewKey]:mode})),items:report.kind==="item",
               title,
