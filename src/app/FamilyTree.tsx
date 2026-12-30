@@ -11,7 +11,7 @@ import type {Footprint} from "../db/footprint";
 import {AnimatePresence,motion,MotionConfig,LayoutGroup} from "framer-motion";
 import {useId,useEffect,useLayoutEffect,useRef,useState} from "react";
 import {useTranslation} from "react-i18next";
-import {Layers,Network,ArrowDownWideNarrow,Database,RectangleHorizontal,Move,ChevronDown,ChevronRight,GripVertical,ChevronsDownUp,ChevronsUpDown,Archive,Undo2,LoaderCircle,Minus,Plus,Check,X,Maximize,Minimize,PanelBottom,Pencil,ArrowUpRight} from "lucide-react";
+import {Layers,Network,ArrowDownWideNarrow,Database,RectangleHorizontal,Move,ChevronDown,ChevronRight,GripVertical,ChevronsDownUp,ChevronsUpDown,Archive,RotateCcw,Undo2,LoaderCircle,Minus,Plus,Check,X,Maximize,Minimize,PanelBottom,Pencil,ArrowUpRight} from "lucide-react";
 import type {Segment,PromotionBranch} from "../db/segments";
 import type {Classify} from "./Segmentation";
 
@@ -281,12 +281,15 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
     if(!collapsed.includes(n.id))children.get(n.id)?.forEach(appendBranch);
   }
   if(free)roots.forEach(appendBranch);
-  function toggleFree(reset=false){
+  const [resetLayout,realign]=useState(0);
+  function toggleFree(){
     cancel();hold("");grab(undefined);highlight("");compare([]);
-    if(reset)positions.current.clear();
-    if(!free)capturePositions(canvas.current,zoom,positions.current);
+    if(!free){
+      capturePositions(canvas.current,zoom,positions.current);
+      const width=canvas.current?.clientWidth;
+      if(width&&width<360)scale(Math.min(zoom,Math.max(.45,(width-38)/318)));
+    }
     setFree(!free);
-    if(reset)canvas.current?.scrollTo(0,0);
   }
   const summaryNodes=comparing?pinned:[selected&&available.has(selected.id)?selected:undefined];
   async function change(n:Segment,name:string,parent=n.parent){
@@ -465,7 +468,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
       <button title={t("foldBranches")} aria-label={t("foldBranches")} onClick={()=>fold(nodes.filter(n=>children.has(n.id)||n.level==="sub"&&selected?.id===n.id).map(n=>n.id))}><ChevronsDownUp size={16}/></button>
       <button title={t("openBranches")} aria-label={t("openBranches")} onClick={()=>fold([])}><ChevronsUpDown size={16}/></button>
       <button className="free-toggle" aria-label={t("treeFree")} disabled={busy||working||!!pending} aria-pressed={free} title={t("treeFreeHint")} onClick={()=>toggleFree()}><Move size={16}/><span>{t("treeFree")}</span></button>
-      {free&&<button title={t("treeRealign")} aria-label={t("treeRealign")} onClick={()=>toggleFree(true)}><Undo2 size={16}/></button>}
+      {free&&<button className="branch-reset" title={t("treeRealign")} aria-label={t("treeRealign")} disabled={busy||working} onClick={()=>realign(v=>v+1)}><RotateCcw size={16}/></button>}
       {!free&&<><label className="branch-choice" title={t("treeLayout")}><Network size={16}/><select name="tree-layout" aria-label={t("treeLayout")} title={t("treeLayout")} value={layout} onChange={e=>{arrange(e.target.value);canvas.current?.scrollTo(0,0);}}>
         <option value="side">{t("treeSide")}</option><option value="down">{t("treeDown")}</option><option value="list">{t("treeList")}</option>
       </select></label>
@@ -500,7 +503,7 @@ export function FamilyTree({archiveRequest,clearRequest,nodes:catalog,active,bus
         magnify(e.shiftKey?-.2:.2,e.clientX,e.clientY);
       }}
       onDoubleClickCapture={e=>{if(e.ctrlKey||e.metaKey)e.stopPropagation();}}>
-        {free?<FlowBoard writable={!!save&&!busy} drop={propose} scaled={scale} nodes={visibleBranches} positions={positions} hierarchy={nodes} render={card} zoom={zoom}/>:
+        {free?<FlowBoard reset={resetLayout} writable={!!save&&!busy} drop={propose} scaled={scale} nodes={visibleBranches} positions={positions} hierarchy={nodes} render={card} zoom={zoom}/>:
           <ul style={{zoom}} className={comparing?"branch-pair":undefined}>{(comparing?pinned:roots).map(card)}</ul>}
     </div>
       <div className="branch-footer" inert={promptOpen}>

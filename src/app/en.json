@@ -28,7 +28,7 @@
   "promotionConflict": "Enter distinct names for each level and category.",
   "treeFree": "Free layout",
   "treeFreeHint": "Drag the handle to move the whole branch. Hold Shift to move only this card. Drop onto another card to attach or merge.",
-  "treeRealign": "Clear free positions and restore automatic layout",
+  "treeRealign": "Realign cards and keep free placement enabled",
   "foldOne": "Collapse",
   "unfoldOne": "Expand",
   "treeGrip": "Compare without merging. Drag this handle onto another card or select two handles.",

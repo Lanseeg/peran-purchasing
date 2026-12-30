@@ -8,7 +8,7 @@ import {ClassificationRules} from "./SpendDetails";
 import {destinations,unclassifiedLines} from "./spend-classification";
 import { DeskTools } from "./DeskTools";
 import { useContext, useState } from "react";
-import { ChartNoAxesCombined, ClipboardList, ChevronRight, House, Pencil, Plus } from "lucide-react";
+import { ChartNoAxesCombined, ClipboardList, ChevronRight, House, Pencil, Archive } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import type { Level, Segment, SegmentChange } from "../db/segments";
 
@@ -16,7 +16,6 @@ export type Classify = (change:SegmentChange)=>Promise<string|void>;
 type Props = {nodes:Segment[];total:number;activeLines:number;busy:boolean;save?:Classify;refresh:()=>void};
 const levels:Level[] = ["family","category","sub"];
 const labels = ["familyLevel","categoryLevel","subLevel"];
-const additions = ["newFamily","newCategory","newSub"];
 
 export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) {
   const {analyse,currency,list,trail:bar,organization,expectedUser,explore,classifyPending} = useContext(DeskTools);
@@ -31,7 +30,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
     const roots=nodes.filter(n=>n.level==="family"&&!n.archived);
     return roots.length===1 && nodes.some(n=>n.parent===roots[0].id&&!n.archived)?[roots[0].id]:[];
   });
-  const [draft,edit] = useState<Segment | "create">();
+  const [draft,edit] = useState<Segment>();
   const [name,type] = useState("");
   const [query,filter] = useState("");
   const [issue,fail] = useState("");
@@ -49,18 +48,17 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
   function navigate(ids:string[]) {
     archive(false);go(ids); edit(undefined); filter(""); fail(""); notify("");
   }
-  function start(row?:Segment) {
-    move(row?.parent??"");
-    type(row?.name ?? ""); edit(row ?? "create"); fail(""); notify("");
+  function start(row:Segment) {
+    move(row.parent??"");
+    type(row.name); edit(row); fail(""); notify("");
   }
   async function submit() {
     if (!save || !draft || busy || !name.trim()) return;
     const base = {name:name.trim(),level:levels[depth],parent};
-    const error = await save(draft==="create" ? {...base,operation:"create"} :
-      {...base,parent:target||null,operation:target!==(parent??"")?"move":"rename",id:draft.id,revision:draft.revision});
+    const error = await save({...base,parent:target||null,operation:target!==(parent??"")?"move":"rename",id:draft.id,revision:draft.revision});
     if (error) { fail(error); return; }
     const next=nodes.find(n=>n.id===target);
-    navigate(draft!=="create"&&next?[...(next.parent?[next.parent]:[]),next.id]:path);
+    navigate(next?[...(next.parent?[next.parent]:[]),next.id]:path);
     notify(base.name);
   }
 
@@ -103,18 +101,18 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
       {current && <button className="segment-edit" disabled={busy||!!draft} title={t("poBook")} aria-label={t("poBook")} onClick={()=>orders(current)}>
         <ClipboardList size={16}/>
       </button>}
+      <button type="button" className="segment-edit segment-archives" disabled={busy||!!draft}
+        title={t(archived?"showActive":"showArchived")} aria-label={t("showArchived")} aria-pressed={archived}
+        onClick={()=>{archive(!archived);filter("");fail("");notify("");}}>
+        <Archive size={17} aria-hidden/>
+      </button>
     </div>
     {depth===2 && <small>{t("pathHelp")}</small>}
     {notice && <small role="status">{t("segmentSaved")} · {notice}</small>}
-    <div className="family-actions">
-    <button className="archive-entry" disabled={busy||!!draft} onClick={()=>{archive(!archived);filter("");}}>
-      {t(archived?"showActive":"showArchived")}</button>
-    {save&&!archived&&!draft&&<button className="primary" disabled={busy} onClick={()=>start()}><Plus size={16}/>{t(additions[depth])}</button>}
-    </div>
     {!draft && issue && <strong role="alert">{t(issue)}</strong>}
     {save && !archived && draft && <form onSubmit={e=>{e.preventDefault();void submit();}}>
-      <strong>{t(draft==="create"?additions[depth]:"editEntry")}{draft!=="create" && " · "+draft.name}</strong>
-      {draft!=="create"&&depth>0&&<label>{t("parentBranch")}<select name="branch-parent" disabled={busy} value={target} onChange={e=>move(e.target.value)}>
+      <strong>{t("editEntry")} · {draft.name}</strong>
+      {depth>0&&<label>{t("parentBranch")}<select name="branch-parent" disabled={busy} value={target} onChange={e=>move(e.target.value)}>
         {nodes.filter(n=>n.level===levels[depth-1]&&!n.archived&&(!n.parent||nodes.some(f=>f.id===n.parent&&!f.archived))).map(n=>
           <option value={n.id} key={n.id}>{n.parent?nodes.find(f=>f.id===n.parent)?.name+" / ":""}{n.name}</option>)}
       </select></label>}
@@ -125,7 +123,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
       {issue && <strong role="alert">{t(issue)}</strong>}
       {issue==="segmentConflict" ?
         <button type="button" disabled={busy} onClick={()=>{navigate(path);refresh();}}>{t("refreshData")}</button> :
-        <button className="primary" disabled={busy || !name.trim() || (draft!=="create" && draft.name===name.trim())}>
+        <button className="primary" disabled={busy || !name.trim() || (draft.name===name.trim()&&target===(parent??""))}>
           {t("saveEntry")}
         </button>}
       <button type="button" disabled={busy} onClick={()=>{edit(undefined);fail("");}}>{t("cancel")}</button>

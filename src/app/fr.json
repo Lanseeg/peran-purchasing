@@ -28,7 +28,7 @@
   "promotionConflict": "Renseignez des noms distincts pour chaque niveau et chaque catégorie.",
   "treeFree": "Placement libre",
   "treeFreeHint": "Faites glisser la poignée pour déplacer toute la branche. Maintenez Maj pour déplacer uniquement la carte. Déposez sur une carte pour proposer un rattachement ou une fusion.",
-  "treeRealign": "Effacer les positions libres et revenir au placement automatique",
+  "treeRealign": "Réorganiser les cartes en conservant le placement libre",
   "foldOne": "Replier",
   "unfoldOne": "Déployer",
   "treeGrip": "Comparer sans fusionner. Glissez cette poignée sur une autre carte ou cliquez sur deux poignées.",

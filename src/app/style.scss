@@ -884,7 +884,12 @@ dialog::backdrop {
   .family-tabs button[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--orange); color:var(--orange); }
   .segment-path, .segment-summary { display: flex; flex-wrap: wrap; gap: 8px; }
   .segment-path button { color: var(--orange); padding: 6px 0; text-align: left; }
-  .family-actions { display:flex; gap:8px; flex-wrap:wrap; button {flex:1 1 140px; width:auto;} }
+  .segment-summary .segment-archives {
+    margin-inline-start:auto;align-self:center;flex:none;width:36px;height:36px;
+    display:grid;place-items:center;padding:0;
+    &:hover:not(:disabled), &:focus-visible {box-shadow:inset 0 0 0 1px var(--orange);}
+    &[aria-pressed=true] {background:var(--orange);svg {color:var(--bg);}}
+  }
   .family-note { flex:1 0 100%; min-width:0; order:2; }
   .segment-summary .family-value { flex-basis:160px; }
   .family-value b { display:block; font-variant-numeric:tabular-nums; }
@@ -2114,7 +2119,23 @@ main.floating .workspace .segments .branch-board:not(:fullscreen) .branch-stage[
 .shell .workspace .segments .branch-board {
   .branch-canvas[data-layout=free] {padding:0;overflow:hidden;}
   .branch-flow {height:100%;width:100%;position:relative;}
+  @container (max-width:560px) {
+    .branch-zoom .free-toggle,.branch-zoom .branch-reset {order:-1;min-width:38px;height:38px;}
+    .branch-card[data-branch]>button.branch-grip {min-width:36px;}
+  }
+  @media (pointer:coarse) {
+    .branch-card[data-branch]>button.branch-grip {min-width:36px;}
+  }
   .react-flow__node-branch {width:318px;cursor:default;}
+  .react-flow__node-branch[data-moving] {
+    opacity:.48;pointer-events:none!important;
+    .branch-card {transition:none;}
+  }
+  .react-flow__node-branch:has([data-drop]) {z-index:1001!important;}
+  .branch-flow .branch-card[data-drop] {
+    background:color-mix(in srgb,var(--orange) 18%,var(--card));
+    box-shadow:0 0 0 7px color-mix(in srgb,var(--orange) 18%,transparent);
+  }
   .react-flow__node-branch>ul>li {padding:0;align-items:flex-start;}
   .react-flow__handle {opacity:0;pointer-events:none;}
   .react-flow__edge-path {stroke:var(--muted);stroke-width:1.6;}
