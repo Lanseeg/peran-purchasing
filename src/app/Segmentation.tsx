@@ -1,3 +1,4 @@
+import {FamilyTabs} from "./FamilyTabs";
 import {GroupDestinations} from "./GroupDestinations";
 import {FamilyTree} from "./FamilyTree";
 import {WindowTrail} from "./WindowTrail";
@@ -78,26 +79,19 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
         if(n.level==="sub")return !n.items&&n.lines?analyse(n):list(n.id);
         navigate(n.parent?[n.parent,n.id]:[n.id]);
       }}/>
-    <div className="family-tabs">
-    <button aria-pressed={tab==="catalog"} onClick={()=>showRules(false)}>{t("catalogLabel")}</button>
-    <button aria-pressed={tab==="groups"} disabled={busy||!!draft} onClick={()=>setTab("groups")}>{t("groupLinks25")}</button>
-    <button aria-pressed={rules} disabled={busy||!!draft} onClick={()=>showRules(true)}>{t("classificationTab")} ({pending})</button>
-  </div></>;
-  if(tab==="groups")return <section className="segments">
-    {tabs}<GroupDestinations organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>
-  </section>;
-  if(rules)return <section className="segments">
-    {tabs}
-    <div className="pp-pending">
-      <strong>{t("spPending")} · {pending.toLocaleString(i18n.language)}</strong>
-      <small>{t("spHelp")}</small>
-      {pending>0 && <button className="primary" onClick={classifyPending}>{t("openPending")}</button>}
-    </div>
-    <ClassificationRules organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>
-  </section>;
+  </>;
   return <section className="segments">
-    {bar?createPortal(crumbs,bar):crumbs}
+    {tab==="catalog"&&(bar?createPortal(crumbs,bar):crumbs)}
     {tabs}
+    <FamilyTabs active={tab} choose={setTab} locked={busy||!!draft} count={pending}>
+    {tab==="groups"?<GroupDestinations organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>:rules?<>
+      <div className="pp-pending">
+        <div><strong>{t("spPending")} · {pending.toLocaleString(i18n.language)}</strong>
+        {pending>0&&<small>{t("spHelp")}</small>}</div>
+        {pending>0&&<button className="primary" onClick={classifyPending}>{t("openPending")}<ChevronRight size={16}/></button>}
+      </div>
+      <ClassificationRules organization={organization} expectedUser={expectedUser} nodes={nodes} refresh={refresh}/>
+    </>:<>
     <small>{t("catalogGuide25")}</small>
     <div className="segment-summary">
       {!depth&&<span>{t("categories23")} <b>{nodes.filter(n=>n.level==="category"&&n.archived===archived).length}</b></span>}
@@ -159,5 +153,7 @@ export function Segmentation({nodes,total,activeLines,busy,save,refresh}:Props) 
           title={t("spRename")} aria-label={t("spRename")+" "+n.name}><Pencil size={16}/></button>}
       </div>;
     })}
+    </>}
+    </FamilyTabs>
   </section>;
 }
