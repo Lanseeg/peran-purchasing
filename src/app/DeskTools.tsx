@@ -5,7 +5,7 @@ import {siteColor,siteLabel} from "./site-series";
 import {categorySeries} from "./order-history";
 import {readAnalysis,rememberAnalysis,readGroupings,rememberGrouping,type Groupings,spendAxes} from "./spend-preference";
 import {Loading} from "./Loading";
-import {branchSlice} from "./spend-classification";
+import {availableAxes,branchSlice} from "./spend-classification";
 import {SpendMenu} from "./SpendMenu";
 import {Sigma,FolderTree,Tags,Users,Package,MapPin,MapPinned,Layers3,ChartLine,EllipsisVertical,ChartNoAxesCombined,ChartColumn,ChartPie,LayoutPanelLeft} from "lucide-react";
 import {createPortal} from "react-dom";
@@ -61,7 +61,7 @@ export function StarButton({kind,code}:Focus) {
 }
 
 const PlantMap=dynamic(()=>import("./PlantMap"),{ssr:false});
-type Step = {group?:string;archived?:boolean;label:string;slice:Slice};
+type Step = {axis?:import("./spend-preference").SpendAxis;group?:string;archived?:boolean;label:string;slice:Slice};
 export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment[];children?:React.ReactNode}) {
   const {organization,expectedUser,currency,jump,explore,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
@@ -85,6 +85,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [timeChart,setTimeChart]=useState<"combined"|"bars"|"line">("combined");
   const [timeline,setTimeline]=useState<"monthly"|"annual"|null>(initial==="monthly"||initial==="annual"?initial:null);
   const [scope,chooseScope]=useState("");
+  const [scopeAxis,setScopeAxis]=useState<Step["axis"]>();
   const branch=nodes.find(n=>n.id===scope);
   const family=branch?.level==="family"?branch.id:undefined;
   const scopeCategory=branch?.level==="category"?branch.id:undefined;
@@ -114,21 +115,25 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const axis=groupings[rankView];
   const timeBy=timeline?groupings[timeline]:"total";
   const splitTime=timeBy!=="total";
+  const siteIndex=steps.findIndex(step=>step.slice.plant);
+  const pathSite=steps[siteIndex]?.slice.plant;
   useLayoutEffect(()=>{
-    if(steps[0]?.slice.plant&&steps[0].slice.plant!==siteFilter)navigateTo([]);
+    if(pathSite&&pathSite!==siteFilter)navigateTo(steps.slice(0,siteIndex));
   },[siteFilter]);
   const chosen=plants.find(p=>p.id===siteFilter);
-  const plant=steps[0]?.slice.plant??chosen?.id;
-  const siteRoot=bySite&&!steps.length&&axis==="plants";
-  const last=steps.at(-1)?.slice;
-  const scopedRoot=branch&&(axis==="family"||axis==="category"&&scopeCategory)
-    ?branchSlice(nodes,branch.id):{rank:axis};
-  const grouping:Slice=siteRoot?{rank:"plants"}:last&&(last.treeParent||last.sub||last.category||last.focus||last.rank)?last:focus?{}:scopedRoot;
-  const slice:Slice={...grouping,...last,plant,year:period};
+  const plant=pathSite??chosen?.id;
+  const last=steps.at(-1);
+  const scopedRoot:Slice=branch?branchSlice(nodes,branch.id):{rank:axis};
+  const grouping:Slice=last?.slice??(focus?{}:scopedRoot);
+  const localAxis=last?last.axis:branch?scopeAxis??axis:undefined;
+  const regroup=localAxis==="plants"||localAxis==="supplier"||localAxis==="item"?localAxis:undefined;
+  const siteRoot=bySite&&!steps.length&&(localAxis??axis)==="plants";
+  const slice:Slice={...grouping,plant,year:period,
+    rank:localAxis&&!grouping.treeParent&&!grouping.sub&&!grouping.focus?localAxis:grouping.rank};
   const target = slice.focus ?? focus;
   const background=tab!=="home"&&!bySite;
   const portfolio=!bySite&&!focus&&!details&&!abc&&!target&&!slice.category&&(!steps.length||!slice.sub&&!slice.treeParent);
-  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,family,scopeCategory,timeline:portfolio&&!!timeline,timelineBy:timeline?timeBy:"total",basis,focus:target,quantity:abc&&byQty}});
+  const body = JSON.stringify({action:"purchasing",expectedUser,organization,demo,currency,slice:{...slice,regroup,family,scopeCategory,timeline:portfolio&&!!timeline,timelineBy:timeline?timeBy:"total",basis,focus:target,quantity:abc&&byQty}});
   // Bring the next plot into view on navigation.
   useLayoutEffect(()=>{
     if(focus)return;
@@ -294,13 +299,12 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     (["total","plants"] as const).map(key=>groupingButton(key,t(timeLabels[key]),ppvSites===(key==="plants"),()=>chooseGrouping("ppv",key))):
     activePeriod?(["total","family","category","plants"] as const).map(key=>
       groupingButton(key,t(timeLabels[key]),timeBy===key,()=>chooseGrouping(activePeriod,key))):
-    !background&&!details&&!focus?spendAxes.map(rank=>{
+    !background&&!details&&!focus?availableAxes(spendAxes,grouping,!!pathSite).map(rank=>{
       const label=t(rank==="family"?"families":rank==="category"?"categories23":rank);
       return groupingButton(rank,label,currentAxis===rank,()=>{
-        chooseGrouping(rankView,rank);
-        const prefix=steps[0]?.slice.plant?[{...steps[0],slice:{plant:steps[0].slice.plant,rank}}]:[];
-        if(rank==="plants"){go([]);return;}
-        go(prefix);
+        if(last)go([...steps.slice(0,-1),{...last,axis:rank}]);
+        else if(branch)setScopeAxis(rank);
+        else chooseGrouping(rankView,rank);
       });
     }):null;
   const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
@@ -322,7 +326,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       label={t("spChart")+" \u00b7 "+t("plot_"+mode)}>{plots}</SpendMenu>}
     {siteRoot&&<button className="map-toggle" title={t("plantMap")} aria-label={t("plantMap")} aria-pressed={mapView} onClick={()=>map(!mapView)}><MapPinned size={18}/></button>}
     {!focus&&!background&&!details&&!!families.length&&<select className="sp-family" aria-label={t("familyLevel")} value={branch?.id??""}
-      onChange={e=>{const id=e.target.value;chooseScope(id);navigateTo([]);chooseUnit("");}}>
+      onChange={e=>{const id=e.target.value;chooseScope(id);setScopeAxis(undefined);navigateTo([]);chooseUnit("");}}>
       <option value="">{t("allSpendFamilies")}</option>
       {families.map(f=><optgroup key={f.id} label={f.name}>
         <option value={f.id}>{f.name}</option>
@@ -394,11 +398,14 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         function visit(index:number){
           if(busy||loading||!report)return;
           const row=parts[index],label=rowLabel(row),group=report.kind+":"+row.id;
-          if(report.kind==="plants")go([{label,group,slice:{plant:row.id,rank:axis==="plants"?"family":axis}}]);
+          if(report.kind==="plants"){
+            const scoped=grouping.treeParent||grouping.sub||grouping.focus||grouping.category;
+            go([...steps,{label,group,slice:{...(scoped?grouping:{rank:"family" as const}),plant:row.id}}]);
+          }
           else if(report.kind==="family"||report.kind==="category"||report.kind==="sub")
             go([...steps,{label,group,slice:branchSlice(nodes,row.id,slice.treeParent)}]);
           else if(report.kind==="item"&&row.id==="none")go([...steps,{label,group,slice:{...slice,withoutItem:true}}]);
-          else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,group,archived:report.linked.find(l=>l.code===row.code)?.archived,slice:{...slice,focus:{kind:report.kind,code:row.code}}}]);
+          else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,group,archived:report.linked.find(l=>l.code===row.code)?.archived,slice:{...grouping,focus:{kind:report.kind,code:row.code}}}]);
           else if(!focus){chartABC(false);setQty(false);inspect(true);}
         }
         function rowShortcut(index:number){
@@ -441,7 +448,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             <Pareto loading={loading&&!focus} shortcut={rowShortcut} frame={frame} quantity={byQty} key={loaded.body} split={!showABC} parts={plotted} format={format} visit={visit}>
               {summary()}
             </Pareto>:
-            <SpendFlow splitLabel={t(timeLabels[timeBy])} categories={categoryPlots} key={total.currency+(loaded.target?.kind==="item"?loaded.body:timeline+":"+timeBy)} timeStyle={timeStyle} timeline={loaded.portfolio?timeline:undefined} transition={commit=>commit()} frame={frame} summary={summary} history={loaded.portfolio||loaded.target?.kind==="item"?report.history:[]} currency={total.currency}
+            <SpendFlow splitLabel={t(timeLabels[timeBy])} categories={categoryPlots} key={total.currency+(loaded.target?.kind==="item"?loaded.body:timeline+":"+timeBy)} timeStyle={timeStyle} timeline={loaded.portfolio?timeline:undefined} transition={commit=>commit()} frame={frame} summary={summary} history={loaded.portfolio||loaded.target?.kind==="item"&&report.kind!=="plants"?report.history:[]} currency={total.currency}
             distribution={{rows:plotted,format,visit,preferred:views[viewKey]??(inCategory?"bars":undefined),
               choose:mode=>setViews(v=>({...v,[viewKey]:mode})),items:report.kind==="item",
               title,

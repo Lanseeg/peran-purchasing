@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {branchSlice,categorySlice,destinations,matchingDestination,unclassifiedLines} from "../src/app/spend-classification.ts";
+import {availableAxes,branchSlice,categorySlice,destinations,matchingDestination,unclassifiedLines} from "../src/app/spend-classification.ts";
 
 const tree=[
   {id:"f",level:"family",name:"ERP · SAP:100",lines:32,items:0},
@@ -54,4 +54,14 @@ test("Family navigation follows recursive children and opens direct spend withou
   assert.equal(branchSlice(nodes,"b","c").treeParent,"b");
   assert.deepEqual(branchSlice(nodes,"z","b"),{sub:"z"});
   assert.deepEqual(branchSlice(nodes,"none"),{category:"none"});
+});
+
+test("Spend offers only meaningful groupings inside a branch and site",()=>{
+  const axes=["family","category","supplier","item","plants"];
+  assert.deepEqual(availableAxes(axes,{},false),axes);
+  assert.deepEqual(availableAxes(axes,{treeParent:"raw"},false),axes.slice(1));
+  assert.deepEqual(availableAxes(axes,{sub:"M-ME"},false),["supplier","item","plants"]);
+  assert.deepEqual(availableAxes(axes,{sub:"M-ME"},true),["supplier","item"]);
+  assert.deepEqual(availableAxes(axes,{focus:{kind:"item",code:"A"}},false),["supplier","plants"]);
+  assert.deepEqual(availableAxes(axes,{focus:{kind:"supplier",code:"B"}},true),["item"]);
 });

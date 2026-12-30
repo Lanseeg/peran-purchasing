@@ -57,3 +57,17 @@ export function branchSlice(nodes:Segment[],id:string,current?:string):import(".
   }
   return {treeParent:id,rank:node.level==="family"?"category":undefined};
 }
+
+type Axis=import("./spend-preference").SpendAxis;
+type Scope=import("../db/purchasing").Slice;
+
+// Breadcrumbs define the scope. Only the grouping changes within that scope.
+export function availableAxes(axes:readonly Axis[],scope:Scope,siteInPath:boolean){
+  return axes.filter(axis=>{
+    if(axis==="plants")return !siteInPath;
+    if(scope.focus)return axis===(scope.focus.kind==="item"?"supplier":"item");
+    if(scope.sub)return axis==="supplier"||axis==="item";
+    if(scope.treeParent||scope.category)return axis!=="family";
+    return true;
+  });
+}

@@ -4,7 +4,7 @@ import type { TransactionSql } from "postgres";
 
 export type Focus = {kind:"item"|"supplier";code:string};
 export type Drill={field:string;page:number;iso:string;value?:string;source?:string};
-export type Slice = {year?:number;timeline?:boolean;timelineBy?:"total"|"family"|"category"|"plants";scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;treeParent?:string;rank?:"family"|"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
+export type Slice = {regroup?:"supplier"|"item"|"plants";year?:number;timeline?:boolean;timelineBy?:"total"|"family"|"category"|"plants";scopeCategory?:string;family?:string;withoutItem?:boolean;summaryOnly?:boolean;treeSummary?:boolean;treeSource?:string;drill?:Drill;basis?:"erp"|"native"|"budget";quantity?:boolean;plant?:string;treeParent?:string;rank?:"family"|"plants"|"supplier"|"item"|"category";category?:string;sub?:string;focus?:Focus};
 type Row = {sites:number;vendors:number;items:number;families:number;id:string;name:string;code:string;currency:string;amount:string;orders:number;lines:number;erp:boolean;fallback:boolean};
 type Scope = {organization:string}|{demo:true};
 export type Report = Awaited<ReturnType<typeof purchasing>>;
@@ -31,7 +31,8 @@ export async function purchasing(tx:TransactionSql,scope:Scope,slice:Slice={},ta
   for (const id of [family,category,sub,slice.treeParent,slice.scopeCategory,slice.plant]) if (id!==undefined && (typeof id!=="string" || !id || id.length>40))
     throw Error("INVALID_ORDER");
   const tree=slice.treeParent;
-  const kind = focus?.kind==="item" ? "supplier" : focus || sub ? "item" : tree ? (slice.rank==="category"?"category":"sub") : category ? "sub" :
+  const kind = slice.regroup==="plants"||slice.regroup==="supplier"||slice.regroup==="item"?slice.regroup:
+    focus?.kind==="item" ? "supplier" : focus || sub ? "item" : tree ? (slice.rank==="category"?"category":"sub") : category ? "sub" :
     slice.rank==="family"||slice.rank==="plants"||slice.rank==="supplier"||slice.rank==="item"?slice.rank:"category";
   const node = kind==="plants"?tx`p.id,p.name,p.code`:kind==="supplier" ? tx`s.id,s.name,s.code` : kind==="item" ? tx`i.id,i.name,i.code` :
     kind==="family"?tx`f.id,f.name,''::text as code` :
