@@ -1581,9 +1581,27 @@ main.floating article.spend:has(.sp-main) >.content {
     display:flex;gap:2px;align-items:center;background:var(--card);border-radius:8px;padding:2px;
     button {
       display:grid;place-items:center;width:34px;height:30px;padding:0;border-radius:6px;
-      color:var(--muted);background:transparent;transition:background .15s,color .15s;
+      color:var(--muted);background:transparent;position:relative;
+      &::before {content:"";position:absolute;inset:0;border-radius:inherit;opacity:0;
+        background:var(--bg);box-shadow:inset 0 0 0 1px var(--orange);pointer-events:none;}
+      svg {position:relative;}
       &:hover,&:focus-visible {color:var(--text);background:var(--bg);}
-      &[aria-pressed=true] {color:var(--orange);background:var(--bg);box-shadow:inset 0 0 0 1px currentColor;}
+      &[aria-pressed=true] {color:var(--orange);&::before {opacity:1;}}
+    }
+    @media(prefers-reduced-motion:no-preference){
+      &[data-motion=true] button {
+        transition:color .2s ease;
+        &::before {transition:opacity .18s ease-out;}
+        &[aria-pressed=true]::before {
+          transition:opacity .24s ease-in;
+          @starting-style {opacity:0;}
+        }
+      }
+    }
+  }
+  @media(prefers-reduced-motion:no-preference){
+    &[aria-busy=true] .sp-grouping[data-motion=true] button[aria-pressed=true]::before {
+      opacity:.2;transition:opacity .16s ease-out;
     }
   }
   @container(max-width:535px){

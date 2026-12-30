@@ -3,7 +3,7 @@ import {useBranchColors} from "./useBranchColors";
 import {useMemo} from "react";
 import {siteColor,siteLabel} from "./site-series";
 import {categorySeries} from "./order-history";
-import {readAnalysis,rememberAnalysis,readAxis,rememberAxis,spendAxes} from "./spend-preference";
+import {readAnalysis,rememberAnalysis,readGroupings,rememberGrouping,type Groupings,spendAxes} from "./spend-preference";
 import {Loading} from "./Loading";
 import {branchSlice} from "./spend-classification";
 import {SpendMenu} from "./SpendMenu";
@@ -71,14 +71,16 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const {inherited:branchColors}=useBranchColors(organization,expectedUser,nodes);
   const preference="peran.spend.analysis.v1."+expectedUser+"."+organization;
   const axisKey="peran.spend.axis.v1."+expectedUser+"."+organization;
-  const [axis,setAxis]=useState(()=>readAxis(axisKey));
+  const [groupings,setGroupings]=useState(()=>readGroupings(axisKey));
+  function chooseGrouping<K extends keyof Groupings>(view:K,value:Groupings[K]){
+    setGroupings(previous=>({...previous,[view]:value}));
+    if(expectedUser&&!focus)rememberGrouping(axisKey,view,value);
+  }
   const [initial]=useState(()=>focus||pending||!expectedUser?"home":readAnalysis(preference));
   const amountPosition=useRef(0),ordersPosition=useRef(0),linesPosition=useRef(0);
   const vendorPosition=useRef(0),itemPosition=useRef(0),familyPosition=useRef(0),sitePosition=useRef(0);
   const [steps,navigate] = useState<Step[]>(()=>pending?[{label:t("unclassified"),slice:{category:"none"}}]:[]);
-  const [ppvSites,setPpvSites]=useState(false);
-  const [timeBy,splitBy]=useState<NonNullable<Slice["timelineBy"]>>("total");
-  const splitTime=timeBy!=="total";
+  const ppvSites=groupings.ppv==="plants";
   const timeLabels={total:"timeTotal",family:"timeByFamily",category:"timeByCategory",plants:"timeBySite"} as const;
   const [timeChart,setTimeChart]=useState<"combined"|"bars"|"line">("combined");
   const [timeline,setTimeline]=useState<"monthly"|"annual"|null>(initial==="monthly"||initial==="annual"?initial:null);
@@ -108,12 +110,16 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
   const [loading,wait]=useState(true);
   const [mapView,map]=useState(initial==="sites");
   const bySite=tab==="sites";
+  const rankView=bySite?"sites":abc?"abc":"home";
+  const axis=groupings[rankView];
+  const timeBy=timeline?groupings[timeline]:"total";
+  const splitTime=timeBy!=="total";
   useLayoutEffect(()=>{
     if(steps[0]?.slice.plant&&steps[0].slice.plant!==siteFilter)navigateTo([]);
   },[siteFilter]);
   const chosen=plants.find(p=>p.id===siteFilter);
   const plant=steps[0]?.slice.plant??chosen?.id;
-  const siteRoot=bySite&&!steps.length;
+  const siteRoot=bySite&&!steps.length&&axis==="plants";
   const last=steps.at(-1)?.slice;
   const scopedRoot=branch&&(axis==="family"||axis==="category"&&scopeCategory)
     ?branchSlice(nodes,branch.id):{rank:axis};
@@ -245,7 +251,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
     }
     if(next===tab&&!abc&&!steps.length&&!details)return;
     const pareto=next==="abc";
-    if(bySite&&pareto)navigateTo([]);
+    if(!focus&&pareto&&steps.length)navigateTo([]);
     if(qty)set(undefined);
     view(pareto?"home":next);
     if(details||(!pareto&&(next!=="home"||(!abc&&steps.length))))navigateTo([]);
@@ -282,20 +288,19 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       <Icon size={17} aria-hidden="true"/>
     </button>;
   };
-  const currentAxis=siteRoot?"plants":steps[0]?.slice.plant?steps[0].slice.rank:axis;
+  // Follow the displayed data on drill-down, without changing the saved root.
+  const currentAxis=report?.kind==="sub"?"category":report?.kind??axis;
   const groupButtons=tab==="ppv"?
-    (["total","plants"] as const).map(key=>groupingButton(key,t(timeLabels[key]),ppvSites===(key==="plants"),()=>setPpvSites(key==="plants"))):
+    (["total","plants"] as const).map(key=>groupingButton(key,t(timeLabels[key]),ppvSites===(key==="plants"),()=>chooseGrouping("ppv",key))):
     activePeriod?(["total","family","category","plants"] as const).map(key=>
-      groupingButton(key,t(timeLabels[key]),timeBy===key,()=>splitBy(key))):
+      groupingButton(key,t(timeLabels[key]),timeBy===key,()=>chooseGrouping(activePeriod,key))):
     !background&&!details&&!focus?spendAxes.map(rank=>{
       const label=t(rank==="family"?"families":rank==="category"?"categories23":rank);
       return groupingButton(rank,label,currentAxis===rank,()=>{
-        setAxis(rank);
-        if(expectedUser)rememberAxis(axisKey,rank);
+        chooseGrouping(rankView,rank);
         const prefix=steps[0]?.slice.plant?[{...steps[0],slice:{plant:steps[0].slice.plant,rank}}]:[];
         if(rank==="plants"){go([]);return;}
-        if(bySite&&!prefix.length){map(false);go([{label,slice:{rank}}]);}
-        else go(prefix);
+        go(prefix);
       });
     }):null;
   const basisName=basis==="erp"?t("spERP"):basis==="native"?t("spRaw"):currency+" "+t("spBudget");
@@ -315,7 +320,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
       </div>
     </SpendMenu>:mode&&<SpendMenu icon={mode==="tree"?LayoutPanelLeft:mode==="bars"?ChartColumn:ChartPie}
       label={t("spChart")+" \u00b7 "+t("plot_"+mode)}>{plots}</SpendMenu>}
-    {bySite&&!steps.length&&<button className="map-toggle" title={t("plantMap")} aria-label={t("plantMap")} aria-pressed={mapView} onClick={()=>map(!mapView)}><MapPinned size={18}/></button>}
+    {siteRoot&&<button className="map-toggle" title={t("plantMap")} aria-label={t("plantMap")} aria-pressed={mapView} onClick={()=>map(!mapView)}><MapPinned size={18}/></button>}
     {!focus&&!background&&!details&&!!families.length&&<select className="sp-family" aria-label={t("familyLevel")} value={branch?.id??""}
       onChange={e=>{const id=e.target.value;chooseScope(id);navigateTo([]);chooseUnit("");}}>
       <option value="">{t("allSpendFamilies")}</option>
@@ -324,7 +329,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         {nodes.filter(n=>n.level==="category"&&n.parent===f.id&&n.lines).map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
       </optgroup>)}
     </select>}
-    {groupButtons&&<div className="sp-grouping" role="group" aria-label={t("spGroup")}>{groupButtons}</div>}
+    {groupButtons&&<div className="sp-grouping" data-motion={animations} role="group" aria-label={t("spGroup")}>{groupButtons}</div>}
     {!qty&&tab!=="erp"&&tab!=="ppv"&&<SpendMenu icon={EllipsisVertical} label={t("spBasis")+" "+basisName}>
       {(["erp","budget","native"] as const).map(key=><button key={key} aria-pressed={basis===key}
         onClick={()=>changeBasis(key)}>
