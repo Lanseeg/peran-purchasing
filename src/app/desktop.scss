@@ -122,9 +122,13 @@ main:not(.floating) > article { position: relative; }
   }
 }
 nav.movable + main.floating {
-  grid-area: 2 / 2 / 3 / -1;
+  grid-area: 2 / 1 / 4 / -1;
   pointer-events: none;
   > article { pointer-events: auto; }
+}
+@media(min-width:681px) {
+  .shell > main.floating ~ footer {grid-area:3 / 1 / 4 / -1;}
+  .shell > main.floating > article {pointer-events:auto;}
 }
 .shell .desk-menu {
   z-index:20;

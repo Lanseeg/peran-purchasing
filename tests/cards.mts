@@ -90,6 +90,10 @@ export async function testCards(tx:TransactionSql,admin:string){
   assert.ok(manual.group.includes("SAP"));
   assert.equal(Number((await purchasing(tx,{organization:org},{family,summaryOnly:true},"USD")).totals[0].amount),200);
   assert.equal((await orderBook(tx,{organization:org},{category:"none"},{kind:"supplier",code:"S1"})).lines,1);
+  await spendSettings(tx,access,"rules",{...assign,current:[family],leaf:sub});
+  const directLines=await purchasing(tx,{organization:org},{sub,withoutItem:true,summaryOnly:true,
+    drill:{field:"materialGroup",iso:"USD",page:0}},"USD");
+  assert.equal(directLines.details[0].current_branch,sub);
   await spendSettings(tx,access,"rules",{kind:"remove",id:manual.id});
   assert.equal((await orderBook(tx,{organization:org},{category:"none"},{kind:"supplier",code:"S1"})).lines,2);
   await tx`update peran.purchase_order_lines set description='Printer cartridge' where id=${unmapped.id}`;

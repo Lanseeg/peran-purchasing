@@ -48,7 +48,7 @@ export function FamilySpend({node,nodes,expanded=false,treeSource}:{treeSource?:
       {result.length>1 && <div className="family-tabs">{result.map(r=>
         <button key={r.currency} aria-pressed={selected===r} onClick={()=>choose(r.currency)}>{r.currency}</button>)}</div>}
       <SpendDetails vendor={(code,archived)=>jump({kind:"supplier",code},archived)} key={body+selected.currency} organization={organization} expectedUser={expectedUser}
-        currency={currency} slice={slice} iso={selected.currency} nodes={nodes} unclassified={false}
+        currency={currency} slice={slice} iso={selected.currency} nodes={nodes} classify={false}
         jump={code=>jump({kind:"item",code})} refresh={()=>refreshWorkspace?.()}/>
     </motion.div>}
   </>;

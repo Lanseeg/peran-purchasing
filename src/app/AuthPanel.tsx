@@ -1,5 +1,5 @@
 "use client";
-import {MegaTabs} from "./MegaTabs";
+import {FamilyTabs} from "./FamilyTabs";
 import dynamic from "next/dynamic";
 const DirectoryChart=dynamic(()=>import("./DirectoryChart"),{ssr:false});
 import {Building2,SlidersHorizontal,Coins,ShieldCheck,CircleCheck} from "lucide-react";
@@ -136,6 +136,7 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
   const { t } = useTranslation();
   const {account, selected, request, issue, busy} = session;
   const [tab,selectTab]=useState("personalSettings");
+  const [handover,setHandover]=useState("");
   const [access,expand]=useState(false);
   const admin=selected?.role==="admin"&&selected.id!=="dd08d32b-78fb-4666-a68d-5b63a633c701";
   const confirmation=session.saved && <small className="settings-saved" role="status">
@@ -167,9 +168,9 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
           <strong className="account-role">{t("role_" + selected.role)}</strong>
           </div>
           {access&&<DirectoryChart root={{name:account.email??t("teamYou"),children:account.organizations.map(o=>({name:o.name,children:[{name:t("role_"+o.role)}]}))}}/>}
-          <MegaTabs items={tabs} active={tab} select={selectTab}>
+          <FamilyTabs tabs={tabs.map(([key,Icon,label,help])=>[key,label,Icon,help] as const)} title="deskSettings" active={tab} locked={busy} choose={key=>{setHandover("");selectTab(key);}}>
           {tab==="teamTitle" && (admin?
-            <div className="pp-admin"><Administration key={account.id+selected.id} actor={account.id} organization={selected.id} busy={busy}
+            <div className="pp-admin"><Administration handover={handover===selected.id} key={account.id+selected.id} actor={account.id} organization={selected.id} busy={busy}
               refresh={id=>session.switchOrg(id??selected.id)}/></div>:
             <div className="pp-preferences">{account.organizations.map(o=><strong key={o.id}>{o.name} · {t("role_"+o.role)}</strong>)}</div>)}
           <div hidden={tab!=="personalSettings"}><div className="pp-preferences">
@@ -184,11 +185,14 @@ export function AuthPanel({session,children,arrange}:{arrange?:React.ReactNode;s
             {confirmation}
             {children||<small>{t("openWorkspace")}</small>}
           </div>}
-          {tab==="dataSecurity" && (admin && session.workspace?.id===selected.id?
-            <ResetData key={account.id+selected.id} actor={account.id} org={selected} busy={busy}/>:
-            <small>{t(admin?"openWorkspace":"resetRestricted")}</small>)}
-          </MegaTabs>
-        </div> : <><strong>{account.email}</strong>{!issue && <p>{t("noOrganization")}</p>}</>}
+          {tab==="dataSecurity" && <ResetData key={account.id+selected.id} actor={account.id} email={account.email??""}
+            org={selected} admin={admin} busy={busy} manage={async id=>{
+              if(id!==selected.id&&await session.switchOrg(id))return;
+              setHandover(id);
+              selectTab("teamTitle");
+            }}/>}
+          </FamilyTabs>
+        </div> : <><strong>{account.email}</strong>{!issue && <p>{t("noOrganization")}</p>}<ResetData actor={account.id} email={account.email??""} busy={busy}/></>}
         <button type="button" value="logout" className="primary" disabled={busy} onClick={() => request("logout")}>{t("logout")}</button>
       </> : <form method="post" onSubmit={submit}>
         <label>{t("authEmail")}

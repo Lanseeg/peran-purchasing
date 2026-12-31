@@ -1,3 +1,5 @@
+import {useSettingsConfirm} from "./SettingsConfirm";
+import {BranchPicker} from "./BranchPicker";
 import {missingRates} from "./missing-rates";
 import {SpendFlow,type PlotMode} from "./ItemHistory";
 import {Loading} from "./Loading";
@@ -10,30 +12,43 @@ import type {Segment} from "../db/segments";
 import type {spendSettings} from "../db/spend-settings";
 import {ItemMatch} from "./ItemMatch";
 
-import {ArrowLeft,ArrowDown,ArrowUp,Folder,FolderOpen,ChevronRight,FolderInput,Info,Workflow,X} from "lucide-react";
+import {ArrowLeft,ArrowDown,ArrowUp,Folder,FolderInput,Info,Workflow,X} from "lucide-react";
 
-function BranchPicker({nodes,value,onPick}:{nodes:Segment[];value:string;onPick:(id:string)=>void}){
+import {motion,useReducedMotion} from "framer-motion";
+import {LoaderCircle,Check} from "lucide-react";
+import {useId} from "react";
+
+function Spinner(){return <LoaderCircle aria-hidden size={17} className="sp-save-spinner"/>;}
+
+type Confirmation={destination:string;summary:string;change:{kind:"lines";ids:string[];current:(string|null)[];leaf:string}|{kind:"add";source:string;group:string;leaf:string}};
+function AssignmentDialog({request,dismiss,save,busy}:{request:Confirmation;dismiss:()=>void;save:()=>void;busy:boolean}){
   const {t}=useTranslation();
-  const [folder,enter]=useState("");
-  const ref=useRef<HTMLDetailsElement>(null);
-  const paths=destinations(nodes).filter(p=>p.active);
-  const usable=new Set(paths.map(p=>p.id));
-  const parent=(n:Segment)=>n.treeParent||n.parent||"";
-  const children=nodes.filter(n=>usable.has(n.id)&&parent(n)===folder).sort((a,b)=>a.name.localeCompare(b.name));
-  const parents=new Set(nodes.filter(n=>usable.has(n.id)).map(parent));
-  const here=nodes.find(n=>n.id===folder);
-  function accept(id:string){onPick(id);if(ref.current)ref.current.open=false;}
-  return <details className="sp-folders" ref={ref} onKeyDown={e=>{if(e.key==="Escape")e.currentTarget.open=false;}}>
-    <summary><FolderOpen size={16}/>{paths.find(p=>p.id===value)?.name??t("spChoose")}</summary>
-    {here&&<div><button type="button" aria-label={t("spUp")} title={t("spUp")} onClick={()=>enter(parent(here))}><ArrowLeft size={16}/></button>
-      <button type="button" onClick={()=>accept(folder)}>{t("spHere")} · {paths.find(p=>p.id===folder)?.name}</button></div>}
-    <section>{children.map(n=><div key={n.id}>
-      <button type="button" aria-pressed={n.id===value} title={t("spChoose")} onClick={()=>accept(n.id)}>
-        <Folder size={17} fill="currentColor"/>{n.name}</button>
-      {parents.has(n.id)&&<button type="button" title={t("spOpenFolder")+" · "+n.name} aria-label={t("spOpenFolder")+" · "+n.name}
-        onClick={()=>enter(n.id)}><ChevronRight size={17}/></button>}
-    </div>)}</section>
-  </details>;
+  const id=useId();
+  const ref=useRef<HTMLDialogElement>(null);
+  const reduce=useReducedMotion();
+  const lines=request.change.kind==="lines";
+  useEffect(()=>{
+    const dialog=ref.current!;
+    dialog.showModal();
+    return ()=>dialog.close();
+  },[]);
+  return <motion.dialog ref={ref} className="sp-confirm" aria-labelledby={id} aria-describedby={id+"scope"}
+    initial={{opacity:0,y:reduce?0:10,scale:reduce?1:.97}} animate={{opacity:1,y:0,scale:1}}
+    transition={{duration:reduce?0:.18}}
+    onCancel={e=>{e.preventDefault();if(!busy)dismiss();}} onKeyDown={e=>e.stopPropagation()}>
+    <h2 id={id}><FolderInput size={22}/>{t(lines?"spConfirmLines":"spApply")}</h2>
+    <div className="sp-confirm-path">
+      <strong>{request.summary}</strong>
+      <span><Folder size={17} fill="currentColor"/>{request.destination}</span>
+    </div>
+    <p id={id+"scope"}>{t(request.change.kind==="lines"?(request.change.current.some(Boolean)?"spReassignScope":"spSelectionOnly"):"spRule")}</p>
+    <div className="sp-confirm-actions">
+      <button type="button" disabled={busy} onClick={dismiss}>{t("cancel")}</button>
+      <button type="button" className="primary" aria-busy={busy} disabled={busy} onClick={save}>
+        {busy?<Spinner/>:<Check size={17}/>}{t(lines?"spAssignNow":"spApply")}
+      </button>
+    </div>
+  </motion.dialog>;
 }
 
 function FallbackEditor(props:Access & {row:Report["details"][number];nodes:Segment[];close:()=>void}){
@@ -48,22 +63,24 @@ function FallbackEditor(props:Access & {row:Report["details"][number];nodes:Segm
   const key=JSON.stringify(change);
   const preview=last===key?data?.preview:undefined;
   const name=destinations(nodes).find(n=>n.id===leaf)?.name;
-  return <section className="sp-fallback">
+  return <section className="sp-fallback" aria-busy={busy}>
+    <div className="sp-rule-fields" inert={busy}>
     <strong>{row.src} · {row.vendor}</strong>
     <div><button aria-pressed={by==="vendor"} onClick={()=>mode("vendor")}>{t("supplier")}</button>
       <button aria-pressed={by==="text"} onClick={()=>mode("text")}>{t("shortText")}</button>
       <button title={t("spCloseRule")} aria-label={t("spCloseRule")} onClick={close}><X size={16}/></button></div>
     {by==="text"&&<label>{t("spPhrase")}<input name="phrase" maxLength={160} value={phrase} onChange={e=>edit(e.target.value)}/></label>}
     <BranchPicker nodes={nodes} value={leaf} onPick={pick}/>
+    </div>
     <small>{t("spFallbackHelp")}</small>
     {failed&&<p role="alert">{t("spError")}</p>}
-    {preview&&<p role="status">{preview.matches?t("spImpact",{matches:preview.matches,replaced:preview.replaced}):t("spNoImpact")} → {name}</p>}
-    <button className="primary" disabled={busy||!name||(by==="text"&&phrase.trim().length<2)||preview?.matches===0}
+    {preview&&<p key={preview.signature} className="sp-impact" role="status">{preview.matches?t("spImpact",{matches:preview.matches,replaced:preview.replaced}):t("spNoImpact")} → {name}</p>}
+    <button aria-busy={busy} className="primary sp-save" disabled={busy||!name||(by==="text"&&phrase.trim().length<2)||preview?.matches===0}
       onClick={async()=>{
         remember(key);
         if(!await load({...change,confirm:preview?.signature}))remember("");
         else if(preview)props.refresh();
-      }}>{t(preview?"spApply":"mapPreview25")}</button>
+      }}>{busy&&<Spinner/>}<span key={preview?"save":"simulate"}>{t(preview?"spApply":"mapPreview25")}</span></button>
   </section>;
 }
 
@@ -101,6 +118,7 @@ export function Budget(props:Access & {target:string}){
   const rate=input.trim().replace(",",".");
   const row=data?.rates?.find(r=>r.year===year&&r.currency===currency);
   const reset=()=>{edit("");notify("");};
+  const {ask,prompt}=useSettingsConfirm();
   const gaps=missingRates(data?.usage??[],data?.rates??[],props.target);
   function list(title:string,rows:typeof gaps.eur){
     return rows.length>0&&<div className="fx-gaps" role="status">
@@ -114,6 +132,7 @@ export function Budget(props:Access & {target:string}){
     </div>;
   }
   return <>
+    {prompt}
     {list(t("fxNeeds"),gaps.eur)}
     {list(t("fxBudgetNeeds")+" · "+props.target,gaps.budget)}
     {busy&&<Loading compact/>}
@@ -123,7 +142,7 @@ export function Budget(props:Access & {target:string}){
     <p>{t("fxHint")}</p>
     {data?.editable&&<form onSubmit={async e=>{
       e.preventDefault();
-      if(!window.confirm(t("fxConfirm")+" · "+year+" · 1 EUR = "+rate+" "+currency+" ?"))return;
+      if(!await ask({title:t("fxConfirm"),body:year+" · 1 EUR = "+rate+" "+currency}))return;
       if(await load({kind:"rate",year,currency,rate,previous:row?.id??null})){
         edit("");notify(t("fxSaved"));props.refresh();
       }
@@ -158,18 +177,41 @@ export function ClassificationRules(props:Access & {nodes:Segment[]}){
   </section>;
 }
 
-export function SpendDetails(props:Access & {back?:()=>void;slice:Slice;iso:string;currency:string;nodes:Segment[];unclassified:boolean;vendor:(code:string,archived:boolean)=>void;jump:(code:string)=>void}){
+export function SpendDetails(props:Access & {startClassifying?:boolean;back?:()=>void;slice:Slice;iso:string;currency:string;nodes:Segment[];classify:boolean;vendor:(code:string,archived:boolean)=>void;jump:(code:string)=>void}){
   const {organization,expectedUser,refresh,slice,iso,nodes}=props;
   const {t,i18n}=useTranslation();
-  const {data,load,busy,failed}=useSettings(props,"rules",props.unclassified);
+  const {data,load,busy,failed}=useSettings(props,"rules",props.classify);
   const [search,find]=useState("");
   const lines=useRef<HTMLElement>(null);
   const [mode,chooseMode]=useState<PlotMode>();
   const [limit,extend]=useState(40);
-  const [field,by]=useState(props.unclassified?"materialGroup":"description");
+  const [analysis,analyse]=useState(!props.classify||!!slice.withoutItem&&!props.startClassifying);
+  const [field,by]=useState(analysis?"description":"materialGroup");
   const [group,pick]=useState<Report["groups"][number]>();
   const [leaf,select]=useState("");
   const [selected,check]=useState<string[]>([]);
+  const [confirmation,confirm]=useState<Confirmation>();
+  const [pending,submit]=useState<Confirmation>();
+  const [saved,complete]=useState(false);
+  const leaving=pending?.change.kind==="lines"?pending.change.ids:undefined;
+  function finish(){
+    complete(true);
+    refresh();
+  }
+  async function save(){
+    if(!confirmation||pending||busy)return;
+    submit(confirmation);
+    if(confirmation.change.kind==="lines")confirm(undefined);
+    const ok=await load(confirmation.change);
+    confirm(undefined);
+    if(ok)finish();
+    else submit(undefined);
+  }
+  useEffect(()=>{
+    if(!saved)return;
+    const timeout=setTimeout(()=>{complete(false);submit(undefined);filter();set(undefined);reload(n=>n+1);},12000);
+    return ()=>clearTimeout(timeout);
+  },[saved]);
   const [editor,openEditor]=useState("");
   const [term,type]=useState("");
   const [q,searchFor]=useState("");
@@ -181,7 +223,7 @@ export function SpendDetails(props:Access & {back?:()=>void;slice:Slice;iso:stri
     return ()=>clearTimeout(timer);
   },[term,q]);
   const [ruleMode,switchMode]=useState(false);
-  const individual=props.unclassified&&data?.writable&&!ruleMode;
+  const individual=!analysis&&data?.writable&&!ruleMode;
   const [page,show]=useState(0);
   const [loading,wait]=useState(false);
   const [report,set]=useState<Omit<Report,"details">&{details:Report["details"][number][]}>();
@@ -229,18 +271,31 @@ export function SpendDetails(props:Access & {back?:()=>void;slice:Slice;iso:stri
     }
     openEditor("");check([]);pick(g);show(0);select("");fail(false);}
   const chosen=report?.details.filter(r=>selected.includes(r.line_id))??[];
-  const subtotal=amount(String(chosen.reduce((sum,r)=>sum+Number(r.amount),0)));
-  return <section ref={lines} className="pp-lines">
+  const transfers=chosen.filter(r=>!leaf||r.current_branch!==leaf);
+  const subtotal=amount(String(transfers.reduce((sum,r)=>sum+Number(r.amount),0)));
+  return <>
+    {confirmation&&<AssignmentDialog request={confirmation} dismiss={()=>confirm(undefined)} save={save} busy={!!pending}/>}
+    {props.classify&&<span className="sp-live" role="status">{leaving?t(saved?"spLinesSaved":"spLinesSaving",{count:leaving.length}):saved?t("spRuleSaved"):""}</span>}
+    <section ref={lines} className="pp-lines" inert={!!pending||saved} aria-busy={!!pending||saved}>
+    {saved&&!leaving&&<div className="sp-saved" role="status"><Check size={17}/>{t("spRuleSaved")}</div>}
     {failed&&<button onClick={()=>void load()}>{t("spError")}</button>}
-    <div className={props.unclassified?"sp-classify-bar":undefined}>
-      {props.unclassified&&<button type="button" className="sp-tip" aria-label={t(ruleMode?"spGuide":"spLineScope")}>
+    {props.classify&&data?.writable&&<div className="sp-line-tabs" role="group" aria-label={t("spRows")}>
+      <button type="button" aria-pressed={analysis} onClick={()=>{
+        if(analysis)return;
+        switchMode(false);openEditor("");analyse(true);
+        if(field!=="description"){set(undefined);by("description");extend(40);filter();}
+      }}>{t("lineAnalysis")}</button>
+      <button type="button" aria-pressed={!analysis} onClick={()=>analyse(false)}>{t("spByLine")}</button>
+    </div>}
+    <div className={props.classify?"sp-classify-bar":undefined}>
+      {!analysis&&<button type="button" className="sp-tip" aria-label={t(ruleMode?"spGuide":"spLineScope")}>
         <Info size={16}/><span role="tooltip">{t(ruleMode?"spGuide":"spLineScope")}</span></button>}
       <label>{t("spGroup")}<select name="group-field" value={field} disabled={ruleMode} onChange={e=>{set(undefined);by(e.target.value);find("");extend(40);filter();}}>
         {["materialGroup","vendor","item","description","costCenter","buyerGroup","company","purchOrg","docType","account","storage"].map(k=>
           <option key={k} value={k}>{t(k==="description"?"shortText":"field_"+k)}</option>)}
       </select></label>
-      {props.unclassified&&<>
-        {data?.writable&&<button type="button" title={t(ruleMode?"spByLine":"spByGroup")} aria-pressed={ruleMode} disabled={busy}
+      {props.classify&&<>
+        {!analysis&&data?.writable&&<button type="button" title={t(ruleMode?"spByLine":"spByGroup")} aria-pressed={ruleMode} disabled={busy}
           onClick={()=>{
             if(field!=="materialGroup"){set(undefined);by("materialGroup");find("");filter();}
             openEditor("");check([]);select("");switchMode(!ruleMode);
@@ -249,17 +304,17 @@ export function SpendDetails(props:Access & {back?:()=>void;slice:Slice;iso:stri
           onClick={()=>group?filter():props.back?.()}><ArrowLeft size={17}/></button>
       </>}
     </div>
-    {props.unclassified&&<div className="sp-classify-bar">
+    {props.classify&&<div className="sp-classify-bar">
       <input type="search" name="line-search" maxLength={160} placeholder={t("spFindLines")} aria-label={t("spFindLines")} value={term} onChange={e=>type(e.target.value)}/>
       <select name="line-sort" aria-label={t("spSort")} value={sort} onChange={e=>{order(e.target.value);show(0);check([]);openEditor("");set(undefined);}}>
         {["order","vendor","amount","description"].map((k,i)=><option key={k} value={k}>{t(["spOrderNo","supplier","spLineAmount","shortText"][i])}</option>)}
       </select>
       <button title={t("spSort")} aria-label={t("spSort")} onClick={()=>{reverse(!desc);show(0);check([]);openEditor("");set(undefined);}}>{desc?<ArrowDown size={16}/>:<ArrowUp size={16}/>}</button>
     </div>}
-    {props.unclassified&&data&&!data.writable&&<small>{t("spViewer")}</small>}
+    {props.classify&&data&&!data.writable&&<small>{t("spViewer")}</small>}
     {error&&(!report||!page)?<button onClick={()=>reload(v=>v+1)}>{t("spError")}</button>:!report?<Loading compact/>:<>
-      {selectedText&&group&&<>
-        {!props.unclassified&&<button onClick={()=>filter()}>← {t("spBack")}</button>}
+      {analysis&&selectedText&&group&&<>
+        {!props.classify&&<button onClick={()=>filter()}>← {t("spBack")}</button>}
         <strong>{group.value||t("spMissing")} · {amount(group.amount)}</strong>
         <SpendFlow historyTitle={t("lineTrend")} history={report.history} currency={iso}
           transition={commit=>commit()} summary={plots=>plots}
@@ -274,23 +329,23 @@ export function SpendDetails(props:Access & {back?:()=>void;slice:Slice;iso:stri
           </button>)}</div>
       </>}
       {!selectedText&&<>
-      {!props.unclassified&&all.length>10&&<input name="group-search" type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>{find(e.target.value);extend(40);}}/>}
-      {textMode && matches.length>0 && <SpendFlow history={[]} currency={iso} transition={commit=>commit()}
+      {!props.classify&&all.length>10&&<input name="group-search" type="search" aria-label={t("search")} placeholder={t("search")} value={search} onChange={e=>{find(e.target.value);extend(40);}}/>}
+      {analysis && textMode && matches.length>0 && <SpendFlow history={[]} currency={iso} transition={commit=>commit()}
         summary={plots=>plots} distribution={{title:t("shortText"),items:true,single:false,preferred:mode,choose:chooseMode,
           format:v=>amount(String(v)),visit:i=>filter(matches[i]),
           rows:matches.map((g,index)=>({index,label:g.value||t("spMissing"),value:Number(g.amount),note:t("historyLines",{count:g.lines})}))}}/>}
       {!!queryText&&!matches.length&&<small role="status">{t("empty")}</small>}
       <div className="pp-groups" key={field+queryText}>{matches.slice(0,limit).map((g,i)=>
         <button key={i} aria-pressed={group?.value===g.value&&group.source===g.source} onClick={()=>filter(group?.value===g.value&&group.source===g.source?undefined:g)}>
-          {!props.unclassified&&peak>0&&<i aria-hidden className="group-meter" style={{width:Math.abs(Number(g.amount))*100/peak+"%"}}/>}
+          {analysis&&peak>0&&<i aria-hidden className="group-meter" style={{width:Math.abs(Number(g.amount))*100/peak+"%"}}/>}
           <span>{[g.source,g.value||t("spMissing"),g.label].filter(Boolean).join(" · ")||"—"} <small>({g.lines})</small></span><b>{amount(g.amount)}</b>
         </button>)}
         <More total={matches.length} shown={Math.min(limit,matches.length)} disabled={false} load={()=>extend(n=>n+40)}/>
       </div>
-      {group&&!props.unclassified&&<strong>{group.value||t("spMissing")} · {amount(group.amount)}</strong>}
-      {group&&!props.unclassified&&<button onClick={()=>filter()}>← {t("spBack")}</button>}
+      {group&&!props.classify&&<strong>{group.value||t("spMissing")} · {amount(group.amount)}</strong>}
+      {group&&!props.classify&&<button onClick={()=>filter()}>← {t("spBack")}</button>}
       </>}
-      {props.unclassified&&<>
+      {props.classify&&<>
         <div className="pp-counts" aria-live="polite">
           {group&&<strong>{[group.source,group.value||t("spMissing")].filter(Boolean).join(" · ")}</strong>}
           {withoutItem>0&&<span>{t("spWithoutItem")} <b>{withoutItem.toLocaleString(i18n.language)}</b></span>}
@@ -308,45 +363,46 @@ export function SpendDetails(props:Access & {back?:()=>void;slice:Slice;iso:stri
           <BranchPicker nodes={nodes} value={leaf} onPick={select}/>
         </div>
         <small>{t("spRule")}</small>
-        <button className="primary" disabled={busy||!target} onClick={async()=>{
-          if(window.confirm(t("spRule")+"\n"+group.source+" · "+group.value+" → "+target?.name+" ?")&&
-            await load({kind:"add",source:group.source,group:group.value,leaf}))refresh();
-        }}>{t("spApply")}</button>
+        <button className="primary sp-save" disabled={busy||!target} onClick={()=>target&&confirm({
+          destination:target.name,summary:group.source+" · "+group.value,change:{kind:"add",source:group.source,group:group.value,leaf}
+        })}>{pending&&<Spinner/>}{t("spApply")}</button>
         </>}
       </>}
       <strong>{t("spRows")} · {count}</strong>
       {individual&&report.details.some(r=>!r.mg?.trim())&&<small><Workflow size={14}/> {t("spFallback")}</small>}
       {loading&&!page&&<Loading compact/>}
       {individual&&report.details.length>0&&<div className="sp-assign-lines">
+        {leaving?<div role="status" className="sp-saved">{saved?<Check size={18}/>:<Spinner/>}
+          {t(saved?"spLinesSaved":"spLinesSaving",{count:leaving.length})} · {subtotal}</div>:<>
         <label><input type="checkbox" name="check-loaded" disabled={busy||loading||report.details.length>500}
           checked={chosen.length===report.details.length}
           onChange={e=>check(e.target.checked?report.details.map(r=>r.line_id):[])}/>
           {t("spLoaded")} ({report.details.length})</label>
         {!active.length?<p>{t("spNoTarget")}</p>:<>
           <BranchPicker nodes={nodes} value={leaf} onPick={select}/>
-          <b>{chosen.length} · {subtotal}</b>
-          <button type="button" className="primary" title={t("spAssignNow")} aria-label={t("spAssignNow")} disabled={busy||loading||!target||!chosen.length||term.trim()!==q} onClick={async()=>{
-            if(!target||!window.confirm(t("spLineScope")+"\n"+chosen.length+" · "+subtotal+" → "+target.name+" ?"))return;
-            if(await load({kind:"lines",ids:chosen.map(r=>r.line_id),leaf})){check([]);refresh();}
-          }}><FolderInput size={18}/></button>
+          <b>{transfers.length} · {subtotal}</b>
+          <button type="button" className="primary" title={t("spAssignNow")} aria-label={t("spAssignNow")} disabled={busy||loading||!target||!transfers.length||term.trim()!==q} onClick={()=>target&&confirm({
+            destination:target.name,summary:t("spRows")+" · "+transfers.length+" · "+subtotal,change:{kind:"lines",ids:transfers.map(r=>r.line_id),current:transfers.map(r=>r.current_branch),leaf}
+          })}><FolderInput size={18}/></button>
+        </>}
         </>}
       </div>}
-      {report.details.map(r=><div key={r.line_id} className={individual?"sp-assign-row":undefined}>
+      {report.details.map(r=><div key={r.line_id} data-leaving={leaving?.includes(r.line_id)||undefined} className={individual?"sp-assign-row":undefined}>
         {individual&&<input name="line-choice" type="checkbox" aria-label={r.order_number+" / "+r.line_no+" · "+r.vendor}
           checked={selected.includes(r.line_id)} disabled={busy||(!selected.includes(r.line_id)&&selected.length>=500)}
           onChange={e=>check(e.target.checked?[...selected,r.line_id]:selected.filter(id=>id!==r.line_id))}/>}
         <details>
-        <summary>{r.order_number} / {r.line_no} · {r.vendor} · <b>{amount(r.amount)}</b>{individual&&r.description&&<small style={{display:"block"}}>{r.description}</small>}</summary>
+        <summary>{r.order_number} / {r.line_no} · {r.vendor} · <b>{amount(r.amount)}</b>{individual&&r.description&&<small style={{display:"block"}}>{r.description}</small>}{individual&&r.current_branch&&<small style={{display:"block"}}>{t("spCurrent")} · {labels.find(n=>n.id===r.current_branch)?.name}</small>}</summary>
         {!individual&&<p>{r.description}</p>}
-        {r.material?<button onClick={()=>props.jump(r.material!)}>{t("item")} · {r.material} ↗</button>:
+        {r.material?<button onClick={()=>props.jump(r.material!)}>{t("item")} · {r.source_item||r.material} ↗</button>:
           r.source_item?<span>{r.source_item}</span>:<ItemMatch line={r.line_id} demo={false} organization={organization} expectedUser={expectedUser} refresh={async()=>refresh()}/>}
       </details>
       {individual&&!r.mg?.trim()&&<button type="button" className="sp-rule-icon" title={t("spFallback")} aria-label={t("spFallback")+" · "+r.order_number}
         aria-expanded={editor===r.line_id} onClick={()=>openEditor(editor===r.line_id?"":r.line_id)}><Workflow size={17}/></button>}
-      {individual&&editor===r.line_id&&<FallbackEditor {...props} row={r} close={()=>openEditor("")}/>}
+      {individual&&editor===r.line_id&&<FallbackEditor {...props} refresh={finish} row={r} close={()=>openEditor("")}/>}
       </div>)}
       {(error||(page+1)*25<count)&&<More shown={report.details.length} total={count} disabled={loading} error={error}
         load={()=>{wait(true);if(error)reload(v=>v+1);else show(page+1);}}/>}
     </>}
-  </section>;
+  </section></>;
 }

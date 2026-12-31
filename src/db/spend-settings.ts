@@ -5,7 +5,7 @@ import type {TransactionSql} from "postgres";
 type Org={id:string;role:string};
 type Change=Assignment
   | {kind:"fallback";by:"vendor"|"text";line:string;phrase:string;leaf:string;confirm?:string}
-  | {kind:"lines";ids:string[];leaf:string}
+  | {kind:"lines";ids:string[];current?:(string|null)[];leaf:string}
   | {kind:"add";source:string;group:string;leaf:string}
   | {kind:"remove";id:string}
   | {kind:"rate";currency:string;year:number;rate:string;previous:string|null};
@@ -77,18 +77,27 @@ export async function spendSettings(tx:TransactionSql,org:Org,section:"rules"|"r
       await tx`insert into peran.classification_rules(organization_id,source_profile,source_label,subcategory_id)
         values(${id},${profile},${label},${leaf})`;
     }else if(change.kind==="lines"){
-      const {ids,leaf}=change;
+      const {ids,leaf,current}=change;
       const uuid=(v:unknown)=>typeof v==="string"&&/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(v);
       if(!uuid(leaf)||!Array.isArray(ids)||!ids.length||ids.length>500||!ids.every(uuid)||new Set(ids).size!==ids.length)
         throw Error("INVALID_ENTRY");
       await tx`select pg_advisory_xact_lock(hashtextextended('segments:' || ${id}::text,0))`;
+      if(current!==undefined&&(!Array.isArray(current)||current.length!==ids.length||current.some(v=>v!==null&&!uuid(v))))
+        throw Error("INVALID_ENTRY");
+      // A reassignment must still refer to the branch displayed for this exact line.
+      const expected=ids.map((line,i)=>({line,previous:current?.[i]??null}));
       const rows=await tx`insert into peran.classification_rules(organization_id,source_profile,source_label,subcategory_id)
         select l.organization_id,${lineProfile},l.id::text,b.id from peran.purchase_order_lines l
         join peran.classification_targets b on b.organization_id=l.organization_id and b.id=${leaf} and not b.archived
         left join peran.items i on i.organization_id=l.organization_id and i.id=l.item_id
         ${spendRules(tx)}
-        where l.organization_id=${id} and l.id=any(${ids}::uuid[]) and not l.is_deleted
-          and ${classificationId(tx)} is null returning id`;
+        join jsonb_to_recordset(${JSON.stringify(expected)}::text::jsonb) prior(line uuid,previous uuid) on prior.line=l.id
+        where l.organization_id=${id} and not l.is_deleted
+          and (prior.previous is null or l.item_id is null)
+          and ${classificationId(tx)} is not distinct from prior.previous
+        on conflict(organization_id,source_profile,source_label) do update set subcategory_id=excluded.subcategory_id
+          where peran.classification_rules.subcategory_id is distinct from excluded.subcategory_id
+        returning id`;
       if(rows.length!==ids.length)throw Error("STALE_SEGMENT");
     }else if(change.kind==="remove"){
       const rows=await tx`delete from peran.classification_rules where organization_id=${id} and id=${change.id}

@@ -1,12 +1,13 @@
 import {AnimatePresence,motion,useReducedMotion} from "framer-motion";
+import type {LucideIcon} from "lucide-react";
 import {Folders,Waypoints,ListChecks} from "lucide-react";
 import {useContext,useId,useState,type ReactNode} from "react";
 import {useTranslation} from "react-i18next";
 import {Display} from "./Personal";
 
-const tabs=[["catalog","catalogLabel",Folders],["groups","groupLinks25",Waypoints],["rules","classificationTab",ListChecks]] as const;
-type Props={active:string;choose:(key:string)=>void;locked:boolean;count:number;children:ReactNode};
-export function FamilyTabs({active,choose,locked,count,children}:Props){
+const families=[["catalog","catalogLabel",Folders],["groups","groupLinks25",Waypoints],["rules","classificationTab",ListChecks]] as const;
+type Props={active:string;choose:(key:string)=>void;locked:boolean;count?:number;tabs?:readonly (readonly [string,string,LucideIcon,string?])[];title?:string;children:ReactNode};
+export function FamilyTabs({active,choose,locked,count=0,tabs=families,title="families",children}:Props){
   const id=useId();
   const {t,i18n}=useTranslation();
   const reduced=useReducedMotion();
@@ -19,12 +20,12 @@ export function FamilyTabs({active,choose,locked,count,children}:Props){
     choose(key);
   }
   return <div className="family-switch">
-    <div role="tablist" aria-label={t("families")} className="family-track">
-      {tabs.map(([key,label,Icon],i)=><button type="button" key={key} role="tab" id={id+key}
+    <div role="tablist" aria-label={t(title)} className="family-track" data-count={tabs.length}>
+      {tabs.map(([key,label,Icon,hint],i)=><button title={hint?t(hint):undefined} type="button" key={key} role="tab" id={id+key}
         aria-controls={id+"panel"} aria-selected={active===key} tabIndex={active===key?0:-1}
         disabled={locked&&active!==key} onClick={()=>visit(i)}
         onKeyDown={e=>{
-          const next=({ArrowLeft:(i+2)%3,ArrowRight:(i+1)%3,Home:0,End:2} as Record<string,number>)[e.key];
+          const next=({ArrowLeft:(i+tabs.length-1)%tabs.length,ArrowRight:(i+1)%tabs.length,Home:0,End:tabs.length-1} as Record<string,number>)[e.key];
           if(next===undefined||locked)return;
           e.preventDefault();visit(next);document.getElementById(id+tabs[next][0])?.focus();
         }}>

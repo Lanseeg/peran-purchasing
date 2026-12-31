@@ -1,5 +1,6 @@
 import {footprint} from "../../../db/footprint";
 import {createClient} from "@supabase/supabase-js";
+import {deletionPlan,removeAccount,removeOrganization} from "../../../db/account-removal";
 import {resetData} from "../../../db/reset-data";
 import {locateSite} from "../../../db/geocode";
 import {itemInfoRecords,itemSpecs,supplierMetrics,priceHistory} from "../../../db/card-metrics";
@@ -32,6 +33,8 @@ import { createSupplier } from "../../../db/create-supplier";
 import { overview, type Overview } from "../../../db/workspace";
 import { savePersonal } from "../../../db/personal";
 import { myOrganizations } from "../../../db/my-organizations.ts";
+
+import {changePassword} from "./change-password";
 
 export const runtime = "nodejs";
 const reply = (data: object, status = 200) =>
@@ -107,7 +110,7 @@ export async function POST(request: Request) {
       const { error } = await auth.signInWithPassword({email:body.email.trim(), password:body.password});
       if (error && (unavailable || error.name==="AuthRetryableFetchError")) return offline();
       if (error) return reply({issue:error.status === 429 ? "authLimit" : "authFailed"}, 401);
-    } else if (body.action !== "resetData" && body.action !== "cardMetrics" && body.action !== "technical" && body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "reviewBoard" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "procurement" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
+    } else if (body.action !== "changePassword" && body.action !== "deletionPlan" && body.action !== "removeAccount" && body.action !== "removeOrganization" && body.action !== "resetData" && body.action !== "cardMetrics" && body.action !== "technical" && body.action !== "administration" && body.action !== "directory" && body.action !== "spendSettings" && body.action !== "erpBreakdown" && body.action !== "supplierComparison" && body.action !== "kraljic" && body.action !== "reviewBoard" && body.action !== "supplierReview" && body.action !== "check" && body.action !== "personal" && body.action !== "workspace" && body.action !== "createSupplier" && body.action !== "item" && body.action !== "segment" && body.action !== "purchasing" && body.action !== "batch" && body.action !== "profiles" && body.action !== "matchItem" && body.action !== "procurement" && body.action !== "orders" && body.action !== "sourcing" && body.action !== "partners" && body.action !== "editSupplier") return reply({}, 400);
 
     const { data: { user }, error } = await auth.getUser();
     if (!user && (unavailable || error?.name==="AuthRetryableFetchError")) return offline();
@@ -122,6 +125,14 @@ export async function POST(request: Request) {
       return reply({issue:"authRestricted"},403);
     }
     publish();
+    if(body.action==="changePassword"){
+      const check=createClient(url,key,{auth:{persistSession:false,autoRefreshToken:false,detectSessionInUrl:false},
+        global:{fetch:(input,init)=>fetch(input,{...init,cache:"no-store",signal:AbortSignal.timeout(10000)})}});
+      const issue=await changePassword(check.auth,{id:user.id,email:user.email},body);
+      if(issue)return reply({issue},issue==="authLimit"?429:issue==="authUnverified"?403:400);
+      clear();
+      return reply({changed:true});
+    }
     // Never return tokens, raw Auth metadata or a privileged database handle.
     try {
       const { db, close } = connect();
@@ -153,7 +164,13 @@ export async function POST(request: Request) {
             throw error;
           }
         }
-        if(body.action==="resetData"){
+        if(body.action==="deletionPlan"){
+          if(body.expectedUser!==user.id||body.demo)throw Error("DENIED");
+          return reply({blocked:await db.$client.begin("read only",tx=>deletionPlan(tx,user.id))});
+        }
+        if(body.action==="resetData"||body.action==="removeAccount"||body.action==="removeOrganization"){
+          if(body.action==="removeAccount"&&(body.name!==user.email||body.confirmAccount!==true))throw Error("DENIED");
+          if(body.action==="removeOrganization"&&body.confirmOrganization!==true)throw Error("DENIED");
           if(body.expectedUser!==user.id||body.demo||typeof body.password!=="string"||
             !body.password||body.password.length>1024||typeof body.organization!=="string")throw Error("DENIED");
           // Never switch the browser session while checking the current user's password.
@@ -163,6 +180,13 @@ export async function POST(request: Request) {
           if(verified.error||verified.data.user?.id!==user.id)
             return reply({issue:verified.error?.status===429?"authLimit":"authFailed"},401);
           await check.auth.signOut({scope:"local"});
+          if(body.action==="removeAccount"){
+            const result=await db.$client.begin("isolation level serializable",tx=>removeAccount(tx,user.id,user.email!));
+            clear();
+            return reply(result);
+          }
+          if(body.action==="removeOrganization")
+            return reply(await db.$client.begin("isolation level serializable",tx=>removeOrganization(tx,user.id,body.organization,body.name)));
           return reply(await db.$client.begin("isolation level serializable",tx=>
             resetData(tx,user.id,body.organization,body.name,body.scope)));
         }
@@ -364,6 +388,7 @@ export async function POST(request: Request) {
         return reply({issue:"itemConflict"}, 409);
       if(body.action==="segment"&&(error as {code?:string}).code==="40001")return reply({issue:"segmentConflict"},409);
       if(error instanceof Error&&error.message==="TREE_TARGET")return reply({issue:"treeTarget"},409);
+      if(error instanceof Error&&error.message==="LAST_ADMIN")return reply({issue:"lastAdmin"},409);
       if (error instanceof Error && error.message === "INVALID_SEGMENT")
         return reply({issue:"invalidSegment"}, 400);
       if (error instanceof Error && error.message === "DUPLICATE_SEGMENT")

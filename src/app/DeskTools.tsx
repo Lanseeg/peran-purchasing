@@ -63,7 +63,7 @@ export function StarButton({kind,code}:Focus) {
 }
 
 const PlantMap=dynamic(()=>import("./PlantMap"),{ssr:false});
-type Step = {axis?:import("./spend-preference").SpendAxis;group?:string;archived?:boolean;label:string;slice:Slice};
+type Step = {startClassifying?:boolean;axis?:import("./spend-preference").SpendAxis;group?:string;archived?:boolean;label:string;slice:Slice};
 export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment[];children?:React.ReactNode}) {
   const {organization,expectedUser,currency,jump,explore,openMappings,busy,update,warn,imports,refreshWorkspace} = useContext(DeskTools);
   const {t,i18n} = useTranslation();
@@ -397,7 +397,7 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
         const rowLabel=(r:typeof parts[number])=>report.kind==="item"&&r.id==="none"?t("noItemCode"):!r.name?t("unclassified"):
           (report.kind==="category"||report.kind==="sub")&&r.id===loaded.treeParent?t("branchDirectSpend"):
           report.kind==="category"?(r.code&&r.name!==r.code&&!r.code.startsWith("ERP · ")?r.name+" · "+r.code:r.name):
-          report.kind==="plants"&&r.name===r.code?r.code:[r.code,r.name].filter(Boolean).join(" · ");
+          report.kind==="plants"&&r.name===r.code?r.code:[r.external_code||r.code,r.name].filter(Boolean).join(" · ");
         const denom = Number(total.amount);
         const ratio = (value:string)=>denom ? Number(value)*100/denom : 0;
         function visit(index:number){
@@ -408,7 +408,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
             go([...steps,{label,group,slice:{...(scoped?grouping:{rank:"family" as const}),plant:row.id}}]);
           }
           else if(report.kind==="family"||report.kind==="category"||report.kind==="sub")
-            go([...steps,{label,group,slice:branchSlice(nodes,row.id,slice.treeParent)}]);
+            go([...steps,{label,group,slice:row.id===slice.treeParent&&!row.items
+              ?{sub:row.id,withoutItem:true}:branchSlice(nodes,row.id,slice.treeParent)}]);
           else if(report.kind==="item"&&row.id==="none")go([...steps,{label,group,slice:{...slice,withoutItem:true}}]);
           else if(row.code&&(report.kind==="item"||report.kind==="supplier"))go([...steps,{label,group,archived:report.linked.find(l=>l.code===row.code)?.archived,slice:{...grouping,focus:{kind:report.kind,code:row.code}}}]);
           else if(!focus){chartABC(false);setQty(false);inspect(true);}
@@ -446,7 +447,8 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
           </div></div>
           {focus?controls(plots):abc&&<div className="sp-axes">{axes}</div>}
           </div>
-          {report.directOnly&&loaded.treeParent&&<div className="direct-hint"><small>{t("directOnlyHint")}</small>{mappingShortcut(loaded.treeParent)}</div>}
+          {report.directOnly&&loaded.treeParent&&<div className="direct-hint"><small>{t("directOnlyHint")}</small>{mappingShortcut(loaded.treeParent)}
+            {!!total.unlinked&&<button type="button" className="pp-inspect" onClick={()=>go([...steps,{label:t("spByLine"),startClassifying:true,slice:{sub:loaded.treeParent,withoutItem:true}}])}>{t("spByLine")} · {total.unlinked}</button>}</div>}
           {!focus&&warning&&<small className="sp-warning" role="status">{note}</small>}
         </>;
         return <section key={total.currency} className="spend-slice">
@@ -465,10 +467,10 @@ export function SpendView({focus,nodes=[],children}:{focus?:Focus;nodes?:Segment
               title,
               single:parts.length===1&&report.kind==="sub"}}/>}
           {loading&&!focus&&(!abc||parts.length<2)?<Loading shape="review"/>:<>
-          {details&&slice.category!=="none"&&(!focus||slice.withoutItem)&&<button className="pp-inspect" onClick={()=>go(steps.slice(0,-1))}>{t("spReturn")}</button>}
+          {details&&slice.category!=="none"&&!slice.withoutItem&&!focus&&<button className="pp-inspect" onClick={()=>go(steps.slice(0,-1))}>{t("spReturn")}</button>}
           {details&&(!focus||slice.withoutItem)&&!qty&&<SpendDetails back={()=>go(steps.slice(0,-1))} vendor={(code,archived)=>jump({kind:"supplier",code},archived)} key={body+total.currency} organization={organization} expectedUser={expectedUser}
             slice={{...slice,family,scopeCategory,basis,focus:target}} iso={total.currency} currency={currency} nodes={nodes}
-            unclassified={slice.category==="none"} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}
+            startClassifying={last?.startClassifying} classify={slice.category==="none"||!!slice.withoutItem} jump={code=>jump({kind:"item",code})} refresh={refreshWorkspace??(()=>go(steps))}/>}
           {abc&&!showABC&&<small>{t(enough?"spOnly":"abcNone")}</small>}
           {!details&&!showABC && slice.category!=="none" && <strong>{title}</strong>}
           {!details&&!showABC && slice.category!=="none" && <div className="share-list" key={JSON.stringify(slice)}>

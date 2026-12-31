@@ -1,3 +1,4 @@
+import {useSettingsConfirm} from "./SettingsConfirm";
 import {Archive,ArchiveRestore,Pencil,Plus,MapPin} from "lucide-react";
 import {motion} from "framer-motion";
 import dynamic from "next/dynamic";
@@ -8,8 +9,8 @@ import {useTranslation} from "react-i18next";
 import {AddressLookup} from "./AddressLookup";
 import {siteFields,type Plant,roles,type Member,type AdminChange} from "../db/administration";
 
-type Props={organization:string;actor:string;busy:boolean;refresh:(id?:string)=>Promise<unknown>};
-export function Administration({organization,actor,busy,refresh}:Props){
+type Props={handover?:boolean;organization:string;actor:string;busy:boolean;refresh:(id?:string)=>Promise<unknown>};
+export function Administration({handover,organization,actor,busy,refresh}:Props){
   const {t}=useTranslation();
   const [team,set]=useState<{name:string;sites:Plant[];members:Member[];families:{id:string;name:string}[];scopes:{family_id:string|null;user_id:string}[]}>();
   const [family,chooseFamily]=useState("");
@@ -58,14 +59,36 @@ export function Administration({organization,actor,busy,refresh}:Props){
     return ()=>{active.current?.abort();active.current=null;};
   },[organization,actor]);
   const options=roles.map(role=><option key={role} value={role}>{t("role_"+role)}</option>);
-  function confirm(change:AdminChange,summary:string){
-    if(!disabled&&window.confirm(t("teamConfirm")+"\n"+summary))void load(change);
+  const {ask,prompt}=useSettingsConfirm();
+  async function confirm(change:AdminChange,summary:string){
+    if(!disabled&&await ask({title:t("teamConfirm"),body:summary}))void load(change);
   }
-  return <div className="pp-team">
+  return <div className="pp-team">{prompt}
     {pending&&<Loading compact={!!team}/>}
     {issue&&<button type="button" disabled={disabled} role="alert" onClick={()=>load()}>{t(issue)} · {t("refreshData")}</button>}
     {saved&&<small role="status">{t("teamSaved")}</small>}
     {team&&<>
+      {handover&&!team.members.some(m=>m.id!==actor&&m.active&&m.role==="admin")&&
+        <form className="pp-handover" onSubmit={e=>{
+          e.preventDefault();
+          const fields=new FormData(e.currentTarget);
+          const member=team.members.find(m=>m.id===fields.get("successor")&&m.id!==actor&&m.active);
+          if(member)confirm({kind:"update",id:member.id,role:"admin",active:true,previous:{role:member.role,active:true}},
+            team.name+" · "+(member.email??member.id)+" → "+t("role_admin"));
+          else if(fields.get("email")){
+            const email=String(fields.get("email")).trim();
+            if(email)confirm({kind:"add",email,role:"admin"},team.name+" · "+email+" → "+t("role_admin"));
+          }
+        }}>
+          <strong>{t("handover")} · {team.name}</strong>
+          {team.members.some(m=>m.id!==actor&&m.active)?
+            <select name="successor" aria-label={t("handover")} required defaultValue="" disabled={disabled}>
+              <option value="" disabled>—</option>
+              {team.members.filter(m=>m.id!==actor&&m.active).map(m=><option key={m.id} value={m.id}>{m.email??m.id}</option>)}
+            </select>:<><label>{t("teamAdd")}<input type="email" name="email" required disabled={disabled} maxLength={320}/></label>
+              <small>{t("teamExisting")}</small></>}
+          <button className="primary" disabled={disabled}>{t("teamGrant")} · {t("role_admin")}</button>
+        </form>}
       <details><summary>{t("buyerScopes")}</summary>
         <p>{t("buyerHelp")}</p>
         <select value={family} disabled={disabled} aria-label={t("buyerScopes")} onChange={e=>chooseFamily(e.target.value)}>
@@ -96,12 +119,12 @@ export function Administration({organization,actor,busy,refresh}:Props){
               {archived?<ArchiveRestore size={17}/>:<Archive size={17}/>}</button>
           </motion.article>)}
         </div>}
-        {editing&&<form className="plant-editor" key={site+"-"+record?.revision} onSubmit={e=>{
+        {editing&&<form className="plant-editor" key={site+"-"+record?.revision} onSubmit={async e=>{
           e.preventDefault();
           const f=new FormData(e.currentTarget);
           const read=(k:string)=>String(f.get(k)??"").trim();
           const code=read("code").toUpperCase();
-          if(record&&code!==record.code&&!window.confirm(record.code+" → "+code+"\n"+t("siteRenameHint")))return;
+          if(record&&code!==record.code&&!await ask({title:record.code+" → "+code,body:t("siteRenameHint")}))return;
           void load({kind:"plant",plant:{previousCode:record?.code,latitude:read("latitude")?Number(read("latitude")):null,longitude:read("longitude")?Number(read("longitude")):null,id:site,revision:record?.revision??0,code:read("code"),name:read("name"),
             details:{...Object.fromEntries(siteFields.map(k=>[k,read(k)])),buyers:f.getAll("buyers").map(String)}}});
         }}>

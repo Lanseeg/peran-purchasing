@@ -22,6 +22,11 @@ export function windowModule(id:WindowId):Module {
   if(id.startsWith("item:"))return "item";
   return keys.find(key=>key===id)??"supplier";
 }
+function startRect(index:number,area:Size):Rect {
+  const inset=area.width>=860?120:0;
+  const rect=initialRect(index,{width:area.width-inset,height:area.height>=480?area.height-82:area.height});
+  return {...rect,left:rect.left+inset};
+}
 type Positions = Partial<Record<WindowId, Rect>>;
 // Uniquement la géométrie des modules connus. Aucune ligne d’achat.
 const storageKey = "pp.desktop.v1";
@@ -110,7 +115,7 @@ export function useDesktop(active: boolean) {
   }
   function compare(source:WindowId,copy:WindowId){
     if(floating){
-      const rect=positions[source]??initialRect(keys.indexOf(windowModule(source)),area);
+      const rect=positions[source]??startRect(keys.indexOf(windowModule(source)),area);
       const [a,b]=supplierPair(rect,area);
       setPositions(old=>({...old,[source]:a,[copy]:b}));
     }
@@ -127,7 +132,7 @@ export function useDesktop(active: boolean) {
     const saved = positions[key];
     const rect = saved
       ? fit(saved, area)
-      : initialRect(keys.indexOf(windowModule(key)), area);
+      : startRect(keys.indexOf(windowModule(key)), area);
     const maximized = full === key;
     const bounds = maximized ? { left: 0, top: 0, ...area } : rect;
     const style = floating
